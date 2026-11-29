@@ -219,7 +219,11 @@ class Persister:
         self._totaliser_check(fresh)
 
     def _apply_payment_intents(self, fresh: list[PersistItem]) -> None:
-        """Give a new sale the "next sale paid by" its attendant set on the pump (migration 012).
+        """Give a new sale its payment type before it is signed.
+
+        First choice, the app (migration 012): the "next sale paid by" its attendant set on the pump.
+        Second choice, where the station has it switched on (stations.tag_payments, migration 013):
+        the attendant tag the PTS-2 reported on the sale, if it is mapped to a payment type.
 
         Sales are taken in the order they ended, so the first sale ending on the pump takes the
         intent. Runs before the fiscalise job is queued, so the sale is signed with it. An intent
@@ -240,6 +244,8 @@ class Persister:
                 [i.station.id, t["pump_no"], t["pts_transaction_no"], t["ended_at"]],
             )
             if not row:
+                row = self._payment_from_tag(i.station.id, t.get("tag"))
+            if not row:
                 continue
             self.c.execute(
                 """UPDATE fms.pump_transactions
@@ -247,6 +253,17 @@ class Persister:
                     WHERE station_id = $1 AND pump_no = $2 AND pts_transaction_no = $3 AND ended_at = $4::timestamptz""",
                 [i.station.id, t["pump_no"], t["pts_transaction_no"], t["ended_at"], row["payment_type"], row["created_by"]],
             )
+
+    def _payment_from_tag(self, station_id: str, tag: Any) -> dict[str, Any] | None:
+        """The payment type mapped to an attendant tag, when the station uses tags (migration 013)."""
+        if not isinstance(tag, str) or not tag.strip():
+            return None
+        return self.c.one(
+            """SELECT a.payment_type, NULL::uuid AS created_by
+                 FROM fms.attendant_tags a JOIN fms.stations s ON s.id = a.station_id
+                WHERE a.station_id = $1 AND s.tag_payments AND lower(a.tag) = lower($2)""",
+            [station_id, tag.strip()],
+        )
 
     def _totaliser_check(self, fresh: list[PersistItem]) -> None:
         """Totaliser continuity: unaccounted = (total_now - total_prev) - volume.

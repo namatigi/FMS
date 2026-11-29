@@ -126,7 +126,8 @@ function dailyRows(provinceId: number | null, product: string | null, from: stri
 // --------------------------------------------------------------- admin ----
 const admin: Record<string, Record<string, unknown>[]> = {
   companies: COMPANIES.map((c) => ({ ...c, created_at: '2026-01-10T08:00:00Z' })),
-  stations: STATIONS.map(({ connectivity: _c, controller_last_seen_at: _l, company_name: _n, province_name: _p, ...s }) => s),
+  stations: STATIONS.map(({ connectivity: _c, controller_last_seen_at: _l, company_name: _n, province_name: _p, ...s }) => ({ ...s, tag_payments: false })),
+  attendant_tags: [],
   tanks: STATIONS.flatMap((s) => tanksFor(s.id).map((t) => ({ id: `tank-${s.id}-${t.tank_no}`, station_id: s.id, tank_no: t.tank_no, product_code: t.product_code, capacity_l: t.capacity_l, low_level_l: t.capacity_l * 0.2 }))),
   fuel_grades: STATIONS.flatMap((_s, i) => GRADES(i)),
   nozzles: STATIONS.flatMap((s, i) => [1, 2].flatMap((pump) => [1, 2].map((nz) => ({ id: `nz-${i}-${pump}-${nz}`, station_id: s.id, pump_no: pump, nozzle_no: nz, fuel_grade_id: `fg-${i}-${nz}`, tank_id: `tank-${s.id}-${nz}` })))),

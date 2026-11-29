@@ -197,6 +197,22 @@ export class CommandProcessor {
         });
         return { status: 'applied', result: { pump_no: cmd.pump_no, payment_type: cmd.payment_type } };
       }
+      case 'set_attendant_tags': {
+        // Kept in edge.config as {enabled, tags: {lower(tag): payment_type}}; read by store.ts.
+        const tags: Record<string, string> = {};
+        for (const t of cmd.tags ?? []) {
+          if (typeof t?.tag === 'string' && t.tag.trim() && ['cash', 'card', 'mobile_money'].includes(t.payment_type)) {
+            tags[t.tag.trim().toLowerCase()] = t.payment_type;
+          }
+        }
+        const value = { enabled: !!cmd.enabled, tags };
+        await this.pool.query(
+          `INSERT INTO edge.config (key, value) VALUES ('attendant_tags', $1)
+           ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+          [JSON.stringify(value)],
+        );
+        return { status: 'applied', result: { enabled: value.enabled, tags: Object.keys(tags).length } };
+      }
       case 'reprint': {
         // Not retried: a reprint is only wanted while the customer is there; staff can ask again.
         const r = await this.pool.query<{ id: number }>(

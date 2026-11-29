@@ -32,6 +32,7 @@ function FieldInput({ f, value, onChange, opts, error, disabled }: { f: FieldDef
         <label>
           <input type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} /> {f.label}
         </label>
+        {f.hint ? <small className="muted">{f.hint}</small> : null}
       </div>
     );
   if (f.type === 'multi') {
@@ -91,7 +92,7 @@ function EditForm({ def, initial, onClose, onCreated }: { def: EntityDef; initia
     const base: FormValues = {};
     for (const f of def.fields) {
       const v = initial?.[f.name];
-      base[f.name] = f.type === 'password' ? '' : f.type === 'checkbox' ? (v ?? true) : f.type === 'multi' ? (Array.isArray(v) ? v.map(String) : []) : v == null ? '' : String(v);
+      base[f.name] = f.type === 'password' ? '' : f.type === 'checkbox' ? (v ?? f.default ?? true) : f.type === 'multi' ? (Array.isArray(v) ? v.map(String) : []) : v == null ? '' : String(v);
     }
     return base;
   });
