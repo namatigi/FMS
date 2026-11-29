@@ -311,14 +311,30 @@ def list_shifts(request: HttpRequest, id: str, q: Query[ShiftsQuery]):
                   s.cash_declared, s.mobile_money_declared, s.card_declared, s.close_approval, s.notes,
                   (s.notes IS NOT NULL AND s.notes <> '') AS has_notes, s.previous_shift_id,
                   sales.amount AS recorded_amount, sales.tx_count,
+                  sales.tagged_cash, sales.tagged_mobile_money, sales.tagged_card, sales.tagged_tx_count,
+                  rp.reprint_count, rp.reprint_failed,
                   gap.tx_count AS gap_tx_count, gap.amount AS gap_amount, gap.volume_l AS gap_volume_l
              FROM fms.shifts s
              LEFT JOIN fms.users ou ON ou.id = s.opened_by
              LEFT JOIN fms.users cu ON cu.id = s.closed_by
              LEFT JOIN LATERAL (
-                   SELECT coalesce(sum(t.amount), 0) AS amount, count(*)::int AS tx_count FROM fms.pump_transactions t
+                   SELECT coalesce(sum(t.amount), 0) AS amount, count(*)::int AS tx_count,
+                          -- how staff tagged the sales (migrations 011/012), next to what was declared at close
+                          coalesce(sum(t.amount) FILTER (WHERE t.payment_type = 'cash'), 0) AS tagged_cash,
+                          coalesce(sum(t.amount) FILTER (WHERE t.payment_type = 'mobile_money'), 0) AS tagged_mobile_money,
+                          coalesce(sum(t.amount) FILTER (WHERE t.payment_type = 'card'), 0) AS tagged_card,
+                          (count(*) FILTER (WHERE t.payment_type IS NOT NULL))::int AS tagged_tx_count
+                     FROM fms.pump_transactions t
                     WHERE t.station_id = s.station_id AND t.ended_at > s.opened_at AND t.ended_at <= coalesce(s.closed_at, now())
              ) sales ON true
+             LEFT JOIN LATERAL (
+                   -- receipts reprinted at the station during the shift (migration 010)
+                   SELECT count(*)::int AS reprint_count,
+                          (count(*) FILTER (WHERE e.status IN ('failed', 'expired')))::int AS reprint_failed
+                     FROM fms.edge_commands e
+                    WHERE e.station_id = s.station_id AND e.type = 'reprint'
+                      AND e.created_at > s.opened_at AND e.created_at <= coalesce(s.closed_at, now())
+             ) rp ON true
              LEFT JOIN LATERAL (
                    SELECT closed_at FROM fms.shifts pv
                     WHERE pv.station_id = s.station_id AND pv.status = 'closed' AND pv.id <> s.id AND pv.closed_at <= s.opened_at
@@ -337,6 +353,8 @@ def list_shifts(request: HttpRequest, id: str, q: Query[ShiftsQuery]):
     for r in rows:
         r["recorded_amount"] = round_(r["recorded_amount"], 2)
         r["gap_amount"] = round_(r["gap_amount"], 2)
+        for k in ("tagged_cash", "tagged_mobile_money", "tagged_card"):
+            r[k] = round_(r[k], 2)
         r["gap_volume_l"] = round_(r["gap_volume_l"])
         pay = payments(r["cash_declared"], r["mobile_money_declared"], r["card_declared"], r["recorded_amount"])
         r["cash_difference"] = pay["difference"] if r["status"] == "closed" else None

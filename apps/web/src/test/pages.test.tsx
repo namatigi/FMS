@@ -167,6 +167,14 @@ describe('pages with MSW mocks', () => {
     expect(within(kpis).getByText('Short K 200.00')).toBeInTheDocument();
     expect(within(kpis).getByText('K 1,310.40')).toBeInTheDocument();
     expect(within(kpis).getByText('2')).toBeInTheDocument(); // need attention: the short shift and the unapproved one
+    // how staff tagged the sales, and tagged mobile money that was not declared (K 2,600 tagged, K 2,100 declared)
+    expect(within(table).getByText(/MoMo K 2,600\.00 · Cash K 300\.00/)).toBeInTheDocument();
+    expect(within(table).getByText(/Not declared: MoMo K 500\.00/)).toBeInTheDocument();
+    expect(within(table).getByText(/MoMo K 4,500\.00 · Card K 1,500\.00/)).toBeInTheDocument();
+    expect(within(table).getByText('1 (1 failed)')).toBeInTheDocument(); // reprints
+    expect(within(kpis).getByText('K 8,600.00')).toBeInTheDocument(); // tagged mobile money and card
+    expect(within(kpis).getByText('K 500.00 not declared in 1 shift')).toBeInTheDocument();
+    expect(within(kpis).getByText('1 failed or expired')).toBeInTheDocument();
   });
 
   it('fiscal receipts open a receipt card with its scannable QR code', async () => {

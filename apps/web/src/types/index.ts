@@ -252,6 +252,14 @@ export interface ShiftRow {
   /** Declared takings - sales; null while open. */
   cash_difference: number | null;
   cash_note_threshold: number;
+  /** Sales tagged by staff as paid by cash / mobile money / card (app tag or the pump's "next sale paid by"). */
+  tagged_cash?: number;
+  tagged_mobile_money?: number;
+  tagged_card?: number;
+  tagged_tx_count?: number;
+  /** Receipts reprinted at the station during the shift, and how many of those failed or expired. */
+  reprint_count?: number;
+  reprint_failed?: number;
 }
 
 export interface ReconRow {

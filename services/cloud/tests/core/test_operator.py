@@ -308,3 +308,26 @@ def test_shift_list_for_owner_reports(core_client, T, db):
     today = db.scalar("SELECT to_char((now() AT TIME ZONE 'Africa/Lusaka')::date, 'YYYY-MM-DD')")
     assert {r["id"] for r in get(core_client, T["owner"], url + f"?from={today}&to={today}").json()} >= {first, second}
     assert get(core_client, T["owner"], url + "?from=2001-01-01&to=2001-01-02").json() == []
+
+
+def test_shift_list_shows_tagged_payments_and_reprints(core_client, T, db):
+    """Owners see how staff tagged the sales, next to what was declared, and the reprints."""
+    sid = _open(core_client, T)
+    db.execute("DELETE FROM fms.edge_commands WHERE station_id = $1 AND type = 'reprint'", [ST["LUS"]])
+    for amount, pay in ((500, "mobile_money"), (200, "card"), (100, "cash"), (50, None)):
+        _sale(db, sid, amount)
+        db.execute(
+            """UPDATE fms.pump_transactions SET payment_type = $1
+                WHERE id = (SELECT id FROM fms.pump_transactions WHERE pts_id = 'TEST-SHIFT' ORDER BY id DESC LIMIT 1)""",
+            [pay],
+        )
+    for n, status in ((1, "applied"), (2, "failed"), (3, "expired")):
+        db.execute(
+            """INSERT INTO fms.edge_commands (id, station_id, type, command, status)
+               VALUES ($1, $2, 'reprint', '{}'::jsonb, $3)""",
+            [f"rp-test-{n}", ST["LUS"], status],
+        )
+    row = next(r for r in get(core_client, T["owner"], f"/api/v1/stations/{ST['LUS']}/shifts").json() if r["id"] == sid)
+    assert (row["tagged_mobile_money"], row["tagged_card"], row["tagged_cash"], row["tagged_tx_count"]) == (500, 200, 100, 3)
+    assert (row["reprint_count"], row["reprint_failed"]) == (3, 2)
+    db.execute("DELETE FROM fms.edge_commands WHERE id LIKE 'rp-test-%'")
