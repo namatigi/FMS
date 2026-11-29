@@ -251,3 +251,57 @@ def test_sales_between_shifts_are_reported(core_client, T, db):
     assert gap["tx_count"] == before["tx_count"] + 1 and round(gap["amount"] - before["amount"], 2) == 318.5
     # the first shift ever has nothing before it
     assert get(core_client, T["op"], f"/api/v1/shifts/{first}").json()["gap_before"] is None
+
+
+def test_non_cash_payments_reduce_the_expected_cash(core_client, T, db):
+    sid = _open(core_client, T)
+    _sale(db, sid, 796.25)
+    url = f"/api/v1/shifts/{sid}/close"
+    # K 500 of the K 796.25 was paid by mobile money: K 296.25 cash balances, no note needed
+    body = {"cash_declared": 296.25, "mobile_money_declared": 500, "card_declared": 0, "approval": BY_PASSWORD}
+    r = send(core_client, T["op"], "POST", url, body)
+    assert r.status_code == 200, r.content
+    done = r.json()
+    pay = done["summary"]["payments"]
+    assert pay == {
+        "cash": 296.25,
+        "mobile_money": 500,
+        "card": 0,
+        "total_declared": 796.25,
+        "expected_cash": 296.25,
+        "recorded_amount": 796.25,
+        "difference": 0,
+    }
+    assert done["summary"]["cash_difference"] == 0
+    assert done["mobile_money_declared"] == 500 and done["card_declared"] == 0
+    # the history row carries the sales and the difference
+    row = next(x for x in get(core_client, T["op"], f"/api/v1/stations/{ST['LUS']}/shifts").json() if x["id"] == sid)
+    assert row["recorded_amount"] == 796.25 and row["cash_difference"] == 0 and row["mobile_money_declared"] == 500
+
+
+def test_non_cash_counts_toward_the_note_rule(core_client, T, db):
+    sid = _open(core_client, T)
+    _sale(db, sid, 796.25)
+    # card slips for more than was sold: over by K 203.75, so a note is required
+    body = {"cash_declared": 0, "card_declared": 1000, "approval": BY_PASSWORD}
+    r = send(core_client, T["op"], "POST", f"/api/v1/shifts/{sid}/close", body)
+    assert r.status_code == 400 and r.json()["error"]["code"] == "note_required"
+    assert "over by K 203.75" in r.json()["error"]["message"]
+
+
+def test_shift_list_for_owner_reports(core_client, T, db):
+    first = _open(core_client, T)
+    assert send(core_client, T["op"], "POST", f"/api/v1/shifts/{first}/close", {"cash_declared": 0, "approval": BY_PASSWORD}).status_code == 200
+    db.execute("UPDATE fms.shifts SET closed_at = now() - interval '10 minutes' WHERE id = $1", [first])
+    url = f"/api/v1/stations/{ST['LUS']}/shifts"
+    _sale(db, first, 318.50, at_sql="now() - interval '5 minutes'")
+    second = _open(core_client, T)
+    rows = get(core_client, T["owner"], url).json()  # owners read the same list
+    by_id = {r["id"]: r for r in rows}
+    assert by_id[second]["gap_tx_count"] >= 1 and by_id[second]["gap_amount"] >= 318.5
+    assert by_id[second]["cash_difference"] is None  # still open
+    assert by_id[first]["cash_note_threshold"] == 50 and by_id[first]["close_approval"] == "password"
+    # business-date range on the opening time (Africa/Lusaka)
+    today = db.scalar("SELECT to_char((now() AT TIME ZONE 'Africa/Lusaka')::date, 'YYYY-MM-DD')")
+    assert {r["id"] for r in get(core_client, T["owner"], url + f"?from={today}&to={today}").json()} >= {first, second}
+    assert get(core_client, T["owner"], url + "?from=2001-01-01&to=2001-01-02").json() == []

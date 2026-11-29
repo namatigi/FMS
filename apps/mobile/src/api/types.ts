@@ -310,6 +310,9 @@ export interface ShiftDetail {
   closed_at: string | null;
   closed_by: ShiftUserRef | null;
   cash_declared: number | null;
+  /** Non-cash takings declared at close (MoMo statement / card terminal report). */
+  mobile_money_declared?: number | null;
+  card_declared?: number | null;
   notes: string | null;
   /** The shift this one was handed over from (its opening readings are that shift's closing ones). */
   previous_shift_id?: string | number | null;
@@ -327,6 +330,8 @@ export interface ShiftDetail {
     };
     /** cash_declared - recorded_amount (negative = short); null while open. */
     cash_difference: number | null;
+    /** Declared takings vs recorded sales (difference null while open). */
+    payments?: ShiftPayments;
     /** A cash difference above this (ZMW) needs a note when closing. */
     cash_note_threshold?: number;
   };
@@ -334,6 +339,19 @@ export interface ShiftDetail {
   gap_before?: ShiftGap | null;
   /** Present on the close response when the shift was handed over: the newly opened shift. */
   next_shift?: ShiftDetail;
+}
+
+/** Declared takings at close vs recorded sales. */
+export interface ShiftPayments {
+  cash: number | null;
+  mobile_money: number;
+  card: number;
+  total_declared: number | null;
+  /** Sales minus mobile money and card: what the drawer should hold. */
+  expected_cash: number;
+  recorded_amount: number;
+  /** total_declared - recorded_amount (negative = short). */
+  difference: number | null;
 }
 
 /** Sales made while no shift was open. */
@@ -363,4 +381,12 @@ export interface ShiftListItem {
   closed_at: string | null;
   closed_by_name: string | null;
   cash_declared: number | null;
+  mobile_money_declared?: number | null;
+  card_declared?: number | null;
+  close_approval?: 'password' | 'biometric' | null;
+  has_notes?: boolean;
+  /** Recorded sales in the shift (so far, while open). */
+  recorded_amount?: number;
+  /** Declared takings - sales; null while open. */
+  cash_difference?: number | null;
 }

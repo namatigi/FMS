@@ -2,7 +2,7 @@ import { asItems, request, type Query } from './client';
 import type {
   AiModel, Alert, AuthResponse, CapPrice, Compliance, DashboardOverview, Delivery, DemandForecast, FiscalReceipt,
   NationalReserve, Page, PricingResult, ProvinceDailyRow, ReconRow, RegOverview, RegProvince, RegProvinceStation,
-  Pump, SalesBucket, Station, StationDetail, StockoutRow, Tank, Transaction, User, Anomaly,
+  Pump, SalesBucket, ShiftRow, Station, StationDetail, StockoutRow, Tank, Transaction, User, Anomaly,
 } from '../types';
 
 const a = (path: string, query?: Query) => request(path, { service: 'analytics', query });
@@ -34,6 +34,7 @@ export const api = {
   deliveries: async (id: string, query?: Query) => asItems<Delivery>(await request(`/stations/${id}/deliveries`, { query })),
   updateDelivery: (id: string | number, body: { delivery_note_no: string | null; supplier: string | null; invoiced_volume_l: number | null }) =>
     request<Delivery>(`/deliveries/${id}`, { method: 'PATCH', body }),
+  shifts: async (id: string, query?: Query) => asItems<ShiftRow>(await request(`/stations/${id}/shifts`, { query })),
   reconciliation: async (id: string, query?: Query) =>
     asItems<ReconRow>(await request(`/stations/${id}/reconciliation`, { query })),
   setPrices: (id: string, body: { prices: { pts_grade_id: number; price: number }[]; effective_at?: string }) =>

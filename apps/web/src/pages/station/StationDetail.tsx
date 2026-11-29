@@ -11,6 +11,7 @@ import SalesTab from './SalesTab';
 import TransactionsTab from './TransactionsTab';
 import DeliveriesTab from './DeliveriesTab';
 import ReconciliationTab from './ReconciliationTab';
+import ShiftsTab from './ShiftsTab';
 import PricesTab from './PricesTab';
 import AlertsTab from './AlertsTab';
 import type { UserRole } from '../../types';
@@ -23,6 +24,7 @@ const TABS: { id: string; label: string; roles?: UserRole[] }[] = [
   { id: 'tanks', label: 'Tanks', roles: OWN_ERB },
   { id: 'sales', label: 'Sales' },
   { id: 'transactions', label: 'Transactions' },
+  { id: 'shifts', label: 'Shifts', roles: OWN_OP },
   { id: 'deliveries', label: 'Deliveries', roles: OWN_ERB },
   { id: 'reconciliation', label: 'Reconciliation', roles: OWN_ERB },
   { id: 'prices', label: 'Prices', roles: OWN },
@@ -79,6 +81,7 @@ export default function StationDetail() {
         {tab === 'tanks' && <TanksTab stationId={id} refetchInterval={live.refetchInterval} />}
         {tab === 'sales' && <SalesTab stationId={id} />}
         {tab === 'transactions' && <TransactionsTab stationId={id} stationCode={s?.code} />}
+        {tab === 'shifts' && <ShiftsTab stationId={id} />}
         {tab === 'deliveries' && <DeliveriesTab stationId={id} />}
         {tab === 'reconciliation' && <ReconciliationTab stationId={id} />}
         {tab === 'prices' && <PricesTab station={s} />}
