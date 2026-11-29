@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
-import React from 'react';
-import { View } from 'react-native';
+import React, { useState } from 'react';
+import { Pressable, View } from 'react-native';
 import {
   useDeliveries,
   usePumps,
@@ -10,7 +10,7 @@ import {
   useTodaySales,
   useTodayTransactions,
 } from '../api/queries';
-import type { FiscalStatus, SalesSummaryRow } from '../api/types';
+import type { FiscalStatus, SalesSummaryRow, Transaction } from '../api/types';
 import { HBarChart, PumpCard, TankCard } from '../components/charts';
 import { Badge, Card, Dot, Empty, ErrorBox, KV, Loading, OfflineBanner, Row, Screen, Section, T } from '../components/ui';
 import {
@@ -24,7 +24,7 @@ import {
   productLabel,
   toNum,
 } from '../lib/format';
-import { connectivityColor, fuelColor, space, useTheme, type Palette } from '../theme';
+import { connectivityColor, fuelColor, space, TAP, useTheme, type Palette } from '../theme';
 
 export function fiscalColor(t: Palette, s: FiscalStatus | string): string {
   if (s === 'signed' || s === 'printed') return t.success;
@@ -49,6 +49,76 @@ function aggregate(rows: SalesSummaryRow[], keyOf: (r: SalesSummaryRow) => strin
     m.set(k, cur);
   }
   return [...m.values()];
+}
+
+/**
+ * Today's transactions, collapsed by default to keep the station screen short: the header shows
+ * how many there are and their total, and expands to the full list.
+ */
+export function RecentTransactions({
+  transactions,
+  error,
+  onRetry,
+  limit = 25,
+}: {
+  transactions: Transaction[] | undefined;
+  error?: unknown;
+  onRetry?: () => void;
+  /** Page size of the query: a full page means there may be more today than shown. */
+  limit?: number;
+}) {
+  const t = useTheme();
+  const [open, setOpen] = useState(false);
+  const list = transactions ?? [];
+  const total = list.reduce((sum, tx) => sum + (toNum(tx.amount) ?? 0), 0);
+  const pending = list.filter((tx) => tx.fiscal_status !== 'signed' && tx.fiscal_status !== 'printed').length;
+  const summary = transactions
+    ? list.length
+      ? `${list.length >= limit ? `Latest ${formatNumber(list.length)}` : `${formatNumber(list.length)} today`} · ${formatZmw(total)}${pending ? ` · ${formatNumber(pending)} awaiting ZRA` : ''}`
+      : 'None today'
+    : 'Loading…';
+
+  return (
+    <View style={{ gap: space.sm }}>
+      <Pressable
+        testID="recent-tx-toggle"
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={`Recent transactions, ${summary}. ${open ? 'Hide' : 'Show'}`}
+        onPress={() => setOpen((v) => !v)}
+        disabled={!list.length}
+        style={{ minHeight: TAP, flexDirection: 'row', alignItems: 'center', gap: space.md }}
+      >
+        <View style={{ flex: 1, gap: 2 }}>
+          <T variant="h2">Recent transactions</T>
+          <T variant="muted" testID="recent-tx-summary">
+            {summary}
+          </T>
+        </View>
+        {list.length ? (
+          <T color={t.primary} style={{ fontWeight: '700' }}>
+            {open ? 'Hide ▴' : 'Show ▾'}
+          </T>
+        ) : null}
+      </Pressable>
+      {error ? <ErrorBox error={error} onRetry={onRetry} /> : null}
+      {open
+        ? list.map((tx) => (
+            <Card key={String(tx.id)} testID={`tx-${tx.id}`}>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <T variant="h2">{formatZmw(tx.amount)}</T>
+                <Badge label={tx.fiscal_status.toUpperCase()} color={fiscalColor(t, tx.fiscal_status)} />
+              </Row>
+              <T variant="muted">
+                {formatTimeHHMM(tx.ended_at)} · Pump {tx.pump_no}/{tx.nozzle_no} · {productLabel(tx.product_code)} ·{' '}
+                {formatLitres(tx.volume_l, 2)} @ {formatZmw(tx.price)}
+              </T>
+              <T variant="small">ZRA receipt: {tx.zra_rcpt_no ?? (tx.fiscal_status === 'failed' ? 'failed — will retry' : 'pending')}</T>
+            </Card>
+          ))
+        : null}
+    </View>
+  );
 }
 
 export default function StationDetailScreen({ id }: { id: string }) {
@@ -176,23 +246,11 @@ export default function StationDetailScreen({ id }: { id: string }) {
         </Card>
       </Section>
 
-      <Section title="Recent transactions">
-        {txs.isError && !txs.data ? <ErrorBox error={txs.error} onRetry={() => txs.refetch()} /> : null}
-        {txs.data && txs.data.length === 0 ? <Empty text="No transactions today." /> : null}
-        {txs.data?.map((tx) => (
-          <Card key={String(tx.id)} testID={`tx-${tx.id}`}>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <T variant="h2">{formatZmw(tx.amount)}</T>
-              <Badge label={tx.fiscal_status.toUpperCase()} color={fiscalColor(t, tx.fiscal_status)} />
-            </Row>
-            <T variant="muted">
-              {formatTimeHHMM(tx.ended_at)} · Pump {tx.pump_no}/{tx.nozzle_no} · {productLabel(tx.product_code)} ·{' '}
-              {formatLitres(tx.volume_l, 2)} @ {formatZmw(tx.price)}
-            </T>
-            <T variant="small">ZRA receipt: {tx.zra_rcpt_no ?? (tx.fiscal_status === 'failed' ? 'failed — will retry' : 'pending')}</T>
-          </Card>
-        ))}
-      </Section>
+      <RecentTransactions
+        transactions={txs.data}
+        error={txs.isError && !txs.data ? txs.error : null}
+        onRetry={() => txs.refetch()}
+      />
 
       <Section title="Deliveries (14 days)">
         {deliveries.data && deliveries.data.length === 0 ? <Empty text="No deliveries recorded." /> : null}
