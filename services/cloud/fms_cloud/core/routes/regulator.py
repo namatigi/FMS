@@ -227,6 +227,7 @@ def province_stations(request: HttpRequest, id: str):
     # json_agg returns NUMERIC as JSON numbers already
     return ro().query(
         f"""SELECT s.id AS station_id, s.code, s.name, c.name AS company_name, h.connectivity, h.controller_last_seen_at, s.status,
+                s.town, s.latitude, s.longitude,
                 coalesce((SELECT json_agg(json_build_object('product_code', ss.product_code, 'stock_l', ss.product_volume_l,
                                    'capacity_l', ss.capacity_l, 'latest_reading_at', ss.latest_reading_at) ORDER BY ss.product_code)
                             FROM fms.v_station_stock ss WHERE ss.station_id = s.id), '[]') AS stock,

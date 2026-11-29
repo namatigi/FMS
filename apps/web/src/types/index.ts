@@ -303,6 +303,9 @@ export interface RegProvinceStation {
   name: string;
   company_name: string;
   connectivity: Connectivity;
+  town?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   stock: { product_code: string; stock_l: number; capacity_l: number }[];
   last_price: { product_code: string; price: number }[];
 }

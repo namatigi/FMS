@@ -42,6 +42,8 @@ def test_erb_provincial_forced_to_copperbelt(core_client, T):
     st = get(core_client, T["erbcop"], "/api/v1/regulator/provinces/2/stations").json()
     assert [s["code"] for s in st] == ["COP-0001"]
     assert isinstance(st[0]["stock"], list) and isinstance(st[0]["last_price"], list)
+    # coordinates for the province map (Kitwe, from the demo seed)
+    assert st[0]["latitude"] == -12.8024 and st[0]["longitude"] == 28.2132 and st[0]["town"] == "Kitwe"
     daily = get(core_client, T["erbcop"], "/api/v1/regulator/sales/daily?province_id=5").json()["items"]
     assert len(daily) > 0 and all(d["province_id"] == 2 for d in daily)
     stock = get(core_client, T["erbcop"], "/api/v1/regulator/stock").json()["items"]

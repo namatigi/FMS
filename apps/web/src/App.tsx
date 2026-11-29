@@ -13,7 +13,7 @@ const StationDetail = lazy(() => import('./pages/station/StationDetail'));
 const AlertsPage = lazy(() => import('./pages/station/AlertsTab').then((m) => ({ default: m.AlertsPage })));
 const ErbOverview = lazy(() => import('./pages/erb/Overview'));
 const Provinces = lazy(() => import('./pages/erb/Provinces'));
-const ProvinceStations = lazy(() => import('./pages/erb/Provinces').then((m) => ({ default: m.ProvinceStations })));
+const ProvinceDetail = lazy(() => import('./pages/erb/Provinces').then((m) => ({ default: m.ProvinceDetail })));
 const SalesTrends = lazy(() => import('./pages/erb/SalesTrends'));
 const Compliance = lazy(() => import('./pages/erb/Compliance'));
 const Forecasts = lazy(() => import('./pages/erb/Forecasts'));
@@ -59,7 +59,7 @@ export default function App() {
 
         <Route path="erb" element={<Guard roles={ERB_ROLES}><ErbOverview /></Guard>} />
         <Route path="erb/provinces" element={<Guard roles={ERB_ROLES}><Provinces /></Guard>} />
-        <Route path="erb/provinces/:id" element={<Guard roles={ERB_ROLES}><ProvinceStations /></Guard>} />
+        <Route path="erb/provinces/:id" element={<Guard roles={ERB_ROLES}><ProvinceDetail /></Guard>} />
         <Route path="erb/sales" element={<Guard roles={ERB_ROLES}><SalesTrends /></Guard>} />
         <Route path="erb/compliance" element={<Guard roles={ERB_ROLES}><Compliance /></Guard>} />
         <Route path="erb/forecasts" element={<Guard roles={ERB_ROLES}><Forecasts /></Guard>} />
