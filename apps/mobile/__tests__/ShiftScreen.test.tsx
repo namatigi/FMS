@@ -1,0 +1,225 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import React from 'react';
+import { ApiProvider } from '../src/api/ApiContext';
+import { ApiClient } from '../src/api/client';
+import type { Pump, ShiftDetail, Station, User } from '../src/api/types';
+import { manualReadings, nozzleRefs } from '../src/lib/shift';
+import ShiftScreen from '../src/screens/ShiftScreen';
+import { SettingsProvider } from '../src/settings/SettingsProvider';
+
+jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }), Stack: { Screen: () => null } }));
+
+const operator: User = { id: 'u9', email: 'op@x', full_name: 'Mary Phiri', role: 'operator', company_id: 'c1', province_id: 2 };
+
+const station: Station = {
+  id: 's1', code: 'ZMB-001', name: 'Zambezi Lusaka Central', company_id: 'c1', company_name: 'Zambezi', province_id: 2,
+  province_name: 'Lusaka', district: null, town: 'Lusaka', latitude: null, longitude: null, status: 'active',
+  connectivity: 'online', controller_last_seen_at: new Date().toISOString(),
+};
+
+const nz = { configured: true, pts_grade_id: 1, price: 31.85, last_sale_at: null, today_volume_l: 0, today_amount: 0, today_tx: 0, total_amount: null };
+const pumps: Pump[] = [
+  {
+    pump_no: 1, configured: true, status: 'idle', last_sale_at: null, today_volume_l: 0, today_amount: 0, today_tx: 0,
+    nozzles: [
+      { ...nz, nozzle_no: 1, grade_name: 'Unleaded', product_code: 'PETROL', tank_no: 1, total_volume_l: 1000.25 },
+      { ...nz, nozzle_no: 2, grade_name: 'Diesel', product_code: 'DIESEL', tank_no: 2, total_volume_l: 5000 },
+    ],
+  },
+];
+
+function shift(over: Partial<ShiftDetail> = {}): ShiftDetail {
+  return {
+    id: 7, station_id: 's1', status: 'open', opened_at: '2026-11-29T06:00:00+02:00', opened_by: { id: 'u9', name: 'Mary Phiri' },
+    closed_at: null, closed_by: null, cash_declared: null, notes: null,
+    readings: { open: [], close: [] },
+    summary: {
+      nozzles: [
+        { pump_no: 1, nozzle_no: 1, product_code: 'PETROL', meter_volume_l: 312.5, recorded_volume_l: 300, recorded_amount: 9555, tx_count: 12, unrecorded_l: 12.5 },
+        { pump_no: 1, nozzle_no: 2, product_code: 'DIESEL', meter_volume_l: 100, recorded_volume_l: 100, recorded_amount: 3245, tx_count: 4, unrecorded_l: 0 },
+      ],
+      totals: { meter_volume_l: 412.5, recorded_volume_l: 400, recorded_amount: 12800, tx_count: 16, unrecorded_l: 12.5 },
+      cash_difference: null,
+    },
+    ...over,
+  };
+}
+
+type Call = { url: string; method: string; body: unknown };
+
+/** Routes requests by method + path; `current` decides GET /shifts/current. */
+function server(opts: { current: () => ShiftDetail | null; post?: (url: string, body: unknown) => Response }) {
+  const calls: Call[] = [];
+  const fetchImpl = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input).replace('http://api.test/api/v1', '');
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    calls.push({ url, method, body });
+    const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
+    if (method !== 'GET') return opts.post ? opts.post(url, body) : json({}, 500);
+    if (url.startsWith('/stations?') || url === '/stations') return json({ items: [station], next_cursor: null });
+    if (url === '/stations/s1/shifts/current') return json({ shift: opts.current() });
+    if (url.startsWith('/stations/s1/shifts')) return json([]);
+    if (url === '/stations/s1/pumps') return json(pumps);
+    return json({ error: { code: 'not_found', message: `unexpected ${url}` } }, 404);
+  }) as unknown as typeof fetch;
+  return { calls, fetchImpl };
+}
+
+async function setup(fetchImpl: typeof fetch) {
+  const api = new ApiClient({
+    getBaseUrl: () => 'http://api.test',
+    refreshStore: { get: async () => 'r', set: async () => {}, clear: async () => {} },
+    fetchImpl,
+  });
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, refetchInterval: false }, mutations: { retry: false } } });
+  await render(
+    <SettingsProvider initial={{}}>
+      <QueryClientProvider client={qc}>
+        <ApiProvider client={api} user={operator}>
+          <ShiftScreen />
+        </ApiProvider>
+      </QueryClientProvider>
+    </SettingsProvider>,
+  );
+}
+
+describe('ShiftScreen', () => {
+  it('opens a shift sending only the manual readings the operator changed', async () => {
+    let current: ShiftDetail | null = null;
+    const { calls, fetchImpl } = server({
+      current: () => current,
+      post: (url) => {
+        current = shift();
+        return new Response(JSON.stringify(current), { status: url === '/stations/s1/shifts' ? 201 : 500 });
+      },
+    });
+    await setup(fetchImpl);
+
+    expect(await screen.findByText('No open shift')).toBeTruthy();
+    await waitFor(() => expect(calls.some((c) => c.url === '/stations/s1/pumps')).toBe(true));
+    await fireEvent.press(screen.getByTestId('open-manual-toggle'));
+    // Prefilled with the latest totalisers
+    expect(screen.getByTestId('open-reading-1-1').props.value).toBe('1000.25');
+    expect(screen.getByTestId('open-reading-1-2').props.value).toBe('5000');
+    expect(screen.getByTestId('open-reading-1-1').props.keyboardType).toBe('decimal-pad');
+    await fireEvent.changeText(screen.getByTestId('open-reading-1-1'), '1001.5');
+    await fireEvent.changeText(screen.getByTestId('open-notes'), 'Morning shift');
+    await fireEvent.press(screen.getByTestId('open-shift-button'));
+
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    const post = calls.find((c) => c.method === 'POST')!;
+    expect(post.url).toBe('/stations/s1/shifts');
+    expect(post.body).toEqual({
+      readings: [{ pump_no: 1, nozzle_no: 1, total_volume_l: 1001.5 }],
+      notes: 'Morning shift',
+    });
+    // The running summary of the newly opened shift replaces the open form
+    expect(await screen.findByTestId('open-shift-summary')).toBeTruthy();
+    expect(screen.getByTestId('close-shift-form')).toBeTruthy();
+  });
+
+  it('opens with automatic readings (empty body) by default', async () => {
+    const { calls, fetchImpl } = server({
+      current: () => null,
+      post: () => new Response(JSON.stringify(shift()), { status: 201 }),
+    });
+    await setup(fetchImpl);
+    await fireEvent.press(await screen.findByTestId('open-shift-button'));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    expect(calls.find((c) => c.method === 'POST')!.body).toEqual({});
+  });
+
+  it('explains a 409 when another device already opened the shift', async () => {
+    let current: ShiftDetail | null = null;
+    const { fetchImpl } = server({
+      current: () => current,
+      post: () => {
+        current = shift();
+        return new Response(JSON.stringify({ error: { code: 'shift_already_open', message: 'A shift is already open' } }), { status: 409 });
+      },
+    });
+    await setup(fetchImpl);
+    await fireEvent.press(await screen.findByTestId('open-shift-button'));
+    expect(await screen.findByTestId('open-shift-summary')).toBeTruthy();
+  });
+
+  it('closes the shift after confirmation and shows the closed summary with unrecorded litres and cash difference', async () => {
+    let current: ShiftDetail | null = shift();
+    const closed = shift({
+      status: 'closed',
+      closed_at: '2026-11-29T14:00:00+02:00',
+      closed_by: { id: 'u9', name: 'Mary Phiri' },
+      cash_declared: 12700,
+      summary: { ...shift().summary, cash_difference: -100 },
+    });
+    const { calls, fetchImpl } = server({
+      current: () => current,
+      post: (url) => {
+        current = null;
+        return new Response(JSON.stringify(closed), { status: url === '/shifts/7/close' ? 200 : 500 });
+      },
+    });
+    await setup(fetchImpl);
+
+    // Running summary while open: unrecorded litres flagged per nozzle
+    expect(await screen.findByTestId('open-shift-summary')).toBeTruthy();
+    expect(screen.getByTestId('shift-nozzle-1-1')).toHaveTextContent(/12\.50 L/);
+
+    // Cash is required
+    await fireEvent.press(screen.getByTestId('close-shift-button'));
+    expect(screen.getByText('Enter the cash counted')).toBeTruthy();
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+
+    await fireEvent.changeText(screen.getByTestId('close-cash'), '12,700');
+    await fireEvent.press(screen.getByTestId('close-shift-button'));
+    expect(screen.getByTestId('close-confirm')).toHaveTextContent(/K 12,700\.00/);
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+    await fireEvent.press(screen.getByTestId('close-confirm-button'));
+
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    const post = calls.find((c) => c.method === 'POST')!;
+    expect(post.url).toBe('/shifts/7/close');
+    expect(post.body).toEqual({ cash_declared: 12700 });
+
+    const result = await screen.findByTestId('closed-shift-result');
+    expect(result).toHaveTextContent(/Shift closed/);
+    expect(screen.getByTestId('closed-shift-summary')).toBeTruthy();
+    expect(screen.getAllByTestId('shift-meter-l')[0]).toHaveTextContent(/413 L/);
+    expect(screen.getAllByTestId('shift-recorded-l')[0]).toHaveTextContent(/400 L/);
+    expect(screen.getAllByTestId('shift-unrecorded-l')[0]).toHaveTextContent(/12\.5 L/);
+    expect(screen.getAllByTestId('shift-amount')[0]).toHaveTextContent(/K 12,800\.00/);
+    expect(screen.getByTestId('shift-cash')).toHaveTextContent(/K 12,700\.00/);
+    expect(screen.getByTestId('shift-cash-diff')).toHaveTextContent('Short K 100.00');
+    // No shift open any more: the open form is offered again
+    expect(await screen.findByTestId('open-shift-form')).toBeTruthy();
+  });
+
+  it('explains a 409 when the shift was already closed elsewhere', async () => {
+    let current: ShiftDetail | null = shift();
+    const { fetchImpl } = server({
+      current: () => current,
+      post: () => {
+        current = null;
+        return new Response(JSON.stringify({ error: { code: 'shift_not_open', message: 'not open' } }), { status: 409 });
+      },
+    });
+    await setup(fetchImpl);
+    await fireEvent.changeText(await screen.findByTestId('close-cash'), '100');
+    await fireEvent.press(screen.getByTestId('close-shift-button'));
+    await fireEvent.press(screen.getByTestId('close-confirm-button'));
+    expect(await screen.findByTestId('open-shift-form')).toBeTruthy();
+  });
+});
+
+describe('manual shift readings', () => {
+  const refs = nozzleRefs(pumps, (c) => c ?? '');
+  it('omits unchanged and cleared nozzles and rejects non-numbers', () => {
+    expect(manualReadings(refs, { '1-1': '1000.25', '1-2': '' }).readings).toEqual([]);
+    expect(manualReadings(refs, { '1-1': '1000.25', '1-2': '5010' }).readings).toEqual([
+      { pump_no: 1, nozzle_no: 2, total_volume_l: 5010 },
+    ]);
+    expect(manualReadings(refs, { '1-1': 'abc' }).errors['1-1']).toMatch(/Enter the litres/);
+  });
+});

@@ -97,8 +97,9 @@ core-api, ingest-api and fiscal-worker all run from the Django image built from 
 | http://localhost:9090 | Prometheus |
 | localhost:5432 / 5433 | Postgres primary / replica (`fms` / `fms-dev-password`) |
 
-**Demo credentials** (from `db/seed/001_demo.sql`, dev only):
+**Demo credentials** (from `db/seed/001_demo.sql` and `002_operator.sql`, dev only):
 - All demo users have the password `ChangeMe123!`.
+- Station operator for LUS-0001 (mobile app, shifts): `attendant@zambezi.local`.
 - Gateway: `GW-LUS-0001` / `gwLUS001.dev-gateway-key-lus-0001`.
 - PTS-2: `003B00265030500420303531` / `devsecret-lus-0001`.
 

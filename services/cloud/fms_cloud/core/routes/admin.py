@@ -30,7 +30,7 @@ from .auth import Email
 
 router = Router(tags=["admin"])
 
-ROLES = ("platform_admin", "owner", "manager", "erb_national", "erb_provincial", "zra_auditor")
+ROLES = ("platform_admin", "owner", "manager", "operator", "erb_national", "erb_provincial", "zra_auditor")
 PARTNER_SCOPES = ("stations:read", "stock:read", "sales:read", "prices:read", "alerts:read")
 WEBHOOK_EVENTS = ("daily_summary", "critical_alert", "stock_low")
 
@@ -164,8 +164,12 @@ def _users_to_columns(inp: dict[str, Any], mode: str) -> dict[str, Any]:
 
 
 def _users_validate(m: dict[str, Any]) -> None:
-    if m.get("role") in ("owner", "manager") and not m.get("company_id"):
+    if m.get("role") in ("owner", "manager", "operator") and not m.get("company_id"):
         raise bad_request(f"role {m['role']} requires company_id")
+    # An operator works at one station: required on create, and whenever station_ids is sent
+    # (an update without station_ids keeps the existing assignment; `id` is only set on update).
+    if m.get("role") == "operator" and ("station_ids" in m or "id" not in m) and len(m.get("station_ids") or []) != 1:
+        raise bad_request("role operator requires exactly one station in station_ids")
     if m.get("role") == "erb_provincial" and m.get("province_id") is None:
         raise bad_request("role erb_provincial requires province_id")
 

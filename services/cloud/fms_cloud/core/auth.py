@@ -16,7 +16,7 @@ from ..common.errors import forbidden, unauthorized
 from .config import config
 from .scope import Principal
 
-READ_ROLES = ("platform_admin", "owner", "manager", "erb_national", "erb_provincial", "zra_auditor")
+READ_ROLES = ("platform_admin", "owner", "manager", "operator", "erb_national", "erb_provincial", "zra_auditor")
 OPERATOR_ROLES = ("platform_admin", "owner", "manager")
 REGULATOR_ROLES = ("platform_admin", "erb_national", "erb_provincial")
 MFA_ROLES = ("platform_admin", "erb_national", "erb_provincial")

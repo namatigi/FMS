@@ -16,7 +16,8 @@ import AlertsTab from './AlertsTab';
 import type { UserRole } from '../../types';
 
 const OWN: UserRole[] = ['owner', 'manager', 'platform_admin'];
-const OWN_ERB: UserRole[] = [...OWN, 'erb_national', 'erb_provincial'];
+const OWN_OP: UserRole[] = [...OWN, 'operator'];
+const OWN_ERB: UserRole[] = [...OWN_OP, 'erb_national', 'erb_provincial'];
 const TABS: { id: string; label: string; roles?: UserRole[] }[] = [
   { id: 'pumps', label: 'Pumps', roles: OWN_ERB },
   { id: 'tanks', label: 'Tanks', roles: OWN_ERB },

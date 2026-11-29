@@ -77,7 +77,7 @@ def ack_alert(request: HttpRequest, id: str):
     alert_id = path_int(id)
     body = parse_optional_body(request, AckBody)
     pr = require_user(request)
-    require_roles(request, "platform_admin", "owner", "manager")
+    require_roles(request, "platform_admin", "owner", "manager", "operator")
     with tx() as c:
         p = Params([alert_id, pr.id])
         rows = c.query(

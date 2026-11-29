@@ -38,6 +38,7 @@ export default function AppLayout() {
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="station/[id]" options={{ title: 'Station' }} />
       <Stack.Screen name="alert/[id]" options={{ title: 'Alert' }} />
+      <Stack.Screen name="shift/[id]" options={{ title: 'Shift' }} />
     </Stack>
   );
 }

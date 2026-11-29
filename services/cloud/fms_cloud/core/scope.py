@@ -13,7 +13,7 @@ from ..common.db import Conn
 from ..common.errors import not_found
 from ..common.sqlutil import Params, is_uuid
 
-UserRole = Literal["platform_admin", "owner", "manager", "erb_national", "erb_provincial", "zra_auditor"]
+UserRole = Literal["platform_admin", "owner", "manager", "operator", "erb_national", "erb_provincial", "zra_auditor"]
 
 
 @dataclass
@@ -39,6 +39,7 @@ def station_scope(pr: Principal, p: Params, alias: str = "s") -> str:
     platform_admin / erb_national / zra_auditor -> all stations
     owner          -> company_id = claim company
     manager        -> station in user_station_access
+    operator       -> station in user_station_access (station operator, normally one station)
     erb_provincial -> province_id = claim province
     api_client     -> optional province_id and company_id limits
     """
@@ -54,7 +55,7 @@ def station_scope(pr: Principal, p: Params, alias: str = "s") -> str:
         return "TRUE"
     if role == "owner":
         return f"{alias}.company_id = {p.add(pr.company_id)}" if pr.company_id else "FALSE"
-    if role == "manager":
+    if role in ("manager", "operator"):
         return f"{alias}.id IN (SELECT usa.station_id FROM fms.user_station_access usa WHERE usa.user_id = {p.add(pr.id)})"
     if role == "erb_provincial":
         return f"{alias}.province_id = {p.add(pr.province_id)}" if pr.province_id is not None else "FALSE"

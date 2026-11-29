@@ -1,0 +1,126 @@
+import React from 'react';
+import { View } from 'react-native';
+import type { ShiftDetail, ShiftNozzle } from '../api/types';
+import { formatDateTime, formatLitres, formatNumber, formatZmw, productLabel, toNum } from '../lib/format';
+import { FUEL_OUTLINE, fuelColor, space, useTheme, type Palette } from '../theme';
+import { Badge, Card, KV, Row, StatTile, T } from './ui';
+
+/** Litres treated as "no unrecorded fuel" (rounding of totalisers). */
+const UNRECORDED_EPS = 0.005;
+
+export function hasUnrecorded(v: number | null | undefined): boolean {
+  const n = toNum(v);
+  return n !== null && n > UNRECORDED_EPS;
+}
+
+/** Short (negative) = danger, over = warning, balanced = success. */
+export function cashDiffStyle(t: Palette, diff: number | null | undefined): { label: string; color: string } {
+  const n = toNum(diff);
+  if (n === null) return { label: '—', color: t.textMuted };
+  if (Math.abs(n) < 0.005) return { label: 'Balanced', color: t.success };
+  if (n < 0) return { label: `Short ${formatZmw(Math.abs(n))}`, color: t.danger };
+  return { label: `Over ${formatZmw(n)}`, color: t.warning };
+}
+
+function NozzleRow({ n }: { n: ShiftNozzle }) {
+  const t = useTheme();
+  const unrec = hasUnrecorded(n.unrecorded_l);
+  const id = `shift-nozzle-${n.pump_no}-${n.nozzle_no}`;
+  return (
+    <View
+      testID={id}
+      accessibilityLabel={`Pump ${n.pump_no} nozzle ${n.nozzle_no}: meter ${formatLitres(n.meter_volume_l, 2)}, recorded ${formatLitres(n.recorded_volume_l, 2)}${unrec ? `, unrecorded ${formatLitres(n.unrecorded_l, 2)}` : ''}`}
+      style={{
+        gap: 2,
+        paddingVertical: space.sm,
+        borderTopWidth: 1,
+        borderTopColor: t.border,
+      }}
+    >
+      <Row>
+        <View
+          style={{ width: 10, height: 10, borderRadius: 5, borderWidth: 1, borderColor: FUEL_OUTLINE, backgroundColor: fuelColor(t, n.product_code) }}
+        />
+        <T style={{ fontWeight: '700', flex: 1 }}>
+          Pump {n.pump_no} · Nozzle {n.nozzle_no} · {productLabel(n.product_code)}
+        </T>
+      </Row>
+      <KV k="By meter" v={formatLitres(n.meter_volume_l, 2)} />
+      <KV k={`Recorded (${formatNumber(n.tx_count)} sales)`} v={formatLitres(n.recorded_volume_l, 2)} />
+      <KV
+        k="Unrecorded"
+        v={formatLitres(n.unrecorded_l, 2)}
+        vColor={unrec ? t.danger : undefined}
+      />
+      <KV k="Amount" v={formatZmw(n.recorded_amount)} />
+    </View>
+  );
+}
+
+/**
+ * Shift reconciliation: litres by meter vs recorded sales, unrecorded litres, sales amount and,
+ * once closed, cash declared vs sales.
+ */
+export function ShiftSummary({ shift, testID = 'shift-summary' }: { shift: ShiftDetail; testID?: string }) {
+  const t = useTheme();
+  const { totals, nozzles, cash_difference } = shift.summary;
+  const closed = shift.status === 'closed';
+  const unrec = hasUnrecorded(totals.unrecorded_l);
+  const cash = cashDiffStyle(t, cash_difference);
+  const sorted = [...nozzles].sort((a, b) => a.pump_no - b.pump_no || a.nozzle_no - b.nozzle_no);
+
+  return (
+    <View testID={testID} style={{ gap: space.md }}>
+      <Card>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <T variant="h2">{closed ? 'Closed shift' : 'Open shift'}</T>
+          <Badge label={closed ? 'CLOSED' : 'OPEN'} color={closed ? t.textMuted : t.success} />
+        </Row>
+        <KV k="Opened" v={`${formatDateTime(shift.opened_at)}${shift.opened_by ? ` · ${shift.opened_by.name}` : ''}`} />
+        {closed ? (
+          <KV k="Closed" v={`${formatDateTime(shift.closed_at)}${shift.closed_by ? ` · ${shift.closed_by.name}` : ''}`} />
+        ) : null}
+        {shift.notes ? <T variant="muted">Notes: {shift.notes}</T> : null}
+      </Card>
+
+      <Row style={{ flexWrap: 'wrap' }} gap={space.md}>
+        <StatTile testID="shift-meter-l" label="By meter" value={formatLitres(totals.meter_volume_l)} sub="closing − opening" />
+        <StatTile
+          testID="shift-recorded-l"
+          label="Recorded"
+          value={formatLitres(totals.recorded_volume_l)}
+          sub={`${formatNumber(totals.tx_count)} sales`}
+        />
+      </Row>
+      <Row style={{ flexWrap: 'wrap' }} gap={space.md}>
+        <StatTile
+          testID="shift-unrecorded-l"
+          label="Unrecorded"
+          value={formatLitres(totals.unrecorded_l, 1)}
+          color={unrec ? t.danger : t.success}
+          sub={unrec ? 'dispensed without a sale' : 'all fuel recorded'}
+        />
+        <StatTile testID="shift-amount" label="Sales" value={formatZmw(totals.recorded_amount)} sub="all counted as cash" />
+      </Row>
+
+      {closed ? (
+        <Card testID="shift-cash" style={{ borderWidth: 2, borderColor: cash.color }}>
+          <T variant="label">Cash</T>
+          <KV k="Cash declared" v={formatZmw(shift.cash_declared)} />
+          <KV k="Sales recorded" v={formatZmw(totals.recorded_amount)} />
+          <Row style={{ justifyContent: 'space-between' }}>
+            <T variant="muted">Difference</T>
+            <T testID="shift-cash-diff" variant="h2" color={cash.color}>
+              {cash.label}
+            </T>
+          </Row>
+        </Card>
+      ) : null}
+
+      <Card>
+        <T variant="label">By nozzle</T>
+        {sorted.length ? sorted.map((n) => <NozzleRow key={`${n.pump_no}-${n.nozzle_no}`} n={n} />) : <T variant="muted">No nozzles.</T>}
+      </Card>
+    </View>
+  );
+}

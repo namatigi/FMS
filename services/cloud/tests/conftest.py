@@ -2,7 +2,7 @@
 
 Tests run against a real PostgreSQL 16 (the schema relies on citext, pgcrypto,
 partitions and plpgsql). Each session (re)creates TEST_DB_NAME from scratch:
-db/migrations/*.sql, db/seed/001_demo.sql, then the core-api SQL migrations.
+db/migrations/*.sql, db/seed/*.sql, then the core-api SQL migrations.
 
   TEST_PG_ADMIN_URL  superuser URL used to create the database
                      (default postgres://fms:fms-dev-password@localhost:15432/postgres,
@@ -60,7 +60,7 @@ def _create_database() -> None:
             return
         _drop(c, TEMPLATE_DB)
         c.execute(f'CREATE DATABASE "{TEMPLATE_DB}"')
-    files = sorted((REPO / "db" / "migrations").glob("*.sql")) + [REPO / "db" / "seed" / "001_demo.sql"]
+    files = sorted((REPO / "db" / "migrations").glob("*.sql")) + sorted((REPO / "db" / "seed").glob("*.sql"))
     files += sorted((ROOT / "fms_cloud" / "core" / "sql").glob("*.sql"))
     tpl_url = urlunparse(urlparse(ADMIN_URL)._replace(path=f"/{TEMPLATE_DB}"))
     with psycopg.connect(tpl_url, autocommit=True) as c:
