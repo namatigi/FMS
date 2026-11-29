@@ -153,6 +153,11 @@ export function receiptsFor(stationId: string): FiscalReceipt[] {
     attempts: t.fiscal_status === 'signed' ? 1 : t.fiscal_status === 'failed' ? 6 : 2,
     last_error: t.fiscal_status === 'failed' ? 'VSDC timeout (resultCd 999)' : null,
     amount: t.amount, volume_l: t.volume_l, product_code: t.product_code,
+    nozzle_no: t.nozzle_no, unit_price: t.price,
+    company_name: st.company_name, company_tpin: COMPANIES.find((c) => c.id === st.company_id)?.zra_tpin ?? null,
+    station_address: `Plot ${100 + STATIONS.indexOf(st)}, Great East Road`, station_town: st.town, station_district: st.district,
+    sale_lines: [{ item_name: t.product_code === 'DIESEL' ? 'Diesel LSD' : 'Unleaded Petrol', qty: t.volume_l, unit_price: t.price, total: t.amount, vat_category: 'A' }],
+    payment_type: 'cash',
   }));
 }
 

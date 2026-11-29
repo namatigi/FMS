@@ -16,6 +16,7 @@ import Compliance from '../pages/erb/Compliance';
 import Provinces, { ProvinceDetail } from '../pages/erb/Provinces';
 import PumpsTab from '../pages/station/PumpsTab';
 import ShiftsTab from '../pages/station/ShiftsTab';
+import Receipts from '../pages/zra/Receipts';
 import App from '../App';
 
 // Leaflet needs real SVG/layout, which jsdom lacks: render the province map as a list of its props.
@@ -166,6 +167,35 @@ describe('pages with MSW mocks', () => {
     expect(within(kpis).getByText('Short K 200.00')).toBeInTheDocument();
     expect(within(kpis).getByText('K 1,310.40')).toBeInTheDocument();
     expect(within(kpis).getByText('2')).toBeInTheDocument(); // need attention: the short shift and the unapproved one
+  });
+
+  it('fiscal receipts open a receipt card with its scannable QR code', async () => {
+    await loginAs('zra@zra.local');
+    wrap(<Receipts />);
+    const buttons = await screen.findAllByRole('button', { name: /Show QR code for receipt/ });
+    const user = userEvent.setup();
+    await user.click(buttons[0]);
+    const dialog = await screen.findByRole('dialog');
+    const img = await within(dialog).findByAltText('ZRA receipt QR code');
+    expect(img.getAttribute('src')).toMatch(/^data:image\/png;base64,/);
+    const receipt = within(dialog).getByTestId('legal-receipt');
+    expect(receipt).toHaveTextContent(/^\*\*\* START OF LEGAL RECEIPT \*\*\*/);
+    expect(receipt).toHaveTextContent(/\*\*\* END OF LEGAL RECEIPT \*\*\*$/);
+    expect(within(dialog).getByTestId('receipt-issuer')).toHaveTextContent(/TPIN: \d{10}/);
+    expect(receipt).toHaveTextContent(/PUMP: \d{2}\s+NOZZLE: \d/);
+    expect(receipt).toHaveTextContent(/Total excl\. tax:/);
+    // no tax at the station: prices are tax-inclusive, so tax is 0 and excl. = incl.
+    expect(receipt).toHaveTextContent(/Total tax:0\.00/);
+    const excl = receipt.textContent!.match(/Total excl\. tax:([\d,.]+)/)![1];
+    expect(receipt).toHaveTextContent(new RegExp(`Total incl\\. taxK ${excl.replace(/[.,]/g, '\\$&')}`));
+    expect(receipt).toHaveTextContent(/Receipt verification code/);
+    expect(within(dialog).getByRole('link', { name: 'Open verification page' }).getAttribute('href')).toMatch(/^https:\/\/vsdc\.zra\.org\.zm\/verify\?rcpt=/);
+    const details = within(dialog).getByTestId('receipt-details');
+    expect(details).toHaveTextContent(/Invoice no:/);
+    // the QR code sits at the bottom of the receipt, after the details
+    expect(details.compareDocumentPosition(img) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('provinces page shows the province map and the detail page shows the full province', async () => {

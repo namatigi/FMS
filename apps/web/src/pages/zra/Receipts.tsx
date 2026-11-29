@@ -8,6 +8,7 @@ import { productLabel, type FiscalReceipt } from '../../types';
 import { Badge, Card, DateRange, Field, FiscalBadge, Kpi, PageHeader, QueryView } from '../../components/ui';
 import { DataTable } from '../../components/DataTable';
 import TransactionsTab from '../station/TransactionsTab';
+import { ReceiptQrModal } from './ReceiptQr';
 
 function StationPicker({ value, onChange, allowAll = true }: { value: string; onChange: (v: string) => void; allowAll?: boolean }) {
   const q = useQuery({ queryKey: ['stations', 'all'], queryFn: () => api.stations(), staleTime: 300_000 });
@@ -31,6 +32,7 @@ export default function Receipts() {
   const [station, setStation] = useState('');
   const [status, setStatus] = useState('');
   const [range, setRange] = useState({ from: lusakaDate(-1), to: lusakaDate(0) });
+  const [open, setOpen] = useState<FiscalReceipt | null>(null);
   const q = useQuery({
     queryKey: ['fiscal', station, status, range],
     queryFn: async () =>
@@ -97,13 +99,23 @@ export default function Receipts() {
                 { key: 'attempts', header: 'Attempts', align: 'right' },
                 {
                   key: 'last_error', header: 'Last error / QR', sortable: false,
-                  render: (r) => r.last_error ? <span className="text-bad small">{r.last_error}</span> : r.zra_qr_url ? <a href={r.zra_qr_url} target="_blank" rel="noreferrer noopener">Verify</a> : '—',
+                  render: (r) =>
+                    r.last_error ? (
+                      <span className="text-bad small">{r.last_error}</span>
+                    ) : r.zra_qr_url ? (
+                      <button type="button" className="btn btn-sm" onClick={() => setOpen(r)} aria-label={`Show QR code for receipt ${r.zra_rcpt_no ?? r.invoice_no}`}>
+                        QR
+                      </button>
+                    ) : (
+                      '—'
+                    ),
                 },
               ]}
             />
           )}
         </QueryView>
       </Card>
+      {open && <ReceiptQrModal receipt={open} onClose={() => setOpen(null)} />}
     </>
   );
 }
