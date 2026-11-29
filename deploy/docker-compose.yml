@@ -304,6 +304,7 @@ services:
       --url ${SIM_URL:-http://edge-gateway:8100/jsonPTS}
       --pts-id 003B00265030500420303531
       --secret ${EDGE_PTS_SECRET:-devsecret-lus-0001}
+      --rate ${SIM_RATE:-0.005}
       ${SIM_EXTRA_ARGS:-}
     depends_on:
       edge-gateway: { condition: service_healthy }
@@ -322,7 +323,7 @@ services:
       --url http://ingest-api:8081/ingest/pts
       --pts-id 0A5100000000000000000001 --controllers ${FLEET_SIZE:-200}
       --secret devsecret-sim --pumps 2 --tanks 2
-      --rate ${FLEET_RATE:-0.02} --status-interval 30 --upload-interval 5000
+      --rate ${FLEET_RATE:-0.003} --status-interval 30 --upload-interval 5000
       --fault-inject --quiet
       ${FLEET_EXTRA_ARGS:-}
     depends_on:
