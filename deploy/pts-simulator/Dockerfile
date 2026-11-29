@@ -9,6 +9,8 @@ RUN cd packages/shared && (npm ci || npm install) && npm run build
 COPY tools/pts-simulator tools/pts-simulator
 RUN cd tools/pts-simulator && (npm ci || npm install) && npm run build --if-present
 WORKDIR /app/tools/pts-simulator
+# Security fixes for the base OS packages; npm is not needed to run the simulator.
+RUN apk upgrade --no-cache && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 USER node
 ENTRYPOINT ["node", "dist/cli.js"]
 CMD ["--help"]

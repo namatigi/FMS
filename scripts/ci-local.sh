@@ -6,6 +6,9 @@
 #   make ci [JOBS="cloud web"]       the same through make
 #
 # Jobs: shared node edge cloud analytics web mobile deploy images
+# Optional (not in the default run): scan  -  Trivy on the images built by `images`, as CI does:
+#   fails on a fixable CRITICAL, lists fixable HIGH. Runs Trivy from its Docker image (first run
+#   downloads it and its vulnerability database).
 #
 # Postgres: the database suites create and drop their own throwaway databases (fms_ci_*), so a
 # server you can create databases on is enough. By default the compose pg-primary on port 15432
@@ -14,7 +17,7 @@
 # Databases are created/dropped with a local `psql`, or else with psql inside the Postgres
 # container (CI_PG_CONTAINER, default fms-pg-primary-1).
 # Set CI_INSTALL=1 to run `npm ci` / `pip install` first, as CI does (slow; off by default).
-# Not covered: the Trivy image scan and image push/signing (need trivy / registry credentials).
+# Not covered: image push/signing (needs registry credentials).
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -166,6 +169,19 @@ job_images() {
   done
 }
 
+job_scan() {
+  # Same Trivy release as CI's aquasecurity/trivy-action@0.28.0.
+  local trivy=(docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v fms-trivy-cache:/root/.cache
+    aquasec/trivy:0.56.2 image --quiet --ignore-unfixed)
+  local name rc=0
+  for name in cloud edge-gateway analytics web migrate pts-simulator; do
+    echo "--- scan $name"
+    MSYS_NO_PATHCONV=1 "${trivy[@]}" --severity HIGH --format table "fms-ci/$name:local" || rc=1
+    MSYS_NO_PATHCONV=1 "${trivy[@]}" --severity CRITICAL --exit-code 1 --format table "fms-ci/$name:local" || rc=1
+  done
+  return $rc
+}
+
 # ------------------------------------------------------------------ run
 
 for j in $JOBS; do
@@ -179,7 +195,8 @@ for j in $JOBS; do
     mobile) run mobile "apps/mobile: typecheck, lint, test" job_mobile ;;
     deploy) run deploy "deploy configs: YAML, compose config, kustomize" job_deploy ;;
     images) run images "docker build of the 6 CI images" job_images ;;
-    *) echo "unknown job '$j' (jobs: $ALL_JOBS)"; exit 2 ;;
+    scan) run scan "Trivy: no fixable CRITICAL in the 6 images (run images first)" job_scan ;;
+    *) echo "unknown job '$j' (jobs: $ALL_JOBS scan)"; exit 2 ;;
   esac
 done
 

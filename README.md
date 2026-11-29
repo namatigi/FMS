@@ -56,4 +56,4 @@ bash scripts/ci-local.sh cloud web    # only some: shared node edge cloud analyt
 make ci JOBS="cloud web"              # the same, through make
 ```
 
-The database suites create and drop their own `fms_ci_*` databases. By default they use the compose Postgres on port 15432 (start the stack with `PG_PORT=15432`). Point elsewhere with `CI_PG_ADMIN_URL=postgres://user:pass@host:port/postgres`. Set `CI_INSTALL=1` to install dependencies first, as CI does. The Trivy image scan and image push/signing only run in CI.
+The database suites create and drop their own `fms_ci_*` databases. By default they use the compose Postgres on port 15432 (start the stack with `PG_PORT=15432`). Point elsewhere with `CI_PG_ADMIN_URL=postgres://user:pass@host:port/postgres`. Set `CI_INSTALL=1` to install dependencies first, as CI does. Add the optional `scan` job (`bash scripts/ci-local.sh images scan`) to run CI's Trivy image scan through Docker. Only image push and signing are left to CI.
