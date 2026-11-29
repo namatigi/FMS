@@ -326,6 +326,23 @@ export interface FiscalReceipt {
   last_reprint?: ReprintStatus | null;
 }
 
+/** Takings of one attendant over a period (GET /stations/{id}/attendants). */
+export interface AttendantRow {
+  /** Tag holder, else the named PTS-2 user, else "PTS-2 user N", else "Unidentified". */
+  attendant: string;
+  /** False when only identified by PTS-2 user number (name it in Admin > PTS-2 attendants). */
+  named: boolean;
+  tx_count: number;
+  volume_l: number;
+  amount: number;
+  tagged_cash: number;
+  tagged_mobile_money: number;
+  tagged_card: number;
+  untagged: number;
+  first_sale_at: string | null;
+  last_sale_at: string | null;
+}
+
 /** A reprint request sent to the station's edge gateway (expires after 15 minutes). */
 export interface ReprintStatus {
   command_id: string;

@@ -131,9 +131,20 @@ export const ENTITIES: EntityDef[] = [
       { name: 'station_id', label: 'Station', type: 'select', required: true, ref: stationRef, immutable: true, hint: 'Used only where the station has "Attendant tags set the payment type" on.' },
       { name: 'tag', label: 'Tag ID', type: 'text', required: true, placeholder: 'A1B2C3D4', hint: 'The RFID tag / key fob ID as the PTS-2 reports it on the sale (case does not matter).' },
       { name: 'payment_type', label: 'Payment type', type: 'select', required: true, options: [{ value: 'card', label: 'Card' }, { value: 'mobile_money', label: 'Mobile money' }, { value: 'cash', label: 'Cash' }] },
+      { name: 'attendant_name', label: 'Attendant', type: 'text', placeholder: 'Mary Phiri', hint: 'Who holds this tag: sales with it count as theirs in Sales by attendant.' },
       { name: 'label', label: 'Label', type: 'text', placeholder: 'Mary - card fob' },
     ],
-    columns: ['station_id', 'tag', 'payment_type', 'label'],
+    columns: ['station_id', 'tag', 'payment_type', 'attendant_name', 'label'],
+  },
+  {
+    // Names the PTS-2 controller users, for Sales by attendant.
+    id: 'pts_attendants', path: 'pts_attendants', label: 'PTS-2 attendants', singular: 'PTS-2 attendant',
+    fields: [
+      { name: 'station_id', label: 'Station', type: 'select', required: true, ref: stationRef, immutable: true },
+      { name: 'pts_user_id', label: 'PTS-2 user ID', type: 'number', required: true, hint: 'The controller user (UserId) the attendant logs in with at the pump.' },
+      { name: 'name', label: 'Name', type: 'text', required: true, placeholder: 'John Banda' },
+    ],
+    columns: ['station_id', 'pts_user_id', 'name'],
   },
   {
     id: 'controllers', path: 'controllers', label: 'Controllers', singular: 'controller',
