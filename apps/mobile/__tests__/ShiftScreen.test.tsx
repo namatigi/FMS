@@ -61,7 +61,12 @@ function shift(over: Partial<ShiftDetail> = {}): ShiftDetail {
 type Call = { url: string; method: string; body: unknown };
 
 /** Routes requests by method + path; `current` decides GET /shifts/current. */
-function server(opts: { current: () => ShiftDetail | null; post?: (url: string, body: unknown) => Response; pumps?: () => Pump[] }) {
+function server(opts: {
+  current: () => ShiftDetail | null;
+  post?: (url: string, body: unknown) => Response;
+  pumps?: () => Pump[];
+  since?: () => unknown;
+}) {
   const calls: Call[] = [];
   const fetchImpl = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input).replace('http://api.test/api/v1', '');
@@ -71,7 +76,7 @@ function server(opts: { current: () => ShiftDetail | null; post?: (url: string, 
     const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
     if (method !== 'GET') return opts.post ? opts.post(url, body) : json({}, 500);
     if (url.startsWith('/stations?') || url === '/stations') return json({ items: [station], next_cursor: null });
-    if (url === '/stations/s1/shifts/current') return json({ shift: opts.current() });
+    if (url === '/stations/s1/shifts/current') return json({ shift: opts.current(), since_last_shift: opts.since ? opts.since() : null });
     if (url.startsWith('/stations/s1/shifts')) return json([]);
     if (url === '/stations/s1/pumps') return json(opts.pumps ? opts.pumps() : pumps);
     return json({ error: { code: 'not_found', message: `unexpected ${url}` } }, 404);
@@ -226,6 +231,14 @@ describe('ShiftScreen', () => {
     expect(screen.getByTestId('close-cash-diff')).toHaveTextContent(/Balanced/);
     await fireEvent.changeText(screen.getByTestId('close-cash'), '12,700');
 
+    // K 100 short is above the K 50 threshold: a reason is required
+    await fireEvent.press(screen.getByTestId('close-shift-button'));
+    expect(screen.queryByTestId('close-confirm')).toBeNull();
+    expect(screen.getByText('The cash is short by K 100.00. Explain the difference before closing.')).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId('close-notes'), 'K 100 paid by card');
+    // Close without handing over this time
+    await fireEvent.press(screen.getByTestId('close-handover-toggle'));
+
     await fireEvent.press(screen.getByTestId('close-shift-button'));
     expect(screen.getByTestId('close-confirm')).toHaveTextContent(/K 12,700\.00/);
     // No biometrics on this device: password only, and it is required
@@ -240,7 +253,11 @@ describe('ShiftScreen', () => {
     await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
     const post = calls.find((c) => c.method === 'POST')!;
     expect(post.url).toBe('/shifts/7/close');
-    expect(post.body).toEqual({ cash_declared: 12700, approval: { method: 'password', password: 'my-pass' } });
+    expect(post.body).toEqual({
+      cash_declared: 12700,
+      notes: 'K 100 paid by card',
+      approval: { method: 'password', password: 'my-pass' },
+    });
 
     const result = await screen.findByTestId('closed-shift-result');
     expect(result).toHaveTextContent(/Shift closed/);
@@ -265,6 +282,7 @@ describe('ShiftScreen', () => {
     await setup(fetchImpl);
     await fireEvent.press(await screen.findByTestId('close-shift-open'));
     await fireEvent.changeText(screen.getByTestId('close-cash'), '100');
+    await fireEvent.changeText(screen.getByTestId('close-notes'), 'float taken to the bank');
     await fireEvent.press(screen.getByTestId('close-shift-button'));
     await fireEvent.changeText(screen.getByTestId('close-password'), 'wrong');
     await fireEvent.press(screen.getByTestId('close-approve-password'));
@@ -294,7 +312,7 @@ describe('ShiftScreen', () => {
     await fireEvent.press(await screen.findByTestId('close-approve-biometric'));
     expect(mockBiometricPrompt).toHaveBeenCalledWith('Approve closing the shift');
     await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
-    expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ cash_declared: 12800, approval: { method: 'biometric' } });
+    expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ cash_declared: 12800, handover: true, approval: { method: 'biometric' } });
     expect(await screen.findByTestId('closed-shift-result')).toBeTruthy();
   });
 
@@ -305,6 +323,7 @@ describe('ShiftScreen', () => {
     await setup(fetchImpl);
     await fireEvent.press(await screen.findByTestId('close-shift-open'));
     await fireEvent.changeText(screen.getByTestId('close-cash'), '100');
+    await fireEvent.changeText(screen.getByTestId('close-notes'), 'float taken to the bank');
     await fireEvent.press(screen.getByTestId('close-shift-button'));
     await fireEvent.press(await screen.findByTestId('close-approve-biometric'));
     expect(await screen.findByText('Fingerprint or face not recognised. Use your password instead.')).toBeTruthy();
@@ -323,10 +342,68 @@ describe('ShiftScreen', () => {
     await setup(fetchImpl);
     await fireEvent.press(await screen.findByTestId('close-shift-open'));
     await fireEvent.changeText(screen.getByTestId('close-cash'), '100');
+    await fireEvent.changeText(screen.getByTestId('close-notes'), 'float taken to the bank');
     await fireEvent.press(screen.getByTestId('close-shift-button'));
     await fireEvent.changeText(screen.getByTestId('close-password'), 'my-pass');
     await fireEvent.press(screen.getByTestId('close-approve-password'));
     expect(await screen.findByTestId('open-shift-form')).toBeTruthy();
+  });
+  it('hands over to the next shift by default and keeps it open', async () => {
+    let current: ShiftDetail | null = shift();
+    const next = shift({ id: 8, previous_shift_id: 7, gap_before: { previous_shift_id: 7, since: '2026-11-29T14:00:00+02:00', handed_over: true, tx_count: 0, volume_l: 0, amount: 0, meter_volume_l: 0 } });
+    const { calls, fetchImpl } = server({
+      current: () => current,
+      post: () => {
+        current = next;
+        const closed = shift({ status: 'closed', closed_at: '2026-11-29T14:00:00+02:00', cash_declared: 12800, close_approval: 'password', next_shift: next });
+        return new Response(JSON.stringify(closed), { status: 200 });
+      },
+    });
+    await setup(fetchImpl);
+    await fireEvent.press(await screen.findByTestId('close-shift-open'));
+    expect(screen.getByTestId('close-handover-toggle').props.accessibilityState).toEqual({ checked: true });
+    await fireEvent.changeText(screen.getByTestId('close-cash'), '12800');
+    await fireEvent.press(screen.getByTestId('close-shift-button'));
+    expect(screen.getByTestId('close-confirm')).toHaveTextContent(/then open the next shift/);
+    await fireEvent.changeText(screen.getByTestId('close-password'), 'my-pass');
+    await fireEvent.press(screen.getByTestId('close-approve-password'));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    expect(calls.find((c) => c.method === 'POST')!.body).toMatchObject({ handover: true });
+    expect(await screen.findByText('Shift closed and handed over')).toBeTruthy();
+    expect(screen.getByTestId('shift-approval')).toHaveTextContent('Approved with password');
+    // The next shift is the current one, with the close bar back
+    expect(screen.getByTestId('open-shift-summary')).toBeTruthy();
+    expect(screen.getByTestId('close-shift-bar')).toBeTruthy();
+    expect(screen.getAllByTestId('shift-handed-over').length).toBeGreaterThan(0);
+  });
+
+  it('shows a note error from the server and keeps the form', async () => {
+    const { fetchImpl } = server({
+      current: () => shift(),
+      post: () =>
+        new Response(JSON.stringify({ error: { code: 'note_required', message: 'the cash is short by K 20.00; add a note explaining it' } }), {
+          status: 400,
+        }),
+    });
+    await setup(fetchImpl);
+    await fireEvent.press(await screen.findByTestId('close-shift-open'));
+    await fireEvent.changeText(screen.getByTestId('close-cash'), '12800');
+    await fireEvent.press(screen.getByTestId('close-shift-button'));
+    await fireEvent.changeText(screen.getByTestId('close-password'), 'my-pass');
+    await fireEvent.press(screen.getByTestId('close-approve-password'));
+    expect(await screen.findByText('The cash is short by K 20.00; add a note explaining it.')).toBeTruthy();
+    expect(screen.getByTestId('close-shift-button')).toBeTruthy();
+  });
+
+  it('warns about sales made since the last shift closed', async () => {
+    const { fetchImpl } = server({
+      current: () => null,
+      since: () => ({ last_shift_id: 6, since: '2026-11-29T09:25:00+02:00', tx_count: 3, volume_l: 141.6, amount: 4510.5 }),
+    });
+    await setup(fetchImpl);
+    const warn = await screen.findByTestId('since-last-shift');
+    expect(warn).toHaveTextContent(/3 sales with no shift open/);
+    expect(warn).toHaveTextContent(/141\.60 L \(K 4,510\.50\)/);
   });
 });
 
@@ -356,6 +433,26 @@ describe('ShiftSummary readings', () => {
     );
     expect(screen.getByTestId('shift-nozzle-1-1-open')).toHaveTextContent(/1,000\.25 L/);
     expect(screen.getByTestId('shift-nozzle-1-1-close')).toHaveTextContent(/shift still open/);
+  });
+});
+
+describe('ShiftSummary gap and approval', () => {
+  it('flags fuel sold while no shift was open before this one', async () => {
+    const s = shift({ gap_before: { previous_shift_id: 6, since: '2026-11-29T08:28:00+02:00', handed_over: false, tx_count: 2, volume_l: 133.6, amount: 4253.2, meter_volume_l: 141.6 } });
+    await render(<SettingsProvider initial={{}}><ShiftSummary shift={s} /></SettingsProvider>);
+    const gap = screen.getByTestId('shift-gap-before');
+    expect(gap).toHaveTextContent(/Fuel sold with no shift open/);
+    expect(gap).toHaveTextContent(/141\.60 L in 2 sales \(K 4,253\.20\)/);
+  });
+
+  it('says nothing when there was no gap, and shows how a closed shift was approved', async () => {
+    const s = shift({
+      status: 'closed', closed_at: '2026-11-29T14:00:00+02:00', cash_declared: 12800, close_approval: 'biometric',
+      gap_before: { previous_shift_id: 6, since: '2026-11-29T08:28:00+02:00', handed_over: false, tx_count: 0, volume_l: 0, amount: 0, meter_volume_l: 0 },
+    });
+    await render(<SettingsProvider initial={{}}><ShiftSummary shift={s} /></SettingsProvider>);
+    expect(screen.queryByTestId('shift-gap-before')).toBeNull();
+    expect(screen.getByTestId('shift-approval')).toHaveTextContent('Approved with fingerprint or face');
   });
 });
 

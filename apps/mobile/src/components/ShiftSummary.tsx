@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import type { ShiftDetail, ShiftNozzle, ShiftReading } from '../api/types';
-import { formatDateTime, formatLitres, formatNumber, formatZmw, productLabel, toNum } from '../lib/format';
+import type { ShiftDetail, ShiftGap, ShiftNozzle, ShiftReading } from '../api/types';
+import { formatDateTime, formatLitres, formatNumber, formatTimeHHMM, formatZmw, productLabel, toNum } from '../lib/format';
 import { FUEL_OUTLINE, fuelColor, space, useTheme, type Palette } from '../theme';
 import { Badge, Card, KV, Row, StatTile, T } from './ui';
 
@@ -18,6 +18,49 @@ export function nozzleMoved(n: ShiftNozzle): boolean {
   const meter = toNum(n.meter_volume_l);
   const unrec = toNum(n.unrecorded_l);
   return n.tx_count > 0 || (meter !== null && Math.abs(meter) > UNRECORDED_EPS) || (unrec !== null && Math.abs(unrec) > UNRECORDED_EPS);
+}
+
+/** True when fuel left the pumps between the previous shift and this one (not handed over). */
+export function gapHasFuel(g: ShiftGap | null | undefined): boolean {
+  if (!g || g.handed_over) return false;
+  return g.tx_count > 0 || Math.abs(toNum(g.meter_volume_l) ?? 0) > UNRECORDED_EPS;
+}
+
+/** Wording for how a close was approved. */
+export function approvalLabel(a: ShiftDetail['close_approval']): string | null {
+  if (a === 'password') return 'Approved with password';
+  if (a === 'biometric') return 'Approved with fingerprint or face';
+  return null;
+}
+
+/** Fuel sold before this shift while no shift was open, or a note that it was handed over. */
+function GapNotice({ gap }: { gap: ShiftGap | null | undefined }) {
+  const t = useTheme();
+  if (!gap) return null;
+  if (gap.handed_over) {
+    return (
+      <T variant="small" testID="shift-handed-over">
+        Handed over from the previous shift: opening readings are its closing readings.
+      </T>
+    );
+  }
+  if (!gapHasFuel(gap)) return null;
+  const litres = Math.max(toNum(gap.meter_volume_l) ?? 0, toNum(gap.volume_l) ?? 0);
+  return (
+    <View
+      testID="shift-gap-before"
+      accessibilityRole="alert"
+      style={{ gap: 2, padding: space.md, borderRadius: 8, borderWidth: 2, borderColor: t.warning }}
+    >
+      <T style={{ fontWeight: '800' }} color={t.warning}>
+        ▲ Fuel sold with no shift open
+      </T>
+      <T variant="muted">
+        {formatLitres(litres, 2)} in {formatNumber(gap.tx_count)} {gap.tx_count === 1 ? 'sale' : 'sales'} ({formatZmw(gap.amount)}) between
+        the last shift closing at {formatTimeHHMM(gap.since)} and this one opening. It is not counted in either shift.
+      </T>
+    </View>
+  );
 }
 
 /** Short (negative) = danger, over = warning, balanced = success. */
@@ -131,6 +174,12 @@ export function ShiftSummary({ shift, testID = 'shift-summary' }: { shift: Shift
           <KV k="Closed" v={`${formatDateTime(shift.closed_at)}${shift.closed_by ? ` · ${shift.closed_by.name}` : ''}`} />
         ) : null}
         {shift.notes ? <T variant="muted">Notes: {shift.notes}</T> : null}
+        {closed && approvalLabel(shift.close_approval) ? (
+          <T variant="small" testID="shift-approval">
+            {approvalLabel(shift.close_approval)}
+          </T>
+        ) : null}
+        <GapNotice gap={shift.gap_before} />
       </Card>
 
       <Row style={{ flexWrap: 'wrap' }} gap={space.md}>

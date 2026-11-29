@@ -72,7 +72,7 @@ def test_shift_open_close_with_meter_vs_recorded(core_client, T, db):
     )
     # close: the meter moved 60 L, so 10 L left the nozzle without a recorded sale; cash short by K 92.50
     close = [{"pump_no": 1, "nozzle_no": 1, "total_volume_l": 1060.0, "total_amount": 33761.0}]
-    r = send(core_client, T["op"], "POST", f"/api/v1/shifts/{shift['id']}/close", {"readings": close, "cash_declared": 1500, "approval": BY_PASSWORD})
+    r = send(core_client, T["op"], "POST", f"/api/v1/shifts/{shift['id']}/close", {"readings": close, "cash_declared": 1500, "notes": "short: card sale", "approval": BY_PASSWORD})
     assert r.status_code == 200, r.content
     done = r.json()
     assert done["status"] == "closed" and done["closed_by"]["name"] == "Cairo Road Shift Supervisor"
@@ -86,7 +86,8 @@ def test_shift_open_close_with_meter_vs_recorded(core_client, T, db):
     assert get(core_client, T["op"], f"/api/v1/shifts/{shift['id']}").json()["status"] == "closed"
     hist = get(core_client, T["op"], f"/api/v1/stations/{ST['LUS']}/shifts").json()
     assert hist[0]["id"] == shift["id"] and hist[0]["closed_by_name"] == "Cairo Road Shift Supervisor"
-    assert get(core_client, T["op"], f"/api/v1/stations/{ST['LUS']}/shifts/current").json() == {"shift": None}
+    cur = get(core_client, T["op"], f"/api/v1/stations/{ST['LUS']}/shifts/current").json()
+    assert cur["shift"] is None and cur["since_last_shift"]["last_shift_id"] == shift["id"]
     # audit trail
     assert (
         db.scalar("SELECT count(*) FROM fms.audit_log WHERE action IN ('shift.open', 'shift.close') AND entity_id = $1", [str(shift["id"])])
@@ -160,3 +161,93 @@ def test_close_locked_after_repeated_wrong_passwords(core_client, T, db):
     r = send(core_client, T["op"], "POST", url, {"cash_declared": 0, "approval": BY_PASSWORD})
     assert r.status_code == 429 and r.json()["error"]["code"] == "account_locked"
     db.execute("DELETE FROM fms.login_attempts WHERE email = $1", [OPERATOR])
+
+
+def _sale(db, shift_id: int | None, amount: float, at_sql: str = "s.opened_at + interval '1 millisecond'"):
+    """One recorded sale at LUS (pump 1 nozzle 1); `at_sql` is evaluated with the shift as `s`."""
+    db.execute(
+        f"""INSERT INTO fms.pump_transactions (station_id, pts_id, pts_transaction_no, pump_no, nozzle_no, pts_grade_id, product_code,
+                                               tank_no, ended_at, volume_l, price, amount)
+            SELECT $1, 'TEST-SHIFT', floor(random() * 1e9)::int, 1, 1, 1, 'PETROL', 1, {at_sql}, $3 / 31.85, 31.85, $3
+              FROM fms.shifts s WHERE s.id = $2""",
+        [ST["LUS"], shift_id, amount],
+    )
+
+
+def test_cash_difference_above_threshold_needs_a_note(core_client, T, db):
+    sid = _open(core_client, T)
+    _sale(db, sid, 796.25)
+    url = f"/api/v1/shifts/{sid}/close"
+    # K 0 declared against K 796.25 of sales: short by more than the K 50 threshold, no note
+    r = send(core_client, T["op"], "POST", url, {"cash_declared": 0, "approval": BY_PASSWORD})
+    assert r.status_code == 400 and r.json()["error"]["code"] == "note_required"
+    assert "short by K 796.25" in r.json()["error"]["message"]
+    assert db.scalar("SELECT status FROM fms.shifts WHERE id = $1", [sid]) == "open"
+    # a blank note doesn't count
+    r = send(core_client, T["op"], "POST", url, {"cash_declared": 0, "notes": "  ", "approval": BY_PASSWORD})
+    assert r.json()["error"]["code"] == "note_required"
+    # within the threshold no note is needed
+    r = send(core_client, T["op"], "POST", url, {"cash_declared": 780, "approval": BY_PASSWORD})
+    assert r.status_code == 200, r.content
+    done = r.json()
+    assert done["summary"]["cash_difference"] == -16.25 and done["summary"]["cash_note_threshold"] == 50
+    assert done["close_approval"] == "password"
+
+
+def test_close_with_note_explains_the_difference(core_client, T, db):
+    sid = _open(core_client, T)
+    _sale(db, sid, 796.25)
+    r = send(
+        core_client,
+        T["op"],
+        "POST",
+        f"/api/v1/shifts/{sid}/close",
+        {"cash_declared": 0, "notes": "Paid by mobile money", "approval": {"method": "biometric"}},
+    )
+    assert r.status_code == 200, r.content
+    assert r.json()["notes"] == "Paid by mobile money" and r.json()["close_approval"] == "biometric"
+
+
+def test_handover_opens_the_next_shift_from_the_closing_readings(core_client, T, db):
+    sid = _open(core_client, T)
+    r = send(core_client, T["op"], "POST", f"/api/v1/shifts/{sid}/close", {"cash_declared": 0, "approval": BY_PASSWORD, "handover": True})
+    assert r.status_code == 200, r.content
+    done = r.json()
+    nxt = done["next_shift"]
+    assert done["status"] == "closed" and nxt["status"] == "open" and nxt["previous_shift_id"] == sid
+    assert nxt["opened_at"] == done["closed_at"]
+    closing = {(x["pump_no"], x["nozzle_no"]): x["total_volume_l"] for x in done["readings"]["close"]}
+    opening = {(x["pump_no"], x["nozzle_no"]): x["total_volume_l"] for x in nxt["readings"]["open"]}
+    assert opening == closing and opening
+    # nothing can fall between the two shifts
+    gap = nxt["gap_before"]
+    assert gap["previous_shift_id"] == sid and gap["handed_over"] is True
+    assert gap["tx_count"] == 0 and gap["meter_volume_l"] == 0
+    # it is the current shift now
+    cur = get(core_client, T["op"], f"/api/v1/stations/{ST['LUS']}/shifts/current").json()
+    assert cur["shift"]["id"] == nxt["id"]
+    assert db.scalar("SELECT details->>'handover_from' FROM fms.audit_log WHERE action = 'shift.open' AND entity_id = $1", [str(nxt["id"])]) == str(sid)
+
+
+def test_sales_between_shifts_are_reported(core_client, T, db):
+    first = _open(core_client, T)
+    assert send(core_client, T["op"], "POST", f"/api/v1/shifts/{first}/close", {"cash_declared": 0, "approval": BY_PASSWORD}).status_code == 200
+    # pretend it closed 10 minutes ago and a sale happened 5 minutes ago, with no shift open
+    db.execute("UPDATE fms.shifts SET closed_at = now() - interval '10 minutes' WHERE id = $1", [first])
+    url = f"/api/v1/stations/{ST['LUS']}/shifts/current"
+    before = get(core_client, T["op"], url).json()["since_last_shift"]  # seeded telemetry may already have sales here
+    _sale(db, first, 318.50, at_sql="now() - interval '5 minutes'")
+
+    cur = get(core_client, T["op"], url).json()
+    assert cur["shift"] is None
+    gap = cur["since_last_shift"]
+    assert gap["last_shift_id"] == first and gap["tx_count"] == before["tx_count"] + 1
+    assert round(gap["amount"] - before["amount"], 2) == 318.5
+
+    second = _open(core_client, T)
+    detail = get(core_client, T["op"], f"/api/v1/shifts/{second}").json()
+    gap = detail["gap_before"]
+    assert gap["previous_shift_id"] == first and gap["handed_over"] is False
+    assert gap["tx_count"] == before["tx_count"] + 1 and round(gap["amount"] - before["amount"], 2) == 318.5
+    # the first shift ever has nothing before it
+    assert get(core_client, T["op"], f"/api/v1/shifts/{first}").json()["gap_before"] is None

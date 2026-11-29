@@ -17,6 +17,7 @@ class CoreConfig:
     stream_poll_ms: int
     run_migrations: bool
     mfa_issuer: str
+    shift_cash_note_threshold: float
 
 
 @lru_cache(maxsize=1)
@@ -35,4 +36,6 @@ def config() -> CoreConfig:
         stream_poll_ms=int(env.get("STREAM_POLL_MS", "5000")),
         run_migrations=env.get("RUN_MIGRATIONS", "true") != "false",
         mfa_issuer=env.get("MFA_ISSUER", "Zambia FMS"),
+        # Closing a shift with a cash difference above this (ZMW) requires a note explaining it.
+        shift_cash_note_threshold=float(env.get("SHIFT_CASH_NOTE_THRESHOLD", "50")),
     )
