@@ -21,6 +21,8 @@ import { PtsControlClient, PtsControlError } from '../pts/control.js';
 
 const MAX_ATTEMPTS = 10;
 const RETRY_MS = 60_000;
+/** Cloud and station clocks never agree exactly: a command due within this many seconds is due now. */
+const CLOCK_SLACK_S = 2;
 
 type Outcome = { status: 'applied' | 'failed' | 'partial'; result: unknown } | { status: 'retry'; result: unknown };
 
@@ -60,12 +62,20 @@ export class CommandProcessor {
   async receive(cmds: EdgeCommand[]): Promise<void> {
     for (const cmd of cmds) {
       if (!cmd || typeof cmd.id !== 'string' || typeof cmd.type !== 'string') continue;
-      const due = cmd.type === 'set_prices' && cmd.effective_at ? new Date(cmd.effective_at) : new Date();
+      // Only a price change can be scheduled for later; everything else is due at the database's now().
+      // applyDue compares due_at with the database clock, so stamping it with this process's clock (or
+      // taking the cloud's "effective now" literally) left an immediate command a few ms in the future
+      // whenever the clocks differ, and it waited for the next tick. A time within CLOCK_SLACK of now
+      // counts as now.
+      const at = cmd.type === 'set_prices' && cmd.effective_at ? new Date(cmd.effective_at) : null;
+      const due = at && !Number.isNaN(at.getTime()) ? at : null;
       const isNew = await withTx(this.pool, async (c) => {
         const ins = await c.query(
-          `INSERT INTO edge.commands_applied (id, type, payload, status, due_at) VALUES ($1, $2, $3, 'scheduled', $4)
+          `INSERT INTO edge.commands_applied (id, type, payload, status, due_at)
+           VALUES ($1, $2, $3, 'scheduled',
+                   CASE WHEN $4::timestamptz IS NULL OR $4::timestamptz <= now() + interval '${CLOCK_SLACK_S} seconds' THEN now() ELSE $4::timestamptz END)
            ON CONFLICT (id) DO NOTHING`,
-          [cmd.id, cmd.type, JSON.stringify(cmd), Number.isNaN(due.getTime()) ? new Date() : due],
+          [cmd.id, cmd.type, JSON.stringify(cmd), due],
         );
         if (ins.rowCount) {
           await ack(c, cmd.id, 'received');
