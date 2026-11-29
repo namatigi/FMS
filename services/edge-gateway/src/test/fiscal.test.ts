@@ -239,6 +239,14 @@ test('the next sale on a pump is signed with the payment type set on it, once', 
   // the first sale to end on pump 3 took it; the later one and pump 4 did not
   const kept = (await gw.pool.query(`SELECT pump_no, payment_type FROM edge.transactions ORDER BY ended_at, id`)).rows;
   assert.deepEqual(kept.map((r) => `${r.pump_no}:${r.payment_type}`), ['3:mobile_money', '4:null', '3:null']);
+  // the signed receipt sent to the cloud carries the sale as signed, so the portal shows the payment line
+  const sent = (await gw.pool.query(
+    `SELECT data FROM edge.outbox WHERE kind = 'fiscal_receipt' AND data->>'status' = 'signed' ORDER BY seq`,
+  )).rows.map((r) => r.data);
+  assert.equal(sent.length, 3);
+  assert.deepEqual(sent.map((d) => d.request?.payment_type).sort(), ['cash', 'cash', 'mobile_money']);
+  const pending = (await gw.pool.query(`SELECT data FROM edge.outbox WHERE kind = 'fiscal_receipt' AND data->>'status' = 'pending' LIMIT 1`)).rows[0].data;
+  assert.equal(pending.request, null); // nothing signed yet
   const intents = (await gw.pool.query(`SELECT id, cancelled_at IS NOT NULL AS cancelled, consumed_at IS NOT NULL AS used FROM edge.pump_payment_intents ORDER BY id`)).rows;
   assert.deepEqual(intents, [{ id: 41, cancelled: true, used: false }, { id: 42, cancelled: false, used: true }]);
 

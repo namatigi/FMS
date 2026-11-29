@@ -735,15 +735,17 @@ class Persister:
             """INSERT INTO fms.fiscal_receipts AS f
          (station_id, pump_no, pts_transaction_no, tx_ended_at, invoice_no, status, fiscalised_by, zra_rcpt_no,
           zra_tot_rcpt_no, zra_internal_data, zra_signature, zra_sdc_id, zra_mrc_no, zra_qr_url, zra_signed_at,
-          printed_at, attempts, last_error)
+          printed_at, attempts, last_error, request)
        SELECT r.station_id, r.pump_no, r.pts_transaction_no, r.tx_ended_at, r.invoice_no, r.status, 'edge', r.zra_rcpt_no,
               r.zra_tot_rcpt_no, r.zra_internal_data, r.zra_signature, r.zra_sdc_id, r.zra_mrc_no, r.zra_qr_url,
-              r.zra_signed_at, r.printed_at, r.attempts, r.last_error
+              r.zra_signed_at, r.printed_at, r.attempts, r.last_error,
+              -- stored like the cloud's own receipts: {"sale": FiscalSaleRequest}
+              CASE WHEN r.request IS NULL THEN NULL ELSE jsonb_build_object('sale', r.request) END
          FROM json_to_recordset($1::json) AS r(
               station_id uuid, pump_no int, pts_transaction_no int, tx_ended_at timestamptz, invoice_no text, status text,
               zra_rcpt_no text, zra_tot_rcpt_no text, zra_internal_data text, zra_signature text, zra_sdc_id text,
               zra_mrc_no text, zra_qr_url text, zra_signed_at timestamptz, printed_at timestamptz, attempts int,
-              last_error text)
+              last_error text, request jsonb)
         ORDER BY r.station_id, r.pump_no, r.pts_transaction_no, r.tx_ended_at
        ON CONFLICT (station_id, pump_no, pts_transaction_no, tx_ended_at) DO UPDATE SET
               invoice_no = EXCLUDED.invoice_no, status = EXCLUDED.status,
@@ -757,7 +759,8 @@ class Persister:
               zra_signed_at = coalesce(EXCLUDED.zra_signed_at, f.zra_signed_at),
               printed_at = coalesce(EXCLUDED.printed_at, f.printed_at),
               attempts = greatest(EXCLUDED.attempts, f.attempts),
-              last_error = EXCLUDED.last_error
+              last_error = EXCLUDED.last_error,
+              request = coalesce(EXCLUDED.request, f.request)
         -- never regress a signed/printed receipt because an older outbox entry was resent
         WHERE NOT (f.status IN ('signed','printed') AND EXCLUDED.status IN ('pending','failed'))
           AND NOT (f.status = 'printed' AND EXCLUDED.status = 'signed')

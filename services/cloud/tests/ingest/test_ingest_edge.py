@@ -131,6 +131,13 @@ def test_all_record_kinds_persisted_and_resend_is_idempotent(ingest_client, db, 
                 "printed_at": None,
                 "attempts": 1,
                 "last_error": None,
+                # the sale as signed at the edge (newer gateways): kept so the portal shows the payment line
+                "request": {
+                    "tpin": "1000000001",
+                    "invoice_no": f"INV-{tx_no}",
+                    "payment_type": "mobile_money",
+                    "lines": [{"item_name": "Diesel LSD", "qty": 20, "unit_price": 29.95, "total": 599, "vat_category": "D"}],
+                },
             },
         },
         {
@@ -178,8 +185,11 @@ def test_all_record_kinds_persisted_and_resend_is_idempotent(ingest_client, db, 
     assert ctl[0]["last_status"] == {"Pumps": [{"Id": 1, "Status": "Idle"}]}
     gw = q("SELECT version, last_backlog, last_seen_at IS NOT NULL AS seen FROM fms.edge_gateways WHERE station_id = $1")
     assert gw == [{"version": "1.2.3", "last_backlog": 42, "seen": True}]
-    fr = q("SELECT status, fiscalised_by, zra_rcpt_no FROM fms.fiscal_receipts WHERE station_id = $1")
-    assert fr == [{"status": "signed", "fiscalised_by": "edge", "zra_rcpt_no": "123"}]
+    fr = q(
+        """SELECT status, fiscalised_by, zra_rcpt_no, request->'sale'->>'payment_type' AS paid,
+                  request->'sale'->'lines'->0->>'vat_category' AS cat FROM fms.fiscal_receipts WHERE station_id = $1"""
+    )
+    assert fr == [{"status": "signed", "fiscalised_by": "edge", "zra_rcpt_no": "123", "paid": "mobile_money", "cat": "D"}]
     roll = q("SELECT count(*)::int n FROM fms.jobs WHERE kind = 'rollup' AND dedupe_key LIKE 'rollup:' || $1::text || ':%'")
     assert roll[0]["n"] >= 1
     # edge-mode stations never get cloud fiscalise jobs
@@ -193,6 +203,8 @@ def test_all_record_kinds_persisted_and_resend_is_idempotent(ingest_client, db, 
     assert q("SELECT count(*)::int n FROM fms.alerts WHERE station_id = $1")[0]["n"] == 2
     assert q("SELECT count(*)::int n FROM fms.tank_deliveries WHERE station_id = $1")[0]["n"] == 1
     assert q("SELECT count(*)::int n FROM fms.fiscal_receipts WHERE station_id = $1")[0]["n"] == 1
+    # resending keeps the stored sale (an update without it, from an older gateway, keeps it too: coalesce)
+    assert q("SELECT request->'sale'->>'payment_type' AS p FROM fms.fiscal_receipts WHERE station_id = $1") == [{"p": "mobile_money"}]
     assert q("SELECT count(*)::int n FROM fms.jobs WHERE kind IN ('notify','webhook') AND payload->>'station_id' = $1::text")[0]["n"] == 2
 
 

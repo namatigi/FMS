@@ -7,6 +7,8 @@
  * All timestamps are ISO-8601 strings WITH offset (e.g. 2026-11-27T10:15:30+02:00).
  */
 
+import type { FiscalSaleRequest } from './fiscal.js';
+
 export interface PumpTransactionRecord {
   pts_id: string;
   pts_transaction_no: number;
@@ -102,6 +104,11 @@ export interface FiscalReceiptRecord {
   printed_at: string | null;
   attempts: number;
   last_error: string | null;
+  /**
+   * The sale as signed by ZRA (lines, payment type), once signed; optional so older gateways still
+   * validate. Lets the cloud show the receipt as printed, e.g. the payment line.
+   */
+  request?: FiscalSaleRequest | null;
 }
 
 export interface GatewayHeartbeatRecord {

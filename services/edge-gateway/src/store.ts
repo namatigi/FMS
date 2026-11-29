@@ -6,6 +6,7 @@ import {
   alarmsToAlerts,
   type AlertRecord,
   type FiscalReceiptRecord,
+  type FiscalSaleRequest,
   type PumpTransactionRecord,
   type TelemetryRecord,
 } from '@fms/shared';
@@ -55,6 +56,7 @@ export interface FiscalRowForRecord {
   printed_at: Date | string | null;
   attempts: number;
   last_error: string | null;
+  request?: FiscalSaleRequest | null;
   pump_no: number;
   pts_transaction_no: number;
   ended_at: Date | string;
@@ -80,12 +82,13 @@ export function toFiscalRecord(r: FiscalRowForRecord): FiscalReceiptRecord {
     printed_at: iso(r.printed_at),
     attempts: r.attempts,
     last_error: r.last_error,
+    request: r.zra_signature ? r.request ?? null : null,
   };
 }
 
 export const FISCAL_RECORD_SQL = `
   SELECT f.invoice_no, f.status, f.zra_rcpt_no, f.zra_tot_rcpt_no, f.zra_internal_data, f.zra_signature,
-         f.zra_sdc_id, f.zra_mrc_no, f.zra_qr_url, f.zra_signed_at, f.printed_at, f.attempts, f.last_error,
+         f.zra_sdc_id, f.zra_mrc_no, f.zra_qr_url, f.zra_signed_at, f.printed_at, f.attempts, f.last_error, f.request,
          t.pump_no, t.pts_transaction_no, t.ended_at
     FROM edge.fiscal_receipts f JOIN edge.transactions t ON t.id = f.transaction_id
    WHERE f.id = $1`;
