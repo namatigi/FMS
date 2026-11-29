@@ -5,6 +5,7 @@ import { ApiProvider } from '../src/api/ApiContext';
 import { ApiClient } from '../src/api/client';
 import type { Pump, ShiftDetail, Station, User } from '../src/api/types';
 import { manualReadings, nozzleRefs } from '../src/lib/shift';
+import { ShiftSummary } from '../src/components/ShiftSummary';
 import ShiftScreen from '../src/screens/ShiftScreen';
 import { SettingsProvider } from '../src/settings/SettingsProvider';
 
@@ -240,6 +241,35 @@ describe('ShiftScreen', () => {
     await fireEvent.press(screen.getByTestId('close-shift-button'));
     await fireEvent.press(screen.getByTestId('close-confirm-button'));
     expect(await screen.findByTestId('open-shift-form')).toBeTruthy();
+  });
+});
+
+describe('ShiftSummary readings', () => {
+  const rd = (pump_no: number, nozzle_no: number, total_volume_l: number, source: 'auto' | 'manual') => ({
+    pump_no, nozzle_no, product_code: null, total_volume_l, total_amount: null, source,
+  });
+
+  it("shows each nozzle's opening and closing totaliser and where it came from", async () => {
+    const closed = shift({
+      status: 'closed', closed_at: '2026-11-29T14:00:00+02:00', closed_by: { id: 'u9', name: 'Mary Phiri' }, cash_declared: 12800,
+      readings: {
+        open: [rd(1, 1, 1000.25, 'auto'), rd(1, 2, 5000, 'manual')],
+        close: [rd(1, 1, 1312.75, 'manual'), rd(1, 2, 5100, 'auto')],
+      },
+    });
+    await render(<SettingsProvider initial={{}}><ShiftSummary shift={closed} /></SettingsProvider>);
+    expect(screen.getByTestId('shift-nozzle-1-1-open')).toHaveTextContent(/1,000\.25 L.*from last sale/);
+    expect(screen.getByTestId('shift-nozzle-1-1-close')).toHaveTextContent(/1,312\.75 L.*entered from pump display/);
+    expect(screen.getByTestId('shift-nozzle-1-2-open')).toHaveTextContent(/5,000\.00 L.*entered from pump display/);
+    expect(screen.getByTestId('shift-nozzle-1-2-close')).toHaveTextContent(/5,100\.00 L.*from last sale/);
+  });
+
+  it('says the closing reading is pending while the shift is open', async () => {
+    await render(
+      <SettingsProvider initial={{}}><ShiftSummary shift={shift({ readings: { open: [rd(1, 1, 1000.25, 'auto')], close: [] } })} /></SettingsProvider>,
+    );
+    expect(screen.getByTestId('shift-nozzle-1-1-open')).toHaveTextContent(/1,000\.25 L/);
+    expect(screen.getByTestId('shift-nozzle-1-1-close')).toHaveTextContent(/shift still open/);
   });
 });
 

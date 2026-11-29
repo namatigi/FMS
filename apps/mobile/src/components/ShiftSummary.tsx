@@ -1,6 +1,6 @@
 import React from 'react';
 import { View } from 'react-native';
-import type { ShiftDetail, ShiftNozzle } from '../api/types';
+import type { ShiftDetail, ShiftNozzle, ShiftReading } from '../api/types';
 import { formatDateTime, formatLitres, formatNumber, formatZmw, productLabel, toNum } from '../lib/format';
 import { FUEL_OUTLINE, fuelColor, space, useTheme, type Palette } from '../theme';
 import { Badge, Card, KV, Row, StatTile, T } from './ui';
@@ -22,7 +22,37 @@ export function cashDiffStyle(t: Palette, diff: number | null | undefined): { la
   return { label: `Over ${formatZmw(n)}`, color: t.warning };
 }
 
-function NozzleRow({ n }: { n: ShiftNozzle }) {
+/** Where a stored totaliser reading came from. */
+export function readingSource(r: ShiftReading | undefined): string {
+  if (!r) return '';
+  return r.source === 'manual' ? 'entered from pump display' : 'from last sale';
+}
+
+/** One opening/closing totaliser line: value plus where it came from. */
+function ReadingLine({ testID, label, r, missing }: { testID: string; label: string; r: ShiftReading | undefined; missing: string }) {
+  return (
+    <View testID={testID}>
+      <KV k={label} v={r ? formatLitres(r.total_volume_l, 2) : missing} />
+      {r ? (
+        <T variant="small" style={{ textAlign: 'right' }}>
+          {readingSource(r)}
+        </T>
+      ) : null}
+    </View>
+  );
+}
+
+function NozzleRow({
+  n,
+  opening,
+  closing,
+  closed,
+}: {
+  n: ShiftNozzle;
+  opening: ShiftReading | undefined;
+  closing: ShiftReading | undefined;
+  closed: boolean;
+}) {
   const t = useTheme();
   const unrec = hasUnrecorded(n.unrecorded_l);
   const id = `shift-nozzle-${n.pump_no}-${n.nozzle_no}`;
@@ -45,6 +75,8 @@ function NozzleRow({ n }: { n: ShiftNozzle }) {
           Pump {n.pump_no} · Nozzle {n.nozzle_no} · {productLabel(n.product_code)}
         </T>
       </Row>
+      <ReadingLine testID={`${id}-open`} label="Opening totaliser" r={opening} missing="—" />
+      <ReadingLine testID={`${id}-close`} label="Closing totaliser" r={closing} missing={closed ? '—' : 'shift still open'} />
       <KV k="By meter" v={formatLitres(n.meter_volume_l, 2)} />
       <KV k={`Recorded (${formatNumber(n.tx_count)} sales)`} v={formatLitres(n.recorded_volume_l, 2)} />
       <KV
@@ -68,6 +100,9 @@ export function ShiftSummary({ shift, testID = 'shift-summary' }: { shift: Shift
   const unrec = hasUnrecorded(totals.unrecorded_l);
   const cash = cashDiffStyle(t, cash_difference);
   const sorted = [...nozzles].sort((a, b) => a.pump_no - b.pump_no || a.nozzle_no - b.nozzle_no);
+  const byNozzle = (rs: ShiftReading[] | undefined) => new Map((rs ?? []).map((r) => [`${r.pump_no}-${r.nozzle_no}`, r]));
+  const opening = byNozzle(shift.readings?.open);
+  const closing = byNozzle(shift.readings?.close);
 
   return (
     <View testID={testID} style={{ gap: space.md }}>
@@ -119,7 +154,10 @@ export function ShiftSummary({ shift, testID = 'shift-summary' }: { shift: Shift
 
       <Card>
         <T variant="label">By nozzle</T>
-        {sorted.length ? sorted.map((n) => <NozzleRow key={`${n.pump_no}-${n.nozzle_no}`} n={n} />) : <T variant="muted">No nozzles.</T>}
+        {sorted.length ? sorted.map((n) => {
+            const key = `${n.pump_no}-${n.nozzle_no}`;
+            return <NozzleRow key={key} n={n} opening={opening.get(key)} closing={closing.get(key)} closed={closed} />;
+          }) : <T variant="muted">No nozzles.</T>}
       </Card>
     </View>
   );
