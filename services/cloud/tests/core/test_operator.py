@@ -72,7 +72,13 @@ def test_shift_open_close_with_meter_vs_recorded(core_client, T, db):
     )
     # close: the meter moved 60 L, so 10 L left the nozzle without a recorded sale; cash short by K 92.50
     close = [{"pump_no": 1, "nozzle_no": 1, "total_volume_l": 1060.0, "total_amount": 33761.0}]
-    r = send(core_client, T["op"], "POST", f"/api/v1/shifts/{shift['id']}/close", {"readings": close, "cash_declared": 1500, "notes": "short: card sale", "approval": BY_PASSWORD})
+    r = send(
+        core_client,
+        T["op"],
+        "POST",
+        f"/api/v1/shifts/{shift['id']}/close",
+        {"readings": close, "cash_declared": 1500, "notes": "short: card sale", "approval": BY_PASSWORD},
+    )
     assert r.status_code == 200, r.content
     done = r.json()
     assert done["status"] == "closed" and done["closed_by"]["name"] == "Cairo Road Shift Supervisor"
@@ -82,7 +88,10 @@ def test_shift_open_close_with_meter_vs_recorded(core_client, T, db):
     assert done["summary"]["cash_difference"] == -92.5
 
     # closed shifts can't close again; history and detail are readable, current is empty
-    assert send(core_client, T["op"], "POST", f"/api/v1/shifts/{shift['id']}/close", {"approval": BY_PASSWORD}).json()["error"]["code"] == "shift_not_open"
+    assert (
+        send(core_client, T["op"], "POST", f"/api/v1/shifts/{shift['id']}/close", {"approval": BY_PASSWORD}).json()["error"]["code"]
+        == "shift_not_open"
+    )
     assert get(core_client, T["op"], f"/api/v1/shifts/{shift['id']}").json()["status"] == "closed"
     hist = get(core_client, T["op"], f"/api/v1/stations/{ST['LUS']}/shifts").json()
     assert hist[0]["id"] == shift["id"] and hist[0]["closed_by_name"] == "Cairo Road Shift Supervisor"
@@ -144,9 +153,10 @@ def test_close_needs_approval(core_client, T, db):
     # biometric approval (verified on the device) closes it, and the audit log records the method
     r = send(core_client, T["op"], "POST", url, {"cash_declared": 0, "approval": {"method": "biometric"}})
     assert r.status_code == 200, r.content
-    assert db.scalar(
-        "SELECT details->>'approval' FROM fms.audit_log WHERE action = 'shift.close' AND entity_id = $1", [str(sid)]
-    ) == "biometric"
+    assert (
+        db.scalar("SELECT details->>'approval' FROM fms.audit_log WHERE action = 'shift.close' AND entity_id = $1", [str(sid)])
+        == "biometric"
+    )
     db.execute("DELETE FROM fms.login_attempts WHERE email = $1", [OPERATOR])
 
 
@@ -226,12 +236,17 @@ def test_handover_opens_the_next_shift_from_the_closing_readings(core_client, T,
     # it is the current shift now
     cur = get(core_client, T["op"], f"/api/v1/stations/{ST['LUS']}/shifts/current").json()
     assert cur["shift"]["id"] == nxt["id"]
-    assert db.scalar("SELECT details->>'handover_from' FROM fms.audit_log WHERE action = 'shift.open' AND entity_id = $1", [str(nxt["id"])]) == str(sid)
+    assert db.scalar(
+        "SELECT details->>'handover_from' FROM fms.audit_log WHERE action = 'shift.open' AND entity_id = $1", [str(nxt["id"])]
+    ) == str(sid)
 
 
 def test_sales_between_shifts_are_reported(core_client, T, db):
     first = _open(core_client, T)
-    assert send(core_client, T["op"], "POST", f"/api/v1/shifts/{first}/close", {"cash_declared": 0, "approval": BY_PASSWORD}).status_code == 200
+    assert (
+        send(core_client, T["op"], "POST", f"/api/v1/shifts/{first}/close", {"cash_declared": 0, "approval": BY_PASSWORD}).status_code
+        == 200
+    )
     # pretend it closed 10 minutes ago and a sale happened 5 minutes ago, with no shift open
     db.execute("UPDATE fms.shifts SET closed_at = now() - interval '10 minutes' WHERE id = $1", [first])
     url = f"/api/v1/stations/{ST['LUS']}/shifts/current"
@@ -294,7 +309,10 @@ def test_non_cash_counts_toward_the_note_rule(core_client, T, db):
 
 def test_shift_list_for_owner_reports(core_client, T, db):
     first = _open(core_client, T)
-    assert send(core_client, T["op"], "POST", f"/api/v1/shifts/{first}/close", {"cash_declared": 0, "approval": BY_PASSWORD}).status_code == 200
+    assert (
+        send(core_client, T["op"], "POST", f"/api/v1/shifts/{first}/close", {"cash_declared": 0, "approval": BY_PASSWORD}).status_code
+        == 200
+    )
     db.execute("UPDATE fms.shifts SET closed_at = now() - interval '10 minutes' WHERE id = $1", [first])
     url = f"/api/v1/stations/{ST['LUS']}/shifts"
     _sale(db, first, 318.50, at_sql="now() - interval '5 minutes'")

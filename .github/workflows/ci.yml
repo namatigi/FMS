@@ -133,6 +133,8 @@ jobs:
     env:
       DATABASE_URL: postgres://fms:fms@localhost:5432/fms
       DATABASE_URL_RO: postgres://fms:fms@localhost:5432/fms
+      # tests/conftest.py connects with TEST_DATABASE_URL (default localhost:55432, not the CI service)
+      TEST_DATABASE_URL: postgres://fms:fms@localhost:5432/fms
       JWT_SECRET: ci-only-jwt-secret-0123456789abcdef
     steps:
       - uses: actions/checkout@v4
@@ -245,6 +247,7 @@ jobs:
           cd apps/mobile
           if [ -f package-lock.json ]; then npm ci; else npm install; fi
           if npm run | grep -q " typecheck"; then npm run typecheck; else npx --no-install tsc --noEmit; fi
+          npm run lint --if-present
           npm test --if-present
 
   # ------------------------------------------------------------------ infrastructure config
