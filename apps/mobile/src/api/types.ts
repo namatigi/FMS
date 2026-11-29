@@ -197,6 +197,22 @@ export interface Transaction {
 
 export type PaymentType = 'cash' | 'card' | 'mobile_money';
 
+/** Takings of one attendant over a period (GET /stations/{id}/attendants). */
+export interface AttendantRow {
+  /** Tag holder, else the named PTS-2 user, else "PTS-2 user N", else "Unidentified". */
+  attendant: string;
+  named: boolean;
+  tx_count: number;
+  volume_l: number;
+  amount: number;
+  tagged_cash: number;
+  tagged_mobile_money: number;
+  tagged_card: number;
+  untagged: number;
+  first_sale_at: string | null;
+  last_sale_at: string | null;
+}
+
 /** A line of the sale as sent to the ZRA VSDC (tax-inclusive). */
 export interface FiscalSaleLine {
   item_name: string;

@@ -4,6 +4,7 @@ import { lusakaDayRange } from '../lib/format';
 import { useApi } from './ApiContext';
 import { ApiError } from './client';
 import type {
+  AttendantRow,
   Alert,
   DashboardOverview,
   Delivery,
@@ -49,6 +50,7 @@ export const qk = {
   currentShift: (id: string) => ['station', id, 'shifts', 'current'] as const,
   shiftHistory: (id: string, limit: number) => ['station', id, 'shifts', 'list', limit] as const,
   shift: (shiftId: string) => ['shift', shiftId] as const,
+  attendants: (id: string, day: string) => ['station', id, 'attendants', day] as const,
   receipt: (stationId: string, pumpNo: number, txNo: number | undefined, endedAt: string) =>
     ['station', stationId, 'receipt', pumpNo, txNo ?? 'none', endedAt] as const,
 };
@@ -200,6 +202,18 @@ export function useTagPayment(stationId: string) {
       qc.invalidateQueries({ queryKey: ['station', stationId, 'receipt'] });
       qc.invalidateQueries({ queryKey: qk.stationShifts(stationId) });
     },
+  });
+}
+
+/** Today's takings per attendant (station time). */
+export function useTodayAttendants(stationId: string) {
+  const api = useApi();
+  const { date } = lusakaDayRange();
+  return useQuery({
+    queryKey: qk.attendants(stationId, date),
+    queryFn: () => api.get<AttendantRow[]>(`/stations/${stationId}/attendants`, { from: date, to: date }),
+    enabled: !!stationId,
+    refetchInterval: AUTO_REFRESH_MS,
   });
 }
 

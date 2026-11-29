@@ -7,7 +7,6 @@ import {
   formatLitres,
   formatMm,
   formatNumber,
-  formatPct,
   formatRelative,
   formatTemp,
   formatZmw,
