@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router';
 import React from 'react';
 import type { ColorValue } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isOperator, useCurrentUser, visibleTabs } from '../../../api/ApiContext';
 import { useOverview } from '../../../api/queries';
 import { font, useTheme } from '../../../theme';
@@ -12,8 +13,12 @@ const icon = (name: IconName) =>
     return <Ionicons name={name} color={color as string} size={size + 2} />;
   };
 
+/** Tab bar height above the safe-area inset: padding + icon + one 17 px label line. */
+const TAB_BAR_HEIGHT = 72;
+
 export default function TabsLayout() {
   const t = useTheme();
+  const insets = useSafeAreaInsets();
   const user = useCurrentUser();
   const overview = useOverview();
   const show = visibleTabs(user);
@@ -28,10 +33,20 @@ export default function TabsLayout() {
         headerStyle: { backgroundColor: t.surface },
         headerTintColor: t.text,
         headerTitleStyle: { fontWeight: '800', fontSize: font.xl },
-        tabBarStyle: { backgroundColor: t.surface, borderTopColor: t.border, height: 68, paddingBottom: 10, paddingTop: 6 },
+        // Tall enough for the icon plus a full label line, plus the device's bottom safe-area
+        // inset (gesture bar / home indicator). The old fixed 68 px clipped label descenders and
+        // ignored the inset.
+        tabBarStyle: {
+          backgroundColor: t.surface,
+          borderTopColor: t.border,
+          height: TAB_BAR_HEIGHT + insets.bottom,
+          paddingTop: 6,
+          paddingBottom: 8 + insets.bottom,
+        },
         tabBarActiveTintColor: t.primary,
         tabBarInactiveTintColor: t.textMuted,
-        tabBarLabelStyle: { fontSize: 13, fontWeight: '700' },
+        // lineHeight leaves room for descenders (g, y, p) under the bold 13 px labels.
+        tabBarLabelStyle: { fontSize: 13, lineHeight: 17, fontWeight: '700' },
         sceneStyle: { backgroundColor: t.bg },
       }}
     >
