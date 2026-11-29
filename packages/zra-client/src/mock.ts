@@ -8,7 +8,9 @@
  *   - basic payload validation → resultCd '910';
  *   - failure injection via GET/POST /__mock/fail?mode=timeout|5xx|reject|duplicate_nodata|vsdc_error&count=N
  *     (or env MOCK_VSDC_FAIL_MODE / MOCK_VSDC_FAIL_COUNT for the CLI);
- *   - GET /__mock/state (counters, receipts), POST /__mock/reset, GET /healthz.
+ *   - GET /__mock/state (counters, receipts), POST /__mock/reset, GET /healthz;
+ *   - GET /qr?sdcId&rcptNo&sign: the HTML page a receipt's QR code opens (qrCodeUrl), confirming the
+ *     receipt and its signature (200), or saying it is unknown / its signature differs (404).
  */
 import { createHmac } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -51,6 +53,59 @@ export interface MockVsdcState {
   fail: { mode: MockFailMode | null; remaining: number };
 }
 
+interface IssuedReceipt {
+  receipt: VsdcSaleReceipt;
+  cisInvcNo: string;
+  totAmt: number;
+  salesDt: string;
+  items: { name: string; qty: number; amount: number }[];
+}
+
+type QrStatus = 'valid' | 'mismatch' | 'unknown';
+
+const esc = (s: unknown) =>
+  String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+/**
+ * The page a receipt's QR code opens: the mock's stand-in for ZRA's public invoice verification.
+ * It can only vouch for receipts this mock signed since it last started (state is in memory).
+ */
+function renderQrPage(p: { sdcId: string; rcptNo: string; sign: string; status: QrStatus; found?: IssuedReceipt }): string {
+  const head = {
+    valid: ['#166534', '#DCFCE7', 'Valid fiscal receipt', 'This receipt was signed by the VSDC and the signature matches.'],
+    mismatch: ['#991B1B', '#FEE2E2', 'Signature does not match', 'A receipt with this number exists, but the signature on it is different. The receipt may have been altered.'],
+    unknown: ['#92400E', '#FEF3C7', 'Receipt not found', 'This mock VSDC has no record of the receipt. It keeps receipts in memory only, so receipts signed before it last restarted (and seeded demo data) cannot be checked.'],
+  }[p.status];
+  const money = (n: number) => `K ${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const row = (k: string, v: string) => `<tr><th>${esc(k)}</th><td>${v}</td></tr>`;
+  const f = p.found;
+  const d = f?.salesDt ?? '';
+  const rows = [
+    row('SDC ID', `<code>${esc(p.sdcId || '—')}</code>`),
+    row('Receipt no', `<code>${esc(p.rcptNo || '—')}</code>`),
+    row('Signature', `<code>${esc(p.sign || '—')}</code>`),
+    ...(f && p.status === 'valid'
+      ? [
+          row('Invoice no', `<code>${esc(f.cisInvcNo)}</code>`),
+          row('Sale date', esc(/^\d{8}$/.test(d) ? `${d.slice(6, 8)}/${d.slice(4, 6)}/${d.slice(0, 4)}` : d)),
+          row('Signed at', esc(f.receipt.vsdcRcptPbctDate.replace(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/, '$3/$2/$1 $4:$5:$6'))),
+          row('MRC no', `<code>${esc(f.receipt.mrcNo)}</code>`),
+          ...f.items.map((i) => row(i.name, `${esc(i.qty)} L · ${esc(money(i.amount))}`)),
+          row('Total', `<strong>${esc(money(f.totAmt))}</strong>`),
+        ]
+      : []),
+  ].join('');
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Verify fiscal receipt · Mock ZRA VSDC</title>
+<style>body{font-family:system-ui,sans-serif;background:#F3F4F6;color:#111827;margin:0;padding:16px}
+main{max-width:520px;margin:24px auto;background:#fff;border-radius:12px;border:1px solid #E5E7EB;overflow:hidden}
+.st{padding:16px 20px;background:${head[1]};color:${head[0]}}.st h1{margin:0 0 4px;font-size:20px}.st p{margin:0}
+table{width:100%;border-collapse:collapse}th,td{padding:10px 20px;border-top:1px solid #E5E7EB;text-align:left;vertical-align:top}
+th{width:38%;color:#6B7280;font-weight:600}code{font-size:13px;word-break:break-all}footer{padding:12px 20px;color:#6B7280;font-size:13px;border-top:1px solid #E5E7EB}</style>
+</head><body><main><div class="st" data-status="${p.status}"><h1>${esc(head[2])}</h1><p>${esc(head[3])}</p></div>
+<table>${rows}</table><footer>Mock ZRA Smart Invoice VSDC (development). In production this link opens ZRA's own verification portal.</footer></main></body></html>`;
+}
+
 export async function startMockVsdc(opts: MockVsdcOptions): Promise<MockVsdcHandle> {
   const signingKey = opts.signingKey ?? 'mock-vsdc-signing-key';
   const now = opts.now ?? (() => new Date());
@@ -60,10 +115,12 @@ export async function startMockVsdc(opts: MockVsdcOptions): Promise<MockVsdcHand
 
   let state: MockVsdcState;
   const counters = new Map<string, number>(); // tpin:bhfId → last rcptNo
+  const issued = new Map<string, IssuedReceipt>(); // sdcId:rcptNo → receipt (for the QR verification page)
   const reset = () => {
     state = { requests: {}, receipts: {}, items: [], fail: { mode: opts.failMode ?? null, remaining: opts.failCount ?? 0 } };
     if (state.fail.mode && state.fail.remaining <= 0) state.fail.remaining = Number.POSITIVE_INFINITY;
     counters.clear();
+    issued.clear();
   };
   reset();
   let baseUrl = '';
@@ -124,6 +181,13 @@ export async function startMockVsdc(opts: MockVsdcOptions): Promise<MockVsdcHand
       qrCodeUrl: `${baseUrl}/qr?sdcId=${encodeURIComponent(sdcId)}&rcptNo=${rcptNo}&sign=${encodeURIComponent(rcptSign)}`,
     };
     state.receipts[key] = receipt;
+    issued.set(`${sdcId}:${rcptNo}`, {
+      receipt,
+      cisInvcNo: String(body.cisInvcNo),
+      totAmt: Number(body.totAmt),
+      salesDt: String(body.salesDt),
+      items: (body.itemList ?? []).map((i) => ({ name: String(i.itemNm), qty: Number(i.qty), amount: Number(i.totAmt) })),
+    });
     // 'timeout' after commit simulates the worst case: ZRA signed it but the client never saw the answer.
     if (failure === 'timeout') return hold(res);
     return vsdc(res, '000', 'It is succeeded', receipt);
@@ -151,6 +215,20 @@ export async function startMockVsdc(opts: MockVsdcOptions): Promise<MockVsdcHand
       if (path === '/__mock/reset') {
         reset();
         return send(res, 200, { ok: true });
+      }
+      if (path === '/qr' && (req.method === 'GET' || req.method === 'HEAD')) {
+        const sdcId = u.searchParams.get('sdcId') ?? '';
+        const rcptNo = u.searchParams.get('rcptNo') ?? '';
+        const signParam = u.searchParams.get('sign') ?? '';
+        const found = issued.get(`${sdcId}:${rcptNo}`);
+        const status: QrStatus = !found ? 'unknown' : found.receipt.rcptSign === signParam ? 'valid' : 'mismatch';
+        const html = renderQrPage({ sdcId, rcptNo, sign: signParam, status, found });
+        res.writeHead(status === 'valid' ? 200 : 404, {
+          'content-type': 'text/html; charset=utf-8',
+          'content-length': Buffer.byteLength(html),
+          'cache-control': 'no-store',
+        });
+        return res.end(req.method === 'HEAD' ? undefined : html);
       }
       if (path === '/__mock/fail') {
         const mode = u.searchParams.get('mode');
