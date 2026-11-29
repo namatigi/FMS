@@ -11,6 +11,17 @@ import { SettingsProvider } from '../src/settings/SettingsProvider';
 
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }), Stack: { Screen: () => null } }));
 
+const mockBiometricAvailable = jest.fn(async () => false);
+const mockBiometricPrompt = jest.fn(async (_reason: string) => true);
+jest.mock('../src/auth/biometrics', () => ({
+  biometricAvailable: () => mockBiometricAvailable(),
+  biometricPrompt: (reason: string) => mockBiometricPrompt(reason),
+}));
+beforeEach(() => {
+  mockBiometricAvailable.mockReset().mockResolvedValue(false);
+  mockBiometricPrompt.mockReset().mockResolvedValue(true);
+});
+
 const operator: User = { id: 'u9', email: 'op@x', full_name: 'Mary Phiri', role: 'operator', company_id: 'c1', province_id: 2 };
 
 const station: Station = {
@@ -118,7 +129,7 @@ describe('ShiftScreen', () => {
     });
     // The running summary of the newly opened shift replaces the open form
     expect(await screen.findByTestId('open-shift-summary')).toBeTruthy();
-    expect(screen.getByTestId('close-shift-form')).toBeTruthy();
+    expect(screen.getByTestId('close-shift-bar')).toBeTruthy();
   });
 
   it('shows the current totaliser on the pump display, fetched fresh when the editor opens', async () => {
@@ -176,7 +187,7 @@ describe('ShiftScreen', () => {
     expect(await screen.findByTestId('open-shift-summary')).toBeTruthy();
   });
 
-  it('closes the shift after confirmation and shows the closed summary with unrecorded litres and cash difference', async () => {
+  it('closes the shift from the sheet after password approval and shows the closed summary', async () => {
     let current: ShiftDetail | null = shift();
     const closed = shift({
       status: 'closed',
@@ -198,21 +209,38 @@ describe('ShiftScreen', () => {
     expect(await screen.findByTestId('open-shift-summary')).toBeTruthy();
     expect(screen.getByTestId('shift-nozzle-1-1')).toHaveTextContent(/12\.50 L/);
 
+    // The pinned bar shows the expected cash and opens the close sheet
+    expect(screen.getByTestId('close-shift-bar')).toHaveTextContent(/K 12,800\.00/);
+    expect(screen.queryByTestId('close-shift-form')).toBeNull();
+    await fireEvent.press(screen.getByTestId('close-shift-open'));
+    expect(screen.getByTestId('close-expected')).toHaveTextContent(/K 12,800\.00/);
+
     // Cash is required
     await fireEvent.press(screen.getByTestId('close-shift-button'));
     expect(screen.getByText('Enter the cash counted')).toBeTruthy();
-    expect(calls.some((c) => c.method === 'POST')).toBe(false);
 
+    // The difference against the expected cash shows while typing
     await fireEvent.changeText(screen.getByTestId('close-cash'), '12,700');
+    expect(screen.getByTestId('close-cash-diff')).toHaveTextContent(/Short K 100.00/);
+    await fireEvent.changeText(screen.getByTestId('close-cash'), '12800');
+    expect(screen.getByTestId('close-cash-diff')).toHaveTextContent(/Balanced/);
+    await fireEvent.changeText(screen.getByTestId('close-cash'), '12,700');
+
     await fireEvent.press(screen.getByTestId('close-shift-button'));
     expect(screen.getByTestId('close-confirm')).toHaveTextContent(/K 12,700\.00/);
+    // No biometrics on this device: password only, and it is required
+    expect(screen.queryByTestId('close-approve-biometric')).toBeNull();
+    await fireEvent.press(screen.getByTestId('close-approve-password'));
+    expect(screen.getByText('Enter your password to approve.')).toBeTruthy();
     expect(calls.some((c) => c.method === 'POST')).toBe(false);
-    await fireEvent.press(screen.getByTestId('close-confirm-button'));
+
+    await fireEvent.changeText(screen.getByTestId('close-password'), 'my-pass');
+    await fireEvent.press(screen.getByTestId('close-approve-password'));
 
     await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
     const post = calls.find((c) => c.method === 'POST')!;
     expect(post.url).toBe('/shifts/7/close');
-    expect(post.body).toEqual({ cash_declared: 12700 });
+    expect(post.body).toEqual({ cash_declared: 12700, approval: { method: 'password', password: 'my-pass' } });
 
     const result = await screen.findByTestId('closed-shift-result');
     expect(result).toHaveTextContent(/Shift closed/);
@@ -223,8 +251,64 @@ describe('ShiftScreen', () => {
     expect(screen.getAllByTestId('shift-amount')[0]).toHaveTextContent(/K 12,800\.00/);
     expect(screen.getByTestId('shift-cash')).toHaveTextContent(/K 12,700\.00/);
     expect(screen.getByTestId('shift-cash-diff')).toHaveTextContent('Short K 100.00');
-    // No shift open any more: the open form is offered again
+    // No shift open any more: the open form is offered again and the close bar is gone
     expect(await screen.findByTestId('open-shift-form')).toBeTruthy();
+    expect(screen.queryByTestId('close-shift-bar')).toBeNull();
+  });
+
+  it('keeps the approval step open when the password is wrong', async () => {
+    const { calls, fetchImpl } = server({
+      current: () => shift(),
+      post: () =>
+        new Response(JSON.stringify({ error: { code: 'approval_failed', message: 'that password is not correct' } }), { status: 400 }),
+    });
+    await setup(fetchImpl);
+    await fireEvent.press(await screen.findByTestId('close-shift-open'));
+    await fireEvent.changeText(screen.getByTestId('close-cash'), '100');
+    await fireEvent.press(screen.getByTestId('close-shift-button'));
+    await fireEvent.changeText(screen.getByTestId('close-password'), 'wrong');
+    await fireEvent.press(screen.getByTestId('close-approve-password'));
+    expect(await screen.findByText('That password is not correct. Try again.')).toBeTruthy();
+    expect(screen.getByTestId('close-confirm')).toBeTruthy();
+    expect(screen.getByTestId('close-password').props.value).toBe('');
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+  });
+
+  it('closes with biometric approval when the device supports it', async () => {
+    mockBiometricAvailable.mockResolvedValue(true);
+    mockBiometricPrompt.mockResolvedValue(true);
+    let current: ShiftDetail | null = shift();
+    const { calls, fetchImpl } = server({
+      current: () => current,
+      post: () => {
+        current = null;
+        return new Response(JSON.stringify(shift({ status: 'closed', closed_at: '2026-11-29T14:00:00+02:00', cash_declared: 12800 })), {
+          status: 200,
+        });
+      },
+    });
+    await setup(fetchImpl);
+    await fireEvent.press(await screen.findByTestId('close-shift-open'));
+    await fireEvent.changeText(screen.getByTestId('close-cash'), '12800');
+    await fireEvent.press(screen.getByTestId('close-shift-button'));
+    await fireEvent.press(await screen.findByTestId('close-approve-biometric'));
+    expect(mockBiometricPrompt).toHaveBeenCalledWith('Approve closing the shift');
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ cash_declared: 12800, approval: { method: 'biometric' } });
+    expect(await screen.findByTestId('closed-shift-result')).toBeTruthy();
+  });
+
+  it('does not close when the fingerprint or face is not recognised', async () => {
+    mockBiometricAvailable.mockResolvedValue(true);
+    mockBiometricPrompt.mockResolvedValue(false);
+    const { calls, fetchImpl } = server({ current: () => shift() });
+    await setup(fetchImpl);
+    await fireEvent.press(await screen.findByTestId('close-shift-open'));
+    await fireEvent.changeText(screen.getByTestId('close-cash'), '100');
+    await fireEvent.press(screen.getByTestId('close-shift-button'));
+    await fireEvent.press(await screen.findByTestId('close-approve-biometric'));
+    expect(await screen.findByText('Fingerprint or face not recognised. Use your password instead.')).toBeTruthy();
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
   });
 
   it('explains a 409 when the shift was already closed elsewhere', async () => {
@@ -237,9 +321,11 @@ describe('ShiftScreen', () => {
       },
     });
     await setup(fetchImpl);
-    await fireEvent.changeText(await screen.findByTestId('close-cash'), '100');
+    await fireEvent.press(await screen.findByTestId('close-shift-open'));
+    await fireEvent.changeText(screen.getByTestId('close-cash'), '100');
     await fireEvent.press(screen.getByTestId('close-shift-button'));
-    await fireEvent.press(screen.getByTestId('close-confirm-button'));
+    await fireEvent.changeText(screen.getByTestId('close-password'), 'my-pass');
+    await fireEvent.press(screen.getByTestId('close-approve-password'));
     expect(await screen.findByTestId('open-shift-form')).toBeTruthy();
   });
 });
@@ -270,6 +356,28 @@ describe('ShiftSummary readings', () => {
     );
     expect(screen.getByTestId('shift-nozzle-1-1-open')).toHaveTextContent(/1,000\.25 L/);
     expect(screen.getByTestId('shift-nozzle-1-1-close')).toHaveTextContent(/shift still open/);
+  });
+});
+
+describe('ShiftSummary idle nozzles', () => {
+  const idleNozzle = { pump_no: 2, nozzle_no: 1, product_code: 'PETROL', meter_volume_l: 0, recorded_volume_l: 0, recorded_amount: 0, tx_count: 0, unrecorded_l: 0 };
+
+  it('folds nozzles with no sales into one row that expands', async () => {
+    const s = shift({ summary: { ...shift().summary, nozzles: [...shift().summary.nozzles, idleNozzle] } });
+    await render(<SettingsProvider initial={{}}><ShiftSummary shift={s} /></SettingsProvider>);
+    expect(screen.getByTestId('shift-nozzle-1-1')).toBeTruthy();
+    expect(screen.queryByTestId('shift-nozzle-2-1')).toBeNull();
+    expect(screen.getByTestId('shift-idle-toggle')).toHaveTextContent(/1 nozzle with no sales/);
+    await fireEvent.press(screen.getByTestId('shift-idle-toggle'));
+    expect(screen.getByTestId('shift-nozzle-2-1')).toBeTruthy();
+    expect(screen.getByTestId('shift-idle-toggle')).toHaveTextContent(/Hide/);
+  });
+
+  it('says nothing was dispensed when every nozzle is idle', async () => {
+    const s = shift({ summary: { ...shift().summary, nozzles: [idleNozzle] } });
+    await render(<SettingsProvider initial={{}}><ShiftSummary shift={s} /></SettingsProvider>);
+    expect(screen.getByTestId('shift-no-activity')).toHaveTextContent('No fuel dispensed yet.');
+    expect(screen.getByTestId('shift-idle-toggle')).toBeTruthy();
   });
 });
 

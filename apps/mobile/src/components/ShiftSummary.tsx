@@ -1,5 +1,5 @@
-import React from 'react';
-import { View } from 'react-native';
+import React, { useState } from 'react';
+import { Pressable, View } from 'react-native';
 import type { ShiftDetail, ShiftNozzle, ShiftReading } from '../api/types';
 import { formatDateTime, formatLitres, formatNumber, formatZmw, productLabel, toNum } from '../lib/format';
 import { FUEL_OUTLINE, fuelColor, space, useTheme, type Palette } from '../theme';
@@ -11,6 +11,13 @@ const UNRECORDED_EPS = 0.005;
 export function hasUnrecorded(v: number | null | undefined): boolean {
   const n = toNum(v);
   return n !== null && n > UNRECORDED_EPS;
+}
+
+/** A nozzle that dispensed fuel, recorded a sale or shows unrecorded litres during the shift. */
+export function nozzleMoved(n: ShiftNozzle): boolean {
+  const meter = toNum(n.meter_volume_l);
+  const unrec = toNum(n.unrecorded_l);
+  return n.tx_count > 0 || (meter !== null && Math.abs(meter) > UNRECORDED_EPS) || (unrec !== null && Math.abs(unrec) > UNRECORDED_EPS);
 }
 
 /** Short (negative) = danger, over = warning, balanced = success. */
@@ -103,6 +110,14 @@ export function ShiftSummary({ shift, testID = 'shift-summary' }: { shift: Shift
   const byNozzle = (rs: ShiftReading[] | undefined) => new Map((rs ?? []).map((r) => [`${r.pump_no}-${r.nozzle_no}`, r]));
   const opening = byNozzle(shift.readings?.open);
   const closing = byNozzle(shift.readings?.close);
+  // Nozzles with no activity are folded into one row so the shift fits on a phone screen.
+  const moved = sorted.filter(nozzleMoved);
+  const idle = sorted.filter((n) => !nozzleMoved(n));
+  const [showIdle, setShowIdle] = useState(false);
+  const row = (n: ShiftNozzle) => {
+    const key = `${n.pump_no}-${n.nozzle_no}`;
+    return <NozzleRow key={key} n={n} opening={opening.get(key)} closing={closing.get(key)} closed={closed} />;
+  };
 
   return (
     <View testID={testID} style={{ gap: space.md }}>
@@ -154,10 +169,31 @@ export function ShiftSummary({ shift, testID = 'shift-summary' }: { shift: Shift
 
       <Card>
         <T variant="label">By nozzle</T>
-        {sorted.length ? sorted.map((n) => {
-            const key = `${n.pump_no}-${n.nozzle_no}`;
-            return <NozzleRow key={key} n={n} opening={opening.get(key)} closing={closing.get(key)} closed={closed} />;
-          }) : <T variant="muted">No nozzles.</T>}
+        {sorted.length === 0 ? <T variant="muted">No nozzles.</T> : null}
+        {sorted.length > 0 && moved.length === 0 ? (
+          <T variant="muted" testID="shift-no-activity">
+            No fuel dispensed {closed ? 'during this shift' : 'yet'}.
+          </T>
+        ) : null}
+        {moved.map(row)}
+        {idle.length > 0 ? (
+          <Pressable
+            testID="shift-idle-toggle"
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showIdle }}
+            accessibilityLabel={`${idle.length} ${idle.length === 1 ? 'nozzle' : 'nozzles'} with no sales. ${showIdle ? 'Hide' : 'Show'}`}
+            onPress={() => setShowIdle((v) => !v)}
+            style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: t.border }}
+          >
+            <T variant="muted" style={{ flex: 1 }}>
+              {idle.length} {idle.length === 1 ? 'nozzle' : 'nozzles'} with no sales
+            </T>
+            <T color={t.primary} style={{ fontWeight: '700' }}>
+              {showIdle ? 'Hide ▴' : 'Show ▾'}
+            </T>
+          </Pressable>
+        ) : null}
+        {showIdle ? idle.map(row) : null}
       </Card>
     </View>
   );

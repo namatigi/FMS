@@ -271,6 +271,9 @@ export interface ShiftReadingInput {
   total_amount?: number | null;
 }
 
+/** Approval for closing a shift: the user's password (checked by the server) or biometrics on the device. */
+export type ShiftApproval = { method: 'password'; password: string } | { method: 'biometric' };
+
 export interface ShiftUserRef {
   id: string;
   name: string;

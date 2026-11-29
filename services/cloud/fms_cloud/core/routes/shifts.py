@@ -11,22 +11,27 @@ At close the summary compares, per nozzle:
 A positive difference is fuel that left the nozzle without a recorded sale (manual mode,
 the theft pattern TotalizerMismatch also flags). Sales amount vs cash declared gives the
 cash difference; payment types are not recorded yet, so every sale counts as cash.
+
+Closing needs the operator's approval: their own password (checked here, with the same
+failure lockout as sign-in) or biometrics (checked on the device; recorded in the audit log).
 """
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from django.http import HttpRequest
 from ninja import Query, Router, Schema
 from pydantic import Field
 
-from ...common.db import Conn, ro, tx
+from ...common.crypto import verify_password
+from ...common.db import Conn, primary, ro, tx
 from ...common.errors import HttpError, not_found
 from ...common.sqlutil import Params, round_
 from ..audit import audit
-from ..auth import require_user
+from ..auth import client_ip, require_user
 from ..scope import assert_station_in_scope, station_id_scope
+from .auth import LOCK_WINDOW_MIN, MAX_FAILURES
 from .stations import CoerceInt, JsonInt, JsonNum, path_int, station_pumps
 
 router = Router(tags=["shifts"])
@@ -46,7 +51,15 @@ class OpenBody(Schema):
     notes: str | None = Field(None, max_length=2000)
 
 
+class Approval(Schema):
+    """How the operator approved closing: their password, or biometrics on the device."""
+
+    method: Literal["password", "biometric"]
+    password: str | None = Field(None, max_length=200)
+
+
 class CloseBody(Schema):
+    approval: Approval
     readings: list[Reading] | None = Field(None, max_length=200)
     cash_declared: JsonNum | None = Field(None, ge=0, le=1e12)
     notes: str | None = Field(None, max_length=2000)
@@ -221,10 +234,42 @@ def open_shift(request: HttpRequest, id: str, body: OpenBody):
         return 201, shift_detail(c, sid)
 
 
+def _check_approval(request: HttpRequest, approval: Approval) -> str:
+    """Verify the close approval; returns the method. Wrong passwords count toward the sign-in lockout."""
+    if approval.method == "biometric":
+        return "biometric"
+    if not approval.password:
+        raise HttpError(400, "approval_required", "enter your password to approve closing the shift")
+    db = primary
+    u = db.one("SELECT id, email::text AS email, password_hash FROM fms.users WHERE id = $1", [request.principal.id])
+    email = u["email"] if u else ""
+    failures = db.scalar(
+        """SELECT count(*)::int AS n FROM fms.login_attempts
+          WHERE email = $1 AND NOT success AND reason IN ('bad_password','bad_totp')
+            AND attempted_at > now() - make_interval(mins => $2::int)
+            AND attempted_at > coalesce((SELECT max(attempted_at) FROM fms.login_attempts WHERE email = $1 AND success), '-infinity')""",
+        [email, LOCK_WINDOW_MIN],
+    )
+    if (failures or 0) >= MAX_FAILURES:
+        raise HttpError(429, "account_locked", f"too many wrong passwords; try again in {LOCK_WINDOW_MIN} minutes")
+    if not verify_password(approval.password, u["password_hash"] if u else None):
+        db.execute(
+            "INSERT INTO fms.login_attempts (email, ip, success, reason) VALUES ($1,$2,false,'bad_password')",
+            [email, client_ip(request)],
+        )
+        audit(db, request, "shift.close_approval_failed", entity="user", entity_id=request.principal.id)
+        raise HttpError(400, "approval_failed", "that password is not correct")
+    return "password"
+
+
 @router.post("/shifts/{id}/close", summary="Close the open shift (records closing totalisers and cash)")
 def close_shift(request: HttpRequest, id: str, body: CloseBody):
     shift_id = path_int(id)
     require_user(request, SHIFT_ROLES)
+    s = _shift_in_scope(primary, request, shift_id)
+    if s["status"] != "open":
+        raise HttpError(409, "shift_not_open", "this shift is already closed")
+    method = _check_approval(request, body.approval)
     with tx() as c:
         s = _shift_in_scope(c, request, shift_id)
         if s["status"] != "open":
@@ -245,6 +290,7 @@ def close_shift(request: HttpRequest, id: str, body: CloseBody):
             entity_id=shift_id,
             details={
                 "station_id": s["station_id"],
+                "approval": method,
                 "totals": detail["summary"]["totals"],
                 "cash_difference": detail["summary"]["cash_difference"],
             },
