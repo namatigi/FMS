@@ -120,6 +120,28 @@ describe('ZraVsdcClient against mock VSDC', () => {
     assert.match(sig.signed_at, /\+02:00$/);
   });
 
+  it('serves a verification page at the receipt QR link', async () => {
+    const sig = await client.signSale(sale('CEN-0001-P1-1-20261127101531'));
+    const ok = await fetch(sig.qr_url!);
+    assert.equal(ok.status, 200);
+    assert.match(ok.headers.get('content-type') ?? '', /text\/html/);
+    const page = await ok.text();
+    assert.match(page, /data-status="valid"/);
+    assert.match(page, /CEN-0001-P1-1-20261127101531/);
+
+    const forged = new URL(sig.qr_url!);
+    forged.searchParams.set('sign', '0000-0000-0000-0000');
+    const bad = await fetch(forged);
+    assert.equal(bad.status, 404);
+    assert.match(await bad.text(), /data-status="mismatch"/);
+
+    const unknown = await fetch(`${mock.url}/qr?sdcId=SDC0X&rcptNo=999&sign=%3Cb%3E`);
+    assert.equal(unknown.status, 404);
+    const html = await unknown.text();
+    assert.match(html, /data-status="unknown"/);
+    assert.match(html, /&lt;b&gt;/); // query values are escaped
+  });
+
   it('is idempotent on invoice_no (duplicate → same receipt)', async () => {
     const a = await client.signSale(sale('INV-IDEMP'));
     const b = await client.signSale(sale('INV-IDEMP'));
