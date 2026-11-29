@@ -364,6 +364,60 @@ def list_shifts(request: HttpRequest, id: str, q: Query[ShiftsQuery]):
     return rows
 
 
+class AttendantsQuery(Schema):
+    # Business-date range (Africa/Lusaka) on the sale time, inclusive; defaults to today.
+    from_: IsoDate | None = Field(None, alias="from")
+    to: IsoDate | None = None
+
+
+@router.get("/stations/{id}/attendants", summary="Sales per attendant over a business-date range")
+def sales_by_attendant(request: HttpRequest, id: str, q: Query[AttendantsQuery]):
+    """Takings per attendant (migration 014), with how the sales were paid.
+
+    A sale's attendant: the holder of its tag (attendant_tags.attendant_name), else the attendant set
+    up as its PTS-2 user (pts_attendants), else "PTS-2 user N", else "Unidentified".
+    """
+    pr = require_user(request)
+    db = ro()
+    assert_station_in_scope(db, pr, id)
+    day = "(now() AT TIME ZONE 'Africa/Lusaka')::date"
+    p = Params([id])
+    lo = f"{p.add(q.from_)}::date" if q.from_ else day
+    hi = f"{p.add(q.to)}::date" if q.to else day
+    rows = db.query(
+        f"""WITH s AS (
+              SELECT pt.*, nullif(btrim(pt.tag), '') AS tg
+                FROM fms.pump_transactions pt
+               WHERE pt.station_id = $1
+                 AND pt.ended_at >= ({lo}::timestamp AT TIME ZONE 'Africa/Lusaka')
+                 AND pt.ended_at < (({hi} + 1)::timestamp AT TIME ZONE 'Africa/Lusaka'))
+            SELECT coalesce(at.attendant_name, pa.name,
+                            CASE WHEN s.pts_user_id IS NOT NULL THEN 'PTS-2 user ' || s.pts_user_id END,
+                            'Unidentified') AS attendant,
+                   (at.attendant_name IS NOT NULL OR pa.name IS NOT NULL) AS named,
+                   count(*)::int AS tx_count,
+                   coalesce(sum(s.volume_l), 0) AS volume_l,
+                   coalesce(sum(s.amount), 0) AS amount,
+                   coalesce(sum(s.amount) FILTER (WHERE s.payment_type = 'cash'), 0) AS tagged_cash,
+                   coalesce(sum(s.amount) FILTER (WHERE s.payment_type = 'mobile_money'), 0) AS tagged_mobile_money,
+                   coalesce(sum(s.amount) FILTER (WHERE s.payment_type = 'card'), 0) AS tagged_card,
+                   coalesce(sum(s.amount) FILTER (WHERE s.payment_type IS NULL), 0) AS untagged,
+                   min(s.ended_at) AS first_sale_at, max(s.ended_at) AS last_sale_at
+              FROM s
+              LEFT JOIN fms.attendant_tags at
+                     ON at.station_id = s.station_id AND lower(at.tag) = lower(s.tg) AND at.attendant_name IS NOT NULL
+              LEFT JOIN fms.pts_attendants pa ON pa.station_id = s.station_id AND pa.pts_user_id = s.pts_user_id
+             GROUP BY 1, 2
+             ORDER BY amount DESC, attendant""",
+        p.values,
+    )
+    for r in rows:
+        r["volume_l"] = round_(r["volume_l"], 3)
+        for k in ("amount", "tagged_cash", "tagged_mobile_money", "tagged_card", "untagged"):
+            r[k] = round_(r[k], 2)
+    return rows
+
+
 @router.get("/stations/{id}/shifts/current", summary="The open shift with its running summary, or {shift: null}")
 def current_shift(request: HttpRequest, id: str):
     pr = require_user(request)

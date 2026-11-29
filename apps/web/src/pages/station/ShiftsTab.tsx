@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/endpoints';
 import { formatDateTime, formatLitres, formatNumber, formatZMW, lusakaDate, num, numOrNull } from '../../lib/format';
 import { downloadBlob, toCsv } from '../../lib/csv';
-import type { ShiftRow } from '../../types';
+import type { AttendantRow, ShiftRow } from '../../types';
 import { Badge, Card, DateRange, Empty, Kpi, QueryView } from '../../components/ui';
 import { DataTable } from '../../components/DataTable';
 
@@ -58,6 +58,68 @@ function approvalText(a: ShiftRow['close_approval']): string {
   return a === 'password' ? 'Password' : a === 'biometric' ? 'Fingerprint / face' : '—';
 }
 
+/** Takings per attendant for the period: who served the sales, and how they were paid. */
+function AttendantsCard({ stationId, range }: { stationId: string; range: { from: string; to: string } }) {
+  const q = useQuery({
+    queryKey: ['attendants', stationId, range],
+    queryFn: () => api.attendants(stationId, { from: range.from, to: range.to }),
+  });
+  return (
+    <Card
+      title="Sales by attendant"
+      subtitle="Who served the sales in this period, from the attendant's tag or their PTS-2 user, and how the sales were paid. Name attendants in Admin (Attendant tags, PTS-2 attendants)."
+    >
+      <QueryView q={q} empty={<Empty title="No sales in this period" />}>
+        {(rows) => {
+          const total = rows.reduce((a, r) => a + num(r.amount), 0);
+          const unnamed = rows.filter((r) => !r.named);
+          return (
+            <>
+              {unnamed.length ? (
+                <p className="muted small" data-testid="attendants-unnamed">
+                  {formatZMW(unnamed.reduce((a, r) => a + num(r.amount), 0))} of {formatZMW(total)} is not linked to a named attendant.
+                </p>
+              ) : null}
+              <DataTable
+                dense
+                caption="Sales by attendant"
+                rows={rows}
+                rowKey={(r: AttendantRow) => r.attendant}
+                columns={[
+                  {
+                    key: 'attendant',
+                    header: 'Attendant',
+                    render: (r) => (r.named ? r.attendant : <span className="muted">{r.attendant}</span>),
+                  },
+                  { key: 'tx_count', header: 'Sales', align: 'right', render: (r) => formatNumber(r.tx_count) },
+                  { key: 'volume_l', header: 'Litres', align: 'right', render: (r) => formatLitres(r.volume_l) },
+                  { key: 'amount', header: 'Amount', align: 'right', render: (r) => formatZMW(r.amount) },
+                  {
+                    key: 'share',
+                    header: 'Share',
+                    align: 'right',
+                    sortValue: (r: AttendantRow) => num(r.amount),
+                    render: (r) => (total ? `${Math.round((num(r.amount) / total) * 100)}%` : '—'),
+                  },
+                  { key: 'tagged_mobile_money', header: 'Mobile money', align: 'right', render: (r) => formatZMW(r.tagged_mobile_money) },
+                  { key: 'tagged_card', header: 'Card', align: 'right', render: (r) => formatZMW(r.tagged_card) },
+                  { key: 'tagged_cash', header: 'Cash (tagged)', align: 'right', render: (r) => formatZMW(r.tagged_cash) },
+                  { key: 'untagged', header: 'Not tagged', align: 'right', render: (r) => formatZMW(r.untagged) },
+                  {
+                    key: 'last_sale_at',
+                    header: 'Sales between',
+                    render: (r) => (r.first_sale_at ? `${formatDateTime(r.first_sale_at)} – ${formatDateTime(r.last_sale_at)}` : '—'),
+                  },
+                ]}
+              />
+            </>
+          );
+        }}
+      </QueryView>
+    </Card>
+  );
+}
+
 export default function ShiftsTab({ stationId }: { stationId: string }) {
   const [range, setRange] = useState({ from: lusakaDate(-6), to: lusakaDate(0) });
   const q = useQuery({
@@ -92,6 +154,7 @@ export default function ShiftsTab({ stationId }: { stationId: string }) {
     );
 
   return (
+    <>
     <Card
       title="Shifts"
       subtitle="Takings declared at close (cash, mobile money and card) against recorded sales. Also how staff tagged the sales. Highlighted: a difference above the note threshold, sales made with no shift open, no approval on record, or tagged mobile money or card that was not declared."
@@ -247,5 +310,8 @@ export default function ShiftsTab({ stationId }: { stationId: string }) {
         }}
       </QueryView>
     </Card>
+    {/* same period as the shifts above */}
+    <AttendantsCard stationId={stationId} range={range} />
+    </>
   );
 }

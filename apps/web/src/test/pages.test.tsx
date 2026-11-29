@@ -175,6 +175,16 @@ describe('pages with MSW mocks', () => {
     expect(within(kpis).getByText('K 8,600.00')).toBeInTheDocument(); // tagged mobile money and card
     expect(within(kpis).getByText('K 500.00 not declared in 1 shift')).toBeInTheDocument();
     expect(within(kpis).getByText('1 failed or expired')).toBeInTheDocument();
+
+    // sales by attendant for the same period, and how much is not linked to a named attendant
+    const att = await screen.findByRole('table', { name: 'Sales by attendant' });
+    const mary = within(att).getByText('Mary Phiri').closest('tr')!;
+    expect(mary).toHaveTextContent(/41/);
+    expect(mary).toHaveTextContent(/K 15,820\.00/);
+    expect(mary).toHaveTextContent(/50%/); // 15,820 of 31,485.25
+    expect(mary).toHaveTextContent(/K 4,500\.00/); // mobile money
+    expect(within(att).getByText('PTS-2 user 3')).toHaveClass('muted');
+    expect(screen.getByTestId('attendants-unnamed')).toHaveTextContent('K 15,665.25 of K 31,485.25 is not linked to a named attendant.');
   });
 
   it('fiscal receipts open a receipt card with its scannable QR code', async () => {

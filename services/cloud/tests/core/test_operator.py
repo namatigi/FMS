@@ -373,3 +373,48 @@ def test_closing_with_tagged_non_cash_not_declared_alerts_the_owner(core_client,
     tag_last("card")
     assert "undeclared_alert_id" not in close(sid2, 0, 400, 0)
     assert db.scalar("SELECT count(*) FROM fms.alerts WHERE code = 'UndeclaredNonCash' AND device_no = $1", [sid2]) == 0
+
+
+def test_sales_by_attendant(core_client, T, db):
+    """Takings per attendant (migration 014): tag holder first, then the named PTS-2 user."""
+    st = ST["LUS"]
+    db.execute("DELETE FROM fms.pump_transactions WHERE pts_id = 'TEST-ATT'")
+    db.execute("DELETE FROM fms.attendant_tags WHERE station_id = $1", [st])
+    db.execute("DELETE FROM fms.pts_attendants WHERE station_id = $1", [st])
+    db.execute(
+        "INSERT INTO fms.attendant_tags (station_id, tag, payment_type, attendant_name) VALUES ($1, 'FOB-MARY', 'card', 'Mary Phiri')", [st]
+    )
+    db.execute("INSERT INTO fms.pts_attendants (station_id, pts_user_id, name) VALUES ($1, 7, 'John Banda')", [st])
+    # (tag, pts_user_id, amount, payment_type)
+    sales = [
+        ("fob-mary", 7, 500, "card"),  # Mary's fob, presented at John's login: the fob decides
+        (None, 7, 300, "mobile_money"),  # John
+        ("", 7, 200, None),  # John, untagged
+        (None, 9, 100, "cash"),  # PTS-2 user 9 has no name yet
+        (None, None, 50, None),  # nobody reported
+    ]
+    for n, (tag, uid, amount, pay) in enumerate(sales, start=1):
+        db.execute(
+            """INSERT INTO fms.pump_transactions (station_id, pts_id, pts_transaction_no, pump_no, nozzle_no, pts_grade_id, product_code,
+                                                   tank_no, ended_at, volume_l, price, amount, tag, pts_user_id, payment_type)
+               VALUES ($1, 'TEST-ATT', $2, 1, 1, 1, 'PETROL', 1, now() - make_interval(mins => $2), $3 / 31.85, 31.85, $3, $4, $5, $6)""",
+            [st, n, amount, tag, uid, pay],
+        )
+    # yesterday..today, so sales a few minutes old still count just after midnight (Lusaka)
+    days = db.one(
+        """SELECT to_char((now() AT TIME ZONE 'Africa/Lusaka')::date - 1, 'YYYY-MM-DD') AS a,
+                  to_char((now() AT TIME ZONE 'Africa/Lusaka')::date, 'YYYY-MM-DD') AS b"""
+    )
+    rows = get(core_client, T["owner"], f"/api/v1/stations/{st}/attendants?from={days['a']}&to={days['b']}").json()
+    by = {r["attendant"]: r for r in rows}
+    # other sales today (seeded telemetry) are by PTS-2 user / unidentified too; check ours by name and by difference
+    assert by["Mary Phiri"]["tx_count"] == 1 and by["Mary Phiri"]["tagged_card"] == 500 and by["Mary Phiri"]["named"] is True
+    john = by["John Banda"]
+    assert (john["tx_count"], john["amount"], john["tagged_mobile_money"], john["untagged"]) == (2, 500, 300, 200)
+    assert by["PTS-2 user 9"]["tagged_cash"] >= 100 and by["PTS-2 user 9"]["named"] is False
+    assert "Unidentified" in by
+    # a past range has none of these
+    assert get(core_client, T["owner"], f"/api/v1/stations/{st}/attendants?from=2001-01-01&to=2001-01-02").json() == []
+    # out of scope
+    assert get(core_client, T["owner"], f"/api/v1/stations/{ST['COP']}/attendants").status_code == 404
+    db.execute("DELETE FROM fms.pump_transactions WHERE pts_id = 'TEST-ATT'")

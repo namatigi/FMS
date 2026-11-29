@@ -128,6 +128,7 @@ const admin: Record<string, Record<string, unknown>[]> = {
   companies: COMPANIES.map((c) => ({ ...c, created_at: '2026-01-10T08:00:00Z' })),
   stations: STATIONS.map(({ connectivity: _c, controller_last_seen_at: _l, company_name: _n, province_name: _p, ...s }) => ({ ...s, tag_payments: false })),
   attendant_tags: [],
+  pts_attendants: [],
   tanks: STATIONS.flatMap((s) => tanksFor(s.id).map((t) => ({ id: `tank-${s.id}-${t.tank_no}`, station_id: s.id, tank_no: t.tank_no, product_code: t.product_code, capacity_l: t.capacity_l, low_level_l: t.capacity_l * 0.2 }))),
   fuel_grades: STATIONS.flatMap((_s, i) => GRADES(i)),
   nozzles: STATIONS.flatMap((s, i) => [1, 2].flatMap((pump) => [1, 2].map((nz) => ({ id: `nz-${i}-${pump}-${nz}`, station_id: s.id, pump_no: pump, nozzle_no: nz, fuel_grade_id: `fg-${i}-${nz}`, tank_id: `tank-${s.id}-${nz}` })))),
@@ -326,6 +327,20 @@ export const handlers = [
     const s = stationOr404(user, String(params.id));
     if (!s) return err(404, 'not_found', 'Station not found');
     return HttpResponse.json(shiftsFor(s.id));
+  })),
+  http.get(`${A}/stations/:id/attendants`, guard(['owner', 'manager', 'operator', 'platform_admin'], ({ user, params }) => {
+    const s = stationOr404(user, String(params.id));
+    if (!s) return err(404, 'not_found', 'Station not found');
+    const row = (attendant: string, named: boolean, tx: number, amount: number, mm: number, card: number, cash: number) => ({
+      attendant, named, tx_count: tx, volume_l: Math.round((amount / 31.85) * 1000) / 1000, amount,
+      tagged_cash: cash, tagged_mobile_money: mm, tagged_card: card, untagged: Math.round((amount - mm - card - cash) * 100) / 100,
+      first_sale_at: new Date(dayStart(0) + 6 * 3600_000).toISOString(), last_sale_at: new Date(dayStart(0) + 17 * 3600_000).toISOString(),
+    });
+    return HttpResponse.json([
+      row('Mary Phiri', true, 41, 15820, 4500, 1500, 0),
+      row('PTS-2 user 3', false, 33, 12455.25, 2100, 0, 300),
+      row('Unidentified', false, 9, 3210, 0, 0, 0),
+    ]);
   })),
   http.get(`${A}/stations/:id/reconciliation`, guard(null, ({ user, params, url }) => {
     const s = stationOr404(user, String(params.id));
