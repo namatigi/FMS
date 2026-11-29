@@ -5,6 +5,8 @@ import type { ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isOperator, useCurrentUser, visibleTabs } from '../../../api/ApiContext';
 import { useOverview } from '../../../api/queries';
+import { useFont } from '../../../fonts';
+import { badgeText } from '../../../lib/format';
 import { font, useTheme } from '../../../theme';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -18,6 +20,7 @@ const TAB_BAR_HEIGHT = 72;
 
 export default function TabsLayout() {
   const t = useTheme();
+  const { face } = useFont();
   const insets = useSafeAreaInsets();
   const user = useCurrentUser();
   const overview = useOverview();
@@ -32,7 +35,7 @@ export default function TabsLayout() {
       screenOptions={{
         headerStyle: { backgroundColor: t.surface },
         headerTintColor: t.text,
-        headerTitleStyle: { fontWeight: '800', fontSize: font.xl },
+        headerTitleStyle: { fontSize: font.xl, ...face('800') },
         // Tall enough for the icon plus a full label line, plus the device's bottom safe-area
         // inset (gesture bar / home indicator). The old fixed 68 px clipped label descenders and
         // ignored the inset.
@@ -46,7 +49,7 @@ export default function TabsLayout() {
         tabBarActiveTintColor: t.primary,
         tabBarInactiveTintColor: t.textMuted,
         // lineHeight leaves room for descenders (g, y, p) under the bold 13 px labels.
-        tabBarLabelStyle: { fontSize: 13, lineHeight: 17, fontWeight: '700' },
+        tabBarLabelStyle: { fontSize: 13, lineHeight: 17, ...face('700') },
         sceneStyle: { backgroundColor: t.bg },
       }}
     >
@@ -62,8 +65,16 @@ export default function TabsLayout() {
         options={{
           title: 'Alerts',
           tabBarIcon: icon('warning'),
-          tabBarBadge: openAlerts > 0 ? openAlerts : undefined,
-          tabBarBadgeStyle: { backgroundColor: t.danger, color: '#FFFFFF', fontWeight: '800' },
+          tabBarBadge: badgeText(openAlerts),
+          tabBarBadgeStyle: {
+            backgroundColor: t.danger,
+            color: '#FFFFFF',
+            fontSize: 11,
+            minWidth: 22,
+            paddingHorizontal: 4,
+            ...face('800'),
+          },
+          tabBarAccessibilityLabel: openAlerts > 0 ? `Alerts, ${openAlerts} open` : 'Alerts',
         }}
       />
       <Tabs.Screen
