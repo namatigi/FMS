@@ -87,19 +87,40 @@ function toDate(d: Date | string | number | null | undefined): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-/** Device-local 24h clock "HH:MM". */
+/**
+ * Station time: Zambia, Central Africa Time (Africa/Lusaka), UTC+2 all year, no daylight saving.
+ * Every station is in Zambia, so times are shown as the forecourt sees them whatever time zone the
+ * phone is set to (owners travelling, a phone left on another zone).
+ */
+export const STATION_UTC_OFFSET_MIN = 120;
+export const STATION_TIME_ZONE_LABEL = 'CAT';
+
+/** The date shifted so its UTC fields read as station time. */
+function stationClock(date: Date): Date {
+  return new Date(date.getTime() + STATION_UTC_OFFSET_MIN * 60_000);
+}
+
+/** 24h station-time clock "HH:MM". */
 export function formatTimeHHMM(d: Date | string | number | null | undefined): string {
   const date = toDate(d);
-  return date ? `${pad(date.getHours())}:${pad(date.getMinutes())}` : '—';
+  if (!date) return '—';
+  const s = stationClock(date);
+  return `${pad(s.getUTCHours())}:${pad(s.getUTCMinutes())}`;
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** "27 Nov 14:05" */
+/** "27 Nov 14:05" in station time. */
 export function formatDateTime(d: Date | string | number | null | undefined): string {
   const date = toDate(d);
   if (!date) return '—';
-  return `${date.getDate()} ${MONTHS[date.getMonth()]} ${formatTimeHHMM(date)}`;
+  const s = stationClock(date);
+  return `${s.getUTCDate()} ${MONTHS[s.getUTCMonth()]} ${formatTimeHHMM(date)}`;
+}
+
+/** True when the phone's time zone differs from station time right now (show a hint). */
+export function deviceDiffersFromStationTime(now: Date = new Date()): boolean {
+  return -now.getTimezoneOffset() !== STATION_UTC_OFFSET_MIN;
 }
 
 /** "just now", "5 min ago", "3 h ago", "2 d ago" */
@@ -145,7 +166,7 @@ export function humanizeCode(code: string): string {
  * with offset, for `from=`/`to=` query params.
  */
 export function lusakaDayRange(now: Date = new Date()): { from: string; to: string; date: string } {
-  const shifted = new Date(now.getTime() + 2 * 3600_000);
+  const shifted = stationClock(now);
   const y = shifted.getUTCFullYear();
   const mo = pad(shifted.getUTCMonth() + 1);
   const da = pad(shifted.getUTCDate());
