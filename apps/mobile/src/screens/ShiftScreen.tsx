@@ -5,6 +5,7 @@ import { ApiError, errorMessage } from '../api/client';
 import { useCloseShift, useCurrentShift, useOpenShift, usePumps, useShift, useShiftHistory, useSinceLastShift } from '../api/queries';
 import type { Pump, ShiftApproval, ShiftDetail, Station } from '../api/types';
 import { biometricAvailable, biometricPrompt } from '../auth/biometrics';
+import { AttendantSales } from '../components/AttendantSales';
 import { StationHeader, WithMyStation } from '../components/MyStation';
 import { cashDiffStyle, ShiftSummary } from '../components/ShiftSummary';
 import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, OfflineBanner, Row, Screen, Section, T, useIsOnline } from '../components/ui';
@@ -792,6 +793,8 @@ function ShiftView({ station }: { station: Station }) {
             <OpenShiftForm station={station} pumps={pumps.data} refreshPumps={() => pumps.refetch()} onConflict={refetch} />
           )
         ) : null}
+
+        <AttendantSales stationId={station.id} />
 
         <ShiftHistory stationId={station.id} currentId={shift?.id} />
       </Screen>

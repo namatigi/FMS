@@ -11,6 +11,7 @@ import {
   useTodayTransactions,
 } from '../api/queries';
 import type { Delivery, FiscalStatus, SalesSummaryRow, Transaction } from '../api/types';
+import { AttendantSales } from '../components/AttendantSales';
 import { HBarChart, PumpCard, TankCard } from '../components/charts';
 import { PAYMENT_LABEL, ReceiptSheet } from '../components/Receipt';
 import { Badge, Card, CollapsibleSection, Dot, Empty, ErrorBox, KV, Loading, OfflineBanner, Row, Screen, Section, T } from '../components/ui';
@@ -310,6 +311,8 @@ export default function StationDetailScreen({ id }: { id: string }) {
         error={txs.isError && !txs.data ? txs.error : null}
         onRetry={() => txs.refetch()}
       />
+
+      <AttendantSales stationId={id} />
 
       <RecentDeliveries deliveries={deliveries.data} failed={deliveries.isError && !deliveries.data} />
       <View style={{ height: space.lg }} />
