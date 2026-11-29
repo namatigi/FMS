@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/endpoints';
-import { formatDays, formatLitres, formatNumber, formatPct, num } from '../../lib/format';
+import { formatDays, formatLitres, formatNumber, num } from '../../lib/format';
 import { productLabel, type Tank } from '../../types';
 import { productColor } from '../../lib/theme';
 import { Badge, Empty, Freshness, QueryView } from '../../components/ui';
+import UndergroundTank from '../../components/UndergroundTank';
 
 const ALARM_LABELS: Record<string, string> = {
   CriticalHighProduct: 'Critical high',
@@ -18,8 +19,6 @@ export function TankGauge({ t }: { t: Tank }) {
   const cap = num(t.capacity_l);
   const vol = num(t.product_volume_l);
   const pct = t.fill_pct != null ? num(t.fill_pct) : cap ? (vol / cap) * 100 : 0;
-  // Water band: approximate visual height (mm → % of a ~2.5 m tank), clamped for visibility.
-  const waterPct = Math.min(15, Math.max(0, num(t.water_height_mm) / 25));
   const alarms = t.alarms ?? [];
   const critical = alarms.some((a) => a.startsWith('Critical') || a === 'TankLeakage');
   const doc = t.days_of_cover;
@@ -35,12 +34,13 @@ export function TankGauge({ t }: { t: Tank }) {
         {!probeOk && <Badge tone="bad">Probe {t.probe_status}</Badge>}
       </header>
       <div className="tank-body">
-        <div className="tank-vessel" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} aria-label={`Fill ${formatPct(pct, 0)}`}>
-          <div className="tank-product" style={{ height: `${Math.min(100, pct)}%`, background: productColor(t.product_code) }} />
-          {waterPct > 0 && <div className="tank-water" style={{ height: `${waterPct}%` }} title={`Water ${formatNumber(t.water_height_mm)} mm`} />}
-          <div className="tank-mark" style={{ bottom: '20%' }} title="Reorder level (20%)" />
-          <span className="tank-pct">{formatPct(pct, 0)}</span>
-        </div>
+        <UndergroundTank
+          fillPct={pct}
+          color={productColor(t.product_code)}
+          capacityL={cap}
+          waterMm={t.water_height_mm}
+          label={`Tank ${t.tank_no} ${productLabel(t.product_code)}`}
+        />
         <dl className="tank-stats">
           <dt>Volume</dt>
           <dd>{formatLitres(t.product_volume_l)}</dd>
