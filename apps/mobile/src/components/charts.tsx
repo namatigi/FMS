@@ -15,7 +15,7 @@ import {
   toNum,
 } from '../lib/format';
 import type { Pump, Tank } from '../api/types';
-import { font, fuelColor, radius, space, useTheme } from '../theme';
+import { FUEL_OUTLINE, font, fuelColor, radius, space, useTheme } from '../theme';
 import { Badge, Card, KV, Row, T } from './ui';
 
 export interface BarDatum {
@@ -52,7 +52,7 @@ export function HBarChart({ data, testID }: { data: BarDatum[]; testID?: string 
                 {d.display}
               </SvgText>
               <Rect x={0} y={y + labelH} width={width} height={barH} rx={6} fill={t.surfaceAlt} />
-              <Rect x={0} y={y + labelH} width={w} height={barH} rx={6} fill={d.color ?? t.primary} />
+              <Rect x={0} y={y + labelH} width={w} height={barH} rx={6} fill={d.color ?? t.primary} stroke={d.color ? FUEL_OUTLINE : undefined} strokeWidth={d.color ? 1 : 0} />
             </G>
           );
         })}
@@ -66,7 +66,7 @@ export function FillBar({ pct, color }: { pct: number; color: string }) {
   const t = useTheme();
   return (
     <View style={{ height: 10, backgroundColor: t.surfaceAlt, borderRadius: 5, overflow: 'hidden' }}>
-      <View style={{ width: `${clampPct(pct)}%`, height: '100%', backgroundColor: color }} />
+      <View style={{ width: `${clampPct(pct)}%`, height: '100%', backgroundColor: color, borderRightWidth: pct > 0 ? 1 : 0, borderColor: FUEL_OUTLINE }} />
     </View>
   );
 }
@@ -113,7 +113,10 @@ export function TankCard({ tank, testID }: { tank: Partial<Tank>; testID?: strin
           <Animated.View
             style={{
               height: anim.interpolate({ inputRange: [0, 100], outputRange: [0, gaugeH - 4] }),
-              backgroundColor: low ? t.danger : color,
+              backgroundColor: color, // low level is flagged by the LOW badge and red percentage, not the fill (petrol is red)
+              // liquid surface line, visible whatever the product colour
+              borderTopWidth: 2,
+              borderTopColor: FUEL_OUTLINE,
               justifyContent: 'flex-end',
             }}
           >
@@ -168,7 +171,7 @@ export function PumpIllustration({ pump, width = 64 }: { pump: Pump; width?: num
         const x = 22 + i * w + w / 2;
         return (
           <G key={n.nozzle_no}>
-            <Rect x={x - 6} y={66} width={12} height={30} rx={3} fill={fuelColor(t, n.product_code ?? undefined)} />
+            <Rect x={x - 6} y={66} width={12} height={30} rx={3} fill={fuelColor(t, n.product_code ?? undefined)} stroke={FUEL_OUTLINE} strokeWidth={1} />
             <SvgText x={x} y={108} fontSize={10} fontWeight="600" fill={t.textMuted} textAnchor="middle">
               {String(n.nozzle_no)}
             </SvgText>
@@ -219,7 +222,7 @@ export function PumpCard({ pump, testID }: { pump: Pump; testID?: string }) {
           {nozzles.map((n) => (
             <View key={n.nozzle_no} testID={testID ? `${testID}-nozzle-${n.nozzle_no}` : undefined} style={{ gap: 2 }}>
               <Row>
-                <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: fuelColor(t, n.product_code ?? undefined) }} />
+                <View style={{ width: 10, height: 10, borderRadius: 5, borderWidth: 1, borderColor: FUEL_OUTLINE, backgroundColor: fuelColor(t, n.product_code ?? undefined) }} />
                 <T style={{ fontWeight: '700', flex: 1 }}>
                   Nozzle {n.nozzle_no} · {n.grade_name ?? (n.product_code ? productLabel(n.product_code) : '—')}
                   {n.tank_no != null ? ` · Tank ${n.tank_no}` : ''}

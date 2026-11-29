@@ -104,8 +104,11 @@ export default function UndergroundTank({
       {/* tank shell and contents */}
       <rect className="ugt-shell" x={X0} y={TOP} width={X1 - X0} height={D} rx={R} />
       <g clipPath={`url(#${clip})`}>
-        <rect x={X0} y={productY} width={X1 - X0} height={BOTTOM - productY} fill={color} opacity="0.88" />
+        <rect x={X0} y={productY} width={X1 - X0} height={BOTTOM - productY} fill={color} opacity="0.92" />
+        {/* liquid surface line */}
+        {pct > 0 && <line className="ugt-level" x1={X0} x2={X1} y1={productY} y2={productY} />}
         {waterH > 0 && <rect className="ugt-water" x={X0} y={BOTTOM - waterH} width={X1 - X0} height={waterH} />}
+        <line className="ugt-reorder-casing" x1={X0} x2={X1} y1={reorderY} y2={reorderY} />
         <line className="ugt-reorder" x1={X0} x2={X1} y1={reorderY} y2={reorderY} />
       </g>
       <rect className="ugt-outline" x={X0} y={TOP} width={X1 - X0} height={D} rx={R} />

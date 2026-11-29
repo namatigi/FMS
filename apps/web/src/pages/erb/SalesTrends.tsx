@@ -4,7 +4,7 @@ import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, X
 import { api } from '../../api/endpoints';
 import { formatDate, formatLitres, formatLitresCompact, formatZMW, formatZMWCompact, lusakaDate, num } from '../../lib/format';
 import { productLabel, provinceName, type ProvinceDailyRow } from '../../types';
-import { productColor, SERIES } from '../../lib/theme';
+import { PRODUCT_OUTLINE, productColor, SERIES } from '../../lib/theme';
 import { Card, DateRange, Empty, PageHeader, QueryView, Segmented } from '../../components/ui';
 import { DataTable } from '../../components/DataTable';
 import { ProductSelect, ProvinceSelect, useProvinceScope } from './common';
@@ -63,7 +63,23 @@ export default function SalesTrends() {
                     <XAxis dataKey="date" tickFormatter={(d) => formatDate(d).slice(0, 6)} tick={{ fill: 'var(--muted)', fontSize: 12 }} />
                     <YAxis tickFormatter={(v) => fmtC(v)} width={80} tick={{ fill: 'var(--muted)', fontSize: 12 }} />
                     <Tooltip labelFormatter={(d) => formatDate(d)} formatter={(v: number) => fmt(v)} contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)' }} />
-                    <Legend />
+                    <Legend
+                      content={() => (
+                        <div className="chart-legend">
+                          {chart.series.map((s, i) => (
+                            <span key={s} className="prod">
+                              <i style={{ background: effectiveSplit === 'product' ? productColor(s) : SERIES[i % SERIES.length] }} />
+                              {effectiveSplit === 'product' ? productLabel(s) : provinceName(Number(s))}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    />
+                    {/* Product lines use the product colours (yellow diesel, black Jet A-1 ...): a grey casing underneath keeps them visible on any background. */}
+                    {effectiveSplit === 'product' &&
+                      chart.series.map((s) => (
+                        <Line key={`${s}-casing`} type="monotone" dataKey={s} stroke={PRODUCT_OUTLINE} strokeWidth={4.5} dot={false} activeDot={false} legendType="none" tooltipType="none" isAnimationActive={false} />
+                      ))}
                     {chart.series.map((s, i) => (
                       <Line
                         key={s}
@@ -73,6 +89,7 @@ export default function SalesTrends() {
                         stroke={effectiveSplit === 'product' ? productColor(s) : SERIES[i % SERIES.length]}
                         strokeWidth={2}
                         dot={false}
+                        isAnimationActive={effectiveSplit !== 'product'}
                       />
                     ))}
                   </LineChart>

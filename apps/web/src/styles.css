@@ -519,6 +519,15 @@ code {
   height: 10px;
   border-radius: 3px;
   display: inline-block;
+  box-shadow: 0 0 0 1px #64748b; /* black Jet A-1 and light swatches stay visible */
+}
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 14px;
+  font-size: 13px;
+  color: var(--muted);
 }
 .scope-chip {
   align-self: end;
@@ -1158,7 +1167,7 @@ textarea {
   --ug-slab: #a3a8b0;
   --ug-pipe: #8b95a5;
   --ug-cap: #4b5563;
-  --ug-shell: #eef2f6;
+  --ug-shell: #c3ccd7; /* empty space above the liquid */
   --ug-outline: #334155;
 }
 @media (prefers-color-scheme: dark) {
@@ -1192,17 +1201,19 @@ textarea {
 .ugt-shell { fill: var(--ug-shell); }
 .ugt-outline { fill: none; stroke: var(--ug-outline); stroke-width: 2; }
 .ugt-water { fill: #0ea5e9; opacity: 0.9; }
-.ugt-reorder { stroke: var(--bad); stroke-width: 1.5; stroke-dasharray: 5 4; opacity: 0.8; }
+.ugt-level { stroke: var(--ug-outline); stroke-width: 1.5; }
+.ugt-reorder-casing { stroke: #0f172a; stroke-width: 3.5; opacity: 0.85; }
+.ugt-reorder { stroke: #fff; stroke-width: 1.5; stroke-dasharray: 6 4; }
 .ugt-probe { stroke: var(--ug-cap); stroke-width: 2; stroke-dasharray: 2 3; }
 .ugt-pct {
   font: 700 22px system-ui, sans-serif;
-  fill: #fff;
+  fill: #0f172a;
   paint-order: stroke;
-  stroke: rgba(15, 23, 42, 0.55);
-  stroke-width: 3px;
+  stroke: rgba(255, 255, 255, 0.85);
+  stroke-width: 4px;
 }
-.ugt-pct-low { fill: #fecaca; }
-.ugt-note { font: 600 10px system-ui, sans-serif; fill: var(--bad); }
+.ugt-pct-low { fill: #b91c1c; }
+.ugt-note { font: 600 10px system-ui, sans-serif; fill: #0f172a; paint-order: stroke; stroke: rgba(255, 255, 255, 0.9); stroke-width: 3px; }
 .tank-stats,
 .mini-dl {
   display: grid;

@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/endpoints';
 import { formatLitres, formatNumber, formatZMW } from '../../lib/format';
-import { productColor } from '../../lib/theme';
+import { PRODUCT_OUTLINE, productColor } from '../../lib/theme';
 import { productLabel, type Pump, type PumpNozzle } from '../../types';
 import { Badge, Empty, Freshness, QueryView, type Tone } from '../../components/ui';
 
@@ -41,7 +41,7 @@ export function PumpIllustration({ pump }: { pump: Pump }) {
         const x = 22 + i * w + w / 2;
         return (
           <g key={n.nozzle_no}>
-            <rect x={x - 6} y="66" width="12" height="30" rx="3" fill={productColor(n.product_code)} />
+            <rect x={x - 6} y="66" width="12" height="30" rx="3" fill={productColor(n.product_code)} stroke={PRODUCT_OUTLINE} strokeWidth="1" />
             <text x={x} y="108" textAnchor="middle" className="pump-art-nozzle">
               {n.nozzle_no}
             </text>

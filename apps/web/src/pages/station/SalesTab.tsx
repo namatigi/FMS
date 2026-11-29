@@ -4,7 +4,7 @@ import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAx
 import { api } from '../../api/endpoints';
 import { formatDate, formatLitres, formatLitresCompact, formatNumber, formatTime, formatZMW, formatZMWCompact, lusakaDate, lusakaDayEndISO, lusakaDayStartISO, num } from '../../lib/format';
 import { productLabel, type SalesBucket } from '../../types';
-import { productColor, SERIES } from '../../lib/theme';
+import { PRODUCT_OUTLINE, productColor, SERIES } from '../../lib/theme';
 import { Card, DateRange, Empty, Kpi, QueryView, Segmented } from '../../components/ui';
 import { DataTable } from '../../components/DataTable';
 
@@ -79,9 +79,27 @@ export default function SalesTab({ stationId }: { stationId: string }) {
                       <XAxis dataKey="label" tick={{ fill: 'var(--muted)', fontSize: 12 }} />
                       <YAxis tickFormatter={(v) => fmtC(v)} tick={{ fill: 'var(--muted)', fontSize: 12 }} width={80} />
                       <Tooltip formatter={(v: number) => fmt(v)} contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)' }} />
-                      {series.length > 1 && <Legend />}
+                      {series.length > 1 && (
+                        <Legend
+                          content={() => (
+                            <div className="chart-legend">
+                              {series.map((s, i) => (
+                                <span key={s} className="prod"><i style={{ background: s === 'total' ? SERIES[0] : productColor(s) ?? SERIES[i] }} />{productLabel(s)}</span>
+                              ))}
+                            </div>
+                          )}
+                        />
+                      )}
                       {series.map((s, i) => (
-                        <Bar key={s} dataKey={s} name={s === 'total' ? (metric === 'amount' ? 'Amount' : 'Volume') : productLabel(s)} stackId="a" fill={s === 'total' ? SERIES[0] : productColor(s) ?? SERIES[i]} />
+                        <Bar
+                          key={s}
+                          dataKey={s}
+                          name={s === 'total' ? (metric === 'amount' ? 'Amount' : 'Volume') : productLabel(s)}
+                          stackId="a"
+                          fill={s === 'total' ? SERIES[0] : productColor(s) ?? SERIES[i]}
+                          stroke={s === 'total' ? undefined : PRODUCT_OUTLINE}
+                          strokeWidth={s === 'total' ? 0 : 1}
+                        />
                       ))}
                     </BarChart>
                   </ResponsiveContainer>
