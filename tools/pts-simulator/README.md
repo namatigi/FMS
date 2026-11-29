@@ -53,7 +53,8 @@ tanks and two pumps with two nozzles, matching the demo seed. The script is idem
 by `migrate --seed`. Dev only: do not load it into a real database.
 
 `pts-fleet` uploads straight to `ingest-api`, so these stations bypass the edge gateway and print no ZRA
-receipts. Defaults: 0.02 transactions per second per station (nominally 4 a second in total), status every 30 s,
+receipts. Defaults: 0.003 transactions per second per station, about 260 sales and 10,000 L a day each, a realistic
+station (0.6 sales a second across the fleet), status every 30 s,
 fault injection on. Set `FLEET_RATE`, `FLEET_SIZE` (at most 200, the stations the SQL creates) or
 `FLEET_EXTRA_ARGS` in the environment to change them. `make sim-fleet-stop` stops the simulator; the stations stay and show as offline after 5 minutes.
 

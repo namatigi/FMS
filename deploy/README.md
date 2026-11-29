@@ -122,7 +122,7 @@ Compose replication is **asynchronous** so the demo keeps running when the repli
 | `fiscal-worker` (`FMS_SERVICE=worker`) serves `/healthz`, `/readyz` and `/metrics` on 9464 (`METRICS_PORT`). | compose, k8s |
 | The mock VSDC runs from the edge-gateway image as `node /repo/packages/zra-client/bin/mock-vsdc.js` (`PORT=8200`); that image contains `packages/zra-client`. | compose `mock-vsdc` |
 | Edge gateway environment variables: `DATABASE_URL`, `PORT`=8100, `UI_PORT`=8101, `STATION_CODE`, `GATEWAY_CODE`, `GATEWAY_KEY` (also set as `GATEWAY_API_KEY`), `PTS_ID`, `PTS_SECRET`, `CLOUD_INGEST_URL`=`http://proxy/ingest` (the gateway appends `/v1/edge/batches`), `ZRA_*`, `PRINTER_MODE`. Metrics on 8101. The native entry point is `services/edge-gateway/dist/index.js`. | compose, `edge/` |
-| The simulator accepts `--url --pts-id --secret` (extra flags go in `SIM_EXTRA_ARGS`). Its build is `tools/pts-simulator` → `dist/cli.js`, depending on `@fms/shared` via `file:`. | `pts-simulator/Dockerfile` |
+| The simulator accepts `--url --pts-id --secret --rate` (`SIM_RATE`, default 0.005 sales/s, about 16,000 L a day; extra flags go in `SIM_EXTRA_ARGS`). Its build is `tools/pts-simulator` → `dist/cli.js`, depending on `@fms/shared` via `file:`. | `pts-simulator/Dockerfile` |
 | HTTP metrics come from a Fastify-style histogram `http_request_duration_seconds{route,status_code}`. The dashboards and alerts use it. | Grafana, PrometheusRule |
 | The edge gateway applies its own local schema on start. | edge |
 
