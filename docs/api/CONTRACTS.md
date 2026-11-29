@@ -120,7 +120,7 @@ The JSON is in snake_case. List endpoints return `{ "items": [...], "next_cursor
     stations:{total, online, offline}, alerts_open }
   ```
 - `GET /provinces` returns `[{province_id, province_name, stations, online, by_product:[{product_code, stock_l, capacity_l, sales_24h_l, days_of_cover}]}]`.
-- `GET /provinces/:id/stations` returns `[{station_id, code, name, company_name, connectivity, stock:[{product_code, stock_l, capacity_l}], last_price:[{product_code, price}]}]`.
+- `GET /provinces/:id/stations` returns `[{station_id, code, name, company_name, connectivity, town, latitude, longitude, stock:[{product_code, stock_l, capacity_l}], last_price:[{product_code, price}]}]`.
 - `GET /sales/daily?from=&to=&province_id=&product_code=` returns `v_province_daily` rows.
 - `GET /stock?province_id=` returns `v_province_stock` rows.
 - `GET /compliance?province_id=` returns `{price_violations:[...], offline_stations:[...], variance_anomalies:[...], fiscal_failures:[...]}`.

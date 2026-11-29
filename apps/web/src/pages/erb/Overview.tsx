@@ -1,11 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { api } from '../../api/endpoints';
-import { formatDays, formatLitres, formatLitresCompact, formatNumber, formatPct, num } from '../../lib/format';
-import { productLabel } from '../../types';
-import { productColor } from '../../lib/theme';
-import { Card, FillBar, Kpi, PageHeader, QueryView, RiskBadge, riskTone, Empty, Freshness } from '../../components/ui';
-import { docRisk, useProvinceScope } from './common';
+import { formatNumber, num } from '../../lib/format';
+import { Card, Kpi, PageHeader, QueryView, Freshness } from '../../components/ui';
+import { ProductPositionCards, useProvinceScope } from './common';
 
 export default function ErbOverview() {
   const scope = useProvinceScope();
@@ -37,33 +35,7 @@ export default function ErbOverview() {
               />
             </div>
             <Card title="Stock and days of cover by product">
-              {d.by_product?.length ? (
-                <div className="product-cards">
-                  {d.by_product.map((p) => {
-                    const fill = num(p.capacity_l) ? (num(p.stock_l) / num(p.capacity_l)) * 100 : 0;
-                    const risk = docRisk(p.days_of_cover);
-                    return (
-                      <div key={p.product_code} className={`pcard pcard-${riskTone(risk)}`}>
-                        <div className="pcard-head">
-                          <span className="prod"><i style={{ background: productColor(p.product_code) }} />{productLabel(p.product_code)}</span>
-                          <RiskBadge value={risk} />
-                        </div>
-                        <div className="pcard-big">{formatDays(p.days_of_cover)}</div>
-                        <div className="muted">days of cover</div>
-                        <FillBar pct={fill} />
-                        <dl className="mini-dl">
-                          <dt>Stock</dt><dd>{formatLitresCompact(p.stock_l)}</dd>
-                          <dt>Capacity</dt><dd>{formatLitresCompact(p.capacity_l)}</dd>
-                          <dt>Fill</dt><dd>{formatPct(fill, 0)}</dd>
-                          <dt>Sales 24 h</dt><dd title={formatLitres(p.sales_24h_l)}>{formatLitresCompact(p.sales_24h_l)}</dd>
-                        </dl>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <Empty title="No stock data" />
-              )}
+              <ProductPositionCards products={d.by_product} />
             </Card>
           </>
         )}

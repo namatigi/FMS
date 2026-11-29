@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
-import { PRODUCT_CODES, PROVINCES, productLabel, provinceName } from '../../types';
-import { Field } from '../../components/ui';
+import { PRODUCT_CODES, PROVINCES, productLabel, provinceName, type RegProduct } from '../../types';
+import { Empty, Field, FillBar, RiskBadge, riskTone } from '../../components/ui';
+import { formatDays, formatLitres, formatLitresCompact, formatPct, num } from '../../lib/format';
+import { productColor } from '../../lib/theme';
 
 /**
  * Province scope for regulator pages. erb_provincial users are locked to their province
@@ -56,4 +58,34 @@ export function docRisk(days: number | null | undefined): 'high' | 'medium' | 'l
   if (days < 7) return 'high';
   if (days < 15) return 'medium';
   return 'low';
+}
+
+/** Stock, capacity, fill, 24 h sales and days of cover per product (national, province or any scope). */
+export function ProductPositionCards({ products }: { products: RegProduct[] | undefined }) {
+  if (!products?.length) return <Empty title="No stock data" />;
+  return (
+    <div className="product-cards">
+      {products.map((p) => {
+        const fill = num(p.capacity_l) ? (num(p.stock_l) / num(p.capacity_l)) * 100 : 0;
+        const risk = docRisk(p.days_of_cover);
+        return (
+          <div key={p.product_code} className={`pcard pcard-${riskTone(risk)}`}>
+            <div className="pcard-head">
+              <span className="prod"><i style={{ background: productColor(p.product_code) }} />{productLabel(p.product_code)}</span>
+              <RiskBadge value={risk} />
+            </div>
+            <div className="pcard-big">{formatDays(p.days_of_cover)}</div>
+            <div className="muted">days of cover</div>
+            <FillBar pct={fill} />
+            <dl className="mini-dl">
+              <dt>Stock</dt><dd>{formatLitresCompact(p.stock_l)}</dd>
+              <dt>Capacity</dt><dd>{formatLitresCompact(p.capacity_l)}</dd>
+              <dt>Fill</dt><dd>{formatPct(fill, 0)}</dd>
+              <dt>Sales 24 h</dt><dd title={formatLitres(p.sales_24h_l)}>{formatLitresCompact(p.sales_24h_l)}</dd>
+            </dl>
+          </div>
+        );
+      })}
+    </div>
+  );
 }

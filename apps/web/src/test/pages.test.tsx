@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { setupServer } from 'msw/node';
@@ -13,9 +13,22 @@ import { api } from '../api/endpoints';
 import Dashboard from '../pages/owner/Dashboard';
 import Login from '../pages/Login';
 import Compliance from '../pages/erb/Compliance';
-import { ProvinceStations } from '../pages/erb/Provinces';
+import Provinces, { ProvinceDetail } from '../pages/erb/Provinces';
 import PumpsTab from '../pages/station/PumpsTab';
 import App from '../App';
+
+// Leaflet needs real SVG/layout, which jsdom lacks: render the province map as a list of its props.
+vi.mock('../components/ProvinceMap', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../components/ProvinceMap')>();
+  return {
+    ...actual,
+    default: ({ provinces, focusId, stations }: { provinces: { province_id: number }[]; focusId?: number; stations?: { code: string }[] }) => (
+      <div role="img" aria-label={focusId == null ? 'Map of Zambia by province' : 'Province map'}>
+        {provinces.length} provinces{focusId != null ? `, focus ${focusId}` : ''}{stations ? `, stations ${stations.map((s) => s.code).join(' ')}` : ''}
+      </div>
+    ),
+  };
+});
 
 const server = setupServer(...handlers);
 beforeAll(() => server.listen({ onUnhandledRequest: 'bypass' }));
@@ -109,7 +122,7 @@ describe('pages with MSW mocks', () => {
     await loginAs('erb@erb.local');
     wrap(
       <Routes>
-        <Route path="/erb/provinces/:id" element={<ProvinceStations />} />
+        <Route path="/erb/provinces/:id" element={<ProvinceDetail />} />
       </Routes>,
       '/erb/provinces/2',
     );
@@ -132,5 +145,33 @@ describe('pages with MSW mocks', () => {
     expect(within(totals).getByText('Volume totalizer')).toBeInTheDocument();
     expect(within(totals).getAllByText(/^[\d,]+\.\d{2} L$/).length).toBeGreaterThan(0);
     expect(within(totals).getAllByText(/^K [\d,]+\.\d{2}$/).length).toBeGreaterThan(0);
+  });
+
+  it('provinces page shows the province map and the detail page shows the full province', async () => {
+    await loginAs('erb@erb.local');
+    wrap(
+      <Routes>
+        <Route path="/erb/provinces" element={<Provinces />} />
+      </Routes>,
+      '/erb/provinces',
+    );
+    expect(await screen.findByRole('img', { name: 'Map of Zambia by province' })).toHaveTextContent('provinces');
+    expect(screen.getByRole('table', { name: 'Province summary' })).toBeInTheDocument();
+  });
+
+  it('province detail shows KPIs, stock, map with stations, sales and stations', async () => {
+    await loginAs('erb@erb.local');
+    wrap(
+      <Routes>
+        <Route path="/erb/provinces/:id" element={<ProvinceDetail />} />
+      </Routes>,
+      '/erb/provinces/2',
+    );
+    expect(await screen.findByRole('heading', { name: 'Copperbelt province' })).toBeInTheDocument();
+    expect(await screen.findByText('Stations reporting')).toBeInTheDocument();
+    expect(screen.getByText('Compliance issues')).toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: 'Province map' })).toHaveTextContent(/focus 2, stations .*COP-/);
+    expect(await screen.findByRole('table', { name: 'Stations in Copperbelt' })).toBeInTheDocument();
+    expect(await screen.findByText('Sales, last 7 days')).toBeInTheDocument();
   });
 });
