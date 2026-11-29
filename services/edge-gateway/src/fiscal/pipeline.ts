@@ -44,6 +44,8 @@ interface ClaimedRow {
   amount: number;
   tag: string | null;
   pts_user_id: number | null;
+  /** From the pump's "next sale paid by", set when the sale was stored (store.ts). */
+  payment_type: 'cash' | 'card' | 'mobile_money' | null;
   request: FiscalSaleRequest | null;
   zra_rcpt_no: string | null;
   zra_tot_rcpt_no: string | null;
@@ -60,7 +62,7 @@ const CLAIM_COLUMNS = `
   f.id, f.transaction_id, f.invoice_no, f.status, f.attempts, f.print_attempts, f.request, f.response,
   f.zra_rcpt_no, f.zra_tot_rcpt_no, f.zra_internal_data, f.zra_signature, f.zra_sdc_id, f.zra_mrc_no, f.zra_qr_url, f.zra_signed_at,
   t.pts_id, t.pump_no, t.nozzle_no, t.pts_transaction_no, t.pts_grade_id, t.grade_name, t.ended_at,
-  t.volume_l, t.price, t.amount, t.tag, t.pts_user_id`;
+  t.volume_l, t.price, t.amount, t.tag, t.pts_user_id, t.payment_type`;
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
@@ -164,7 +166,7 @@ export class FiscalPipeline {
     });
   }
 
-  buildRequest(row: Pick<ClaimedRow, 'invoice_no' | 'pts_grade_id' | 'grade_name' | 'ended_at' | 'volume_l' | 'price' | 'amount' | 'pts_user_id'>): FiscalSaleRequest {
+  buildRequest(row: Pick<ClaimedRow, 'invoice_no' | 'pts_grade_id' | 'grade_name' | 'ended_at' | 'volume_l' | 'price' | 'amount' | 'pts_user_id'> & { payment_type?: ClaimedRow['payment_type'] }): FiscalSaleRequest {
     const g = this.config.grade(row.pts_grade_id);
     if (!g || !g.zra_item_code) {
       throw new FiscalError(`no ZRA item mapping for fuel grade ${row.pts_grade_id ?? '?'} (${row.grade_name ?? ''}); fix config and reload_config`, true, 'CONFIG');
@@ -175,7 +177,7 @@ export class FiscalPipeline {
       branch_id: st.bhf_id,
       invoice_no: row.invoice_no,
       sale_time: new Date(row.ended_at).toISOString(),
-      payment_type: this.cfg.fiscal.paymentType,
+      payment_type: row.payment_type ?? this.cfg.fiscal.paymentType,
       customer_tpin: null,
       customer_name: null,
       cashier_id: row.pts_user_id != null ? String(row.pts_user_id) : null,

@@ -198,6 +198,7 @@ class Persister:
         for dup in dups:
             self.outcome[dup.key] = "duplicate"
 
+        self._apply_payment_intents(fresh)
         for i in fresh:
             t = i.rec["data"]
             self._add_rollup(i.station, t["ended_at"])
@@ -216,6 +217,36 @@ class Persister:
                     }
                 )
         self._totaliser_check(fresh)
+
+    def _apply_payment_intents(self, fresh: list[PersistItem]) -> None:
+        """Give a new sale the "next sale paid by" its attendant set on the pump (migration 012).
+
+        Sales are taken in the order they ended, so the first sale ending on the pump takes the
+        intent. Runs before the fiscalise job is queued, so the sale is signed with it. An intent
+        applies to a sale ending from 30 s before it was set up to its expiry; at edge stations the
+        gateway applies its own copy when it signs, and this keeps the cloud's sale record in step.
+        """
+        for i in sorted(fresh, key=lambda x: str(x.rec["data"]["ended_at"])):
+            t = i.rec["data"]
+            row = self.c.one(
+                """UPDATE fms.pump_payment_intents pi
+                      SET consumed_at = now(), pts_transaction_no = $3, tx_ended_at = $4::timestamptz
+                    WHERE pi.id = (SELECT id FROM fms.pump_payment_intents
+                                    WHERE station_id = $1 AND pump_no = $2 AND consumed_at IS NULL AND cancelled_at IS NULL
+                                      AND $4::timestamptz >= created_at - interval '30 seconds' AND $4::timestamptz < expires_at
+                                    ORDER BY created_at DESC LIMIT 1
+                                    FOR UPDATE SKIP LOCKED)
+                RETURNING pi.payment_type, pi.created_by""",
+                [i.station.id, t["pump_no"], t["pts_transaction_no"], t["ended_at"]],
+            )
+            if not row:
+                continue
+            self.c.execute(
+                """UPDATE fms.pump_transactions
+                      SET payment_type = $5, payment_tagged_by = $6, payment_tagged_at = now()
+                    WHERE station_id = $1 AND pump_no = $2 AND pts_transaction_no = $3 AND ended_at = $4::timestamptz""",
+                [i.station.id, t["pump_no"], t["pts_transaction_no"], t["ended_at"], row["payment_type"], row["created_by"]],
+            )
 
     def _totaliser_check(self, fresh: list[PersistItem]) -> None:
         """Totaliser continuity: unaccounted = (total_now - total_prev) - volume.

@@ -169,6 +169,24 @@ export class CommandProcessor {
       }
       case 'reload_config':
         return { status: 'applied', result: await this.config.reload() };
+      case 'next_payment': {
+        // Replace the pump's open intent (null just cancels it). Applied by the fiscal pipeline.
+        await withTx(this.pool, async (c) => {
+          await c.query(
+            `UPDATE edge.pump_payment_intents SET cancelled_at = now()
+              WHERE pump_no = $1 AND consumed_at IS NULL AND cancelled_at IS NULL AND set_at <= $2`,
+            [cmd.pump_no, cmd.set_at],
+          );
+          if (cmd.payment_type && cmd.intent_id != null && cmd.expires_at) {
+            await c.query(
+              `INSERT INTO edge.pump_payment_intents (id, pump_no, payment_type, set_at, expires_at)
+               VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING`,
+              [cmd.intent_id, cmd.pump_no, cmd.payment_type, cmd.set_at, cmd.expires_at],
+            );
+          }
+        });
+        return { status: 'applied', result: { pump_no: cmd.pump_no, payment_type: cmd.payment_type } };
+      }
       case 'reprint': {
         // Not retried: a reprint is only wanted while the customer is there; staff can ask again.
         const r = await this.pool.query<{ id: number }>(

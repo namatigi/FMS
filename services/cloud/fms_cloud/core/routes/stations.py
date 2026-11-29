@@ -506,7 +506,23 @@ def station_pumps_route(request: HttpRequest, id: str):
     pr = require_user(request)
     db = ro()
     assert_station_in_scope(db, pr, id)
-    return station_pumps(db, id)
+    pumps = station_pumps(db, id)
+    # "next sale paid by" set by station staff (migration 012), until a sale takes it
+    open_intents = {r["pump_no"]: r for r in _open_payment_intents(db, id)}
+    for p in pumps:
+        p["next_payment"] = open_intents.get(p["pump_no"])
+    return pumps
+
+
+def _open_payment_intents(db: Conn, station_id: str, pump_no: int | None = None) -> list[dict[str, Any]]:
+    return db.query(
+        f"""SELECT id, pump_no, payment_type, created_at AS set_at, expires_at
+              FROM fms.pump_payment_intents
+             WHERE station_id = $1 AND consumed_at IS NULL AND cancelled_at IS NULL AND expires_at > now()
+               {"AND pump_no = $2" if pump_no is not None else ""}
+             ORDER BY pump_no""",
+        [station_id] + ([pump_no] if pump_no is not None else []),
+    )
 
 
 # ------------------------------------------------------------ transactions (keyset)
@@ -592,6 +608,55 @@ def tag_transaction_payment(request: HttpRequest, id: str, tx_id: int, body: Pay
         "zra_rcpt_no": signed["zra_rcpt_no"] if signed else None,
         "receipt_payment_type": signed["payment_type"] if signed else None,
     }
+
+
+@router.put("/stations/{id}/pumps/{pump_no}/next-payment", summary="Set how the next sale on a pump is paid")
+def set_next_payment(request: HttpRequest, id: str, pump_no: int, body: PaymentTagBody):
+    """The next sale ending on the pump is signed with this payment type (migration 012).
+
+    Replaces the pump's open intent; payment_type null cancels it. At an edge station the intent is
+    also sent to the gateway ('next_payment' command), which signs the sale itself.
+    """
+    pr = require_user(request, ["platform_admin", "owner", "manager", "operator"])
+    with tx() as c:
+        assert_station_in_scope(c, pr, id)
+        c.execute(
+            """UPDATE fms.pump_payment_intents SET cancelled_at = now()
+                WHERE station_id = $1 AND pump_no = $2 AND consumed_at IS NULL AND cancelled_at IS NULL""",
+            [id, pump_no],
+        )
+        intent = None
+        if body.payment_type:
+            intent = c.one(
+                """INSERT INTO fms.pump_payment_intents (station_id, pump_no, payment_type, created_by)
+                   VALUES ($1, $2, $3, $4)
+                RETURNING id, pump_no, payment_type, created_at AS set_at, expires_at""",
+                [id, pump_no, body.payment_type, pr.id],
+            )
+        if c.scalar("SELECT connection_mode FROM fms.stations WHERE id = $1", [id]) == "edge":
+            command = {
+                "id": str(uuid.uuid4()),
+                "type": "next_payment",
+                "pump_no": pump_no,
+                "payment_type": body.payment_type,
+                "intent_id": intent["id"] if intent else None,
+                "set_at": iso(intent["set_at"]) if intent else iso(dt.datetime.now(dt.UTC)),
+                "expires_at": iso(intent["expires_at"]) if intent else None,
+            }
+            c.execute(
+                """INSERT INTO fms.edge_commands (id, station_id, type, command, created_by, expires_at)
+                   VALUES ($1, $2, 'next_payment', $3, $4, now() + interval '15 minutes')""",
+                [command["id"], id, json.dumps(command, separators=(",", ":")), pr.id],
+            )
+        audit(
+            c,
+            request,
+            "pump.next_payment",
+            entity="station",
+            entity_id=id,
+            details={"pump_no": pump_no, "payment_type": body.payment_type},
+        )
+    return {"pump_no": pump_no, "next_payment": intent}
 
 
 # ------------------------------------------------------------ sales summary

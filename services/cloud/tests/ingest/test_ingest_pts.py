@@ -195,3 +195,32 @@ def test_packets_required_rate_limit_and_body_limit(ingest_client, configure_ing
     big = post(ingest_client, PTS_URL, "x" * 3000)
     assert big.status_code == 413
     assert big.json() == {"Protocol": "jsonPTS", "Packets": [{"Id": 0, "Error": True, "Message": "Request body is too large"}]}
+
+
+def test_a_sale_takes_the_payment_type_set_on_its_pump_before_it_ended(ingest_client, db):
+    """'Next sale paid by' (migration 012): the next sale ending on the pump takes it, once."""
+    first = tx_packet(1, Pump=3)
+    ended = parse_iso(first["Data"]["DateTime"] + "+02:00")
+    second = tx_packet(2, Pump=3, DateTime=pts_local(ended + dt.timedelta(seconds=90)))
+    other = tx_packet(3, Pump=4, DateTime=pts_local(ended))
+    db.execute("DELETE FROM fms.pump_payment_intents WHERE station_id = $1", [CEN["stationId"]])
+    # set while the customer was fuelling, 40 s before the nozzle hung up
+    intent = db.scalar(
+        """INSERT INTO fms.pump_payment_intents (station_id, pump_no, payment_type, created_at, expires_at)
+           VALUES ($1, 3, 'card', $2::timestamptz - interval '40 seconds', $2::timestamptz + interval '15 minutes') RETURNING id""",
+        [CEN["stationId"], ended],
+    )
+    body = {"Protocol": "jsonPTS", "PtsId": CEN["ptsId"], "Packets": [second, other, first]}  # out of order on purpose
+    assert post(ingest_client, PTS_URL, body).status_code == 200
+
+    def paid(pk):
+        return db.scalar(
+            "SELECT payment_type FROM fms.pump_transactions WHERE station_id = $1 AND pts_transaction_no = $2",
+            [CEN["stationId"], pk["Data"]["Transaction"]],
+        )
+
+    assert paid(first) == "card"  # the first sale to end on pump 3
+    assert paid(second) is None  # the intent is used once
+    assert paid(other) is None  # another pump
+    row = db.one("SELECT consumed_at, pts_transaction_no FROM fms.pump_payment_intents WHERE id = $1", [intent])
+    assert row["consumed_at"] is not None and row["pts_transaction_no"] == first["Data"]["Transaction"]

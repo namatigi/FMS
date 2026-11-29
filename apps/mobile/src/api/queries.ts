@@ -11,6 +11,7 @@ import type {
   ErbCapPrice,
   FiscalReceipt,
   ListResponse,
+  NextPayment,
   PaymentType,
   ReprintStatus,
   PriceUpdateRequest,
@@ -199,6 +200,25 @@ export function useTagPayment(stationId: string) {
       qc.invalidateQueries({ queryKey: ['station', stationId, 'receipt'] });
       qc.invalidateQueries({ queryKey: qk.stationShifts(stationId) });
     },
+  });
+}
+
+/** Set (or clear with null) how the next sale on a pump is paid, so ZRA signs it with that type. */
+export function useSetNextPayment(stationId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ pumpNo, payment_type }: { pumpNo: number; payment_type: PaymentType | null }) =>
+      api.request<{ pump_no: number; next_payment: NextPayment | null }>(`/stations/${stationId}/pumps/${pumpNo}/next-payment`, {
+        method: 'PUT',
+        body: { payment_type },
+      }),
+    // Write the answer into the cached pumps rather than refetching: the pumps list is read from a
+    // replica that may not have it yet. The 30 s refresh then shows when a sale has taken it.
+    onSuccess: (r) =>
+      qc.setQueryData<Pump[]>(qk.pumps(stationId), (list) =>
+        list?.map((p) => (p.pump_no === r.pump_no ? { ...p, next_payment: r.next_payment } : p)),
+      ),
   });
 }
 

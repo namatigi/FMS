@@ -102,3 +102,44 @@ def test_receipts_can_be_looked_up_by_pump_and_transaction(core_client, T, db):
     items = get(core_client, T["op"], q).json()["items"]
     assert [i["invoice_no"] for i in items] == ["TEST-1"]
     assert items[0]["transaction_id"] == t["id"]
+
+
+def test_staff_set_how_the_next_sale_on_a_pump_is_paid(core_client, T, db):
+    db.execute("DELETE FROM fms.pump_payment_intents WHERE station_id = ANY($1::uuid[])", [[ST["LUS"], ST["CEN"]]])
+    url = f"/api/v1/stations/{ST['LUS']}/pumps/2/next-payment"
+    r = send(core_client, T["op"], "PUT", url, {"payment_type": "card"})
+    assert r.status_code == 200, r.content
+    first = r.json()["next_payment"]
+    assert first["payment_type"] == "card" and first["pump_no"] == 2
+
+    # a new choice replaces it: one open intent per pump
+    second = send(core_client, T["op"], "PUT", url, {"payment_type": "mobile_money"}).json()["next_payment"]
+    assert db.scalar("SELECT cancelled_at IS NOT NULL FROM fms.pump_payment_intents WHERE id = $1", [first["id"]])
+    pumps = get(core_client, T["op"], f"/api/v1/stations/{ST['LUS']}/pumps").json()
+    by_no = {p["pump_no"]: p for p in pumps}
+    assert by_no[2]["next_payment"]["payment_type"] == "mobile_money"
+    assert by_no[1]["next_payment"] is None
+
+    # LUS-0001 has an edge gateway, which signs the sale itself: it gets the intent as a command
+    cmds = db.query(
+        "SELECT command FROM fms.edge_commands WHERE station_id = $1 AND type = 'next_payment' ORDER BY created_at", [ST["LUS"]]
+    )
+    assert [c["command"]["payment_type"] for c in cmds][-2:] == ["card", "mobile_money"]
+    assert cmds[-1]["command"]["intent_id"] == second["id"] and cmds[-1]["command"]["pump_no"] == 2
+
+    # null cancels
+    assert send(core_client, T["op"], "PUT", url, {"payment_type": None}).json()["next_payment"] is None
+    assert get(core_client, T["op"], f"/api/v1/stations/{ST['LUS']}/pumps").json()[1]["next_payment"] is None
+    assert db.query(
+        "SELECT command->>'payment_type' AS p FROM fms.edge_commands WHERE station_id = $1 AND type = 'next_payment' ORDER BY created_at DESC LIMIT 1",
+        [ST["LUS"]],
+    ) == [{"p": None}]
+
+    # a direct station gets no edge command; regulators and other stations cannot set it
+    r = send(core_client, T["owner"], "PUT", f"/api/v1/stations/{ST['CEN']}/pumps/1/next-payment", {"payment_type": "cash"})
+    assert r.status_code == 200
+    assert db.scalar("SELECT count(*) FROM fms.edge_commands WHERE station_id = $1 AND type = 'next_payment'", [ST["CEN"]]) == 0
+    assert send(core_client, T["erb"], "PUT", url, {"payment_type": "card"}).status_code == 403
+    assert (
+        send(core_client, T["op"], "PUT", f"/api/v1/stations/{ST['COP']}/pumps/1/next-payment", {"payment_type": "card"}).status_code == 404
+    )

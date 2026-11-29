@@ -179,4 +179,14 @@ export type EdgeCommand =
   | { id: string; type: 'refiscalise'; pump_no: number; pts_transaction_no: number; tx_ended_at: string }
   | { id: string; type: 'reload_config' }
   /** Reprint a signed receipt on the station printer (portal / mobile); expires after 15 minutes. */
-  | { id: string; type: 'reprint'; pump_no: number; pts_transaction_no: number; tx_ended_at: string; invoice_no: string };
+  | { id: string; type: 'reprint'; pump_no: number; pts_transaction_no: number; tx_ended_at: string; invoice_no: string }
+  /** How the next sale ending on a pump is paid (null cancels); applied when the gateway signs it. */
+  | {
+      id: string;
+      type: 'next_payment';
+      pump_no: number;
+      payment_type: 'cash' | 'card' | 'mobile_money' | null;
+      intent_id: number | null;
+      set_at: string;
+      expires_at: string | null;
+    };
