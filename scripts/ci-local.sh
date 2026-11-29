@@ -47,8 +47,9 @@ run() {
 }
 
 # Python of a service: its .venv when present (Windows or POSIX layout), else python3/python.
+# Absolute, so it still works after a `cd` into the service.
 pyfor() {
-  local dir="$1"
+  local dir; dir="$(cd "$1" && pwd)"
   for p in "$dir/.venv/Scripts/python.exe" "$dir/.venv/bin/python"; do
     [ -x "$p" ] && { echo "$p"; return; }
   done
@@ -86,7 +87,8 @@ job_edge() {
   for p in packages/zra-client packages/fiscal-printer; do (cd "$p" && npm run build --if-present) || return 1; done
   cd services/edge-gateway && npm_install &&
     npm run typecheck --if-present && npm run lint --if-present &&
-    TEST_PG_ADMIN_URL="$ADMIN_URL" TEST_DATABASE_URL="$BASE_URL/fms_ci_edge" npm test --if-present &&
+    # the test helpers create and reset this database themselves (src/test/helpers.ts: fms_edge_test)
+    TEST_PG_ADMIN_URL="$ADMIN_URL" TEST_DATABASE_URL="$BASE_URL/fms_edge_test" npm test --if-present &&
     npm run build --if-present
 }
 
