@@ -49,7 +49,7 @@ function shift(over: Partial<ShiftDetail> = {}): ShiftDetail {
 type Call = { url: string; method: string; body: unknown };
 
 /** Routes requests by method + path; `current` decides GET /shifts/current. */
-function server(opts: { current: () => ShiftDetail | null; post?: (url: string, body: unknown) => Response }) {
+function server(opts: { current: () => ShiftDetail | null; post?: (url: string, body: unknown) => Response; pumps?: () => Pump[] }) {
   const calls: Call[] = [];
   const fetchImpl = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input).replace('http://api.test/api/v1', '');
@@ -61,7 +61,7 @@ function server(opts: { current: () => ShiftDetail | null; post?: (url: string, 
     if (url.startsWith('/stations?') || url === '/stations') return json({ items: [station], next_cursor: null });
     if (url === '/stations/s1/shifts/current') return json({ shift: opts.current() });
     if (url.startsWith('/stations/s1/shifts')) return json([]);
-    if (url === '/stations/s1/pumps') return json(pumps);
+    if (url === '/stations/s1/pumps') return json(opts.pumps ? opts.pumps() : pumps);
     return json({ error: { code: 'not_found', message: `unexpected ${url}` } }, 404);
   }) as unknown as typeof fetch;
   return { calls, fetchImpl };
@@ -100,7 +100,7 @@ describe('ShiftScreen', () => {
     expect(await screen.findByText('No open shift')).toBeTruthy();
     await waitFor(() => expect(calls.some((c) => c.url === '/stations/s1/pumps')).toBe(true));
     await fireEvent.press(screen.getByTestId('open-manual-toggle'));
-    // Prefilled with the latest totalisers
+    // Prefilled with the current totalisers
     expect(screen.getByTestId('open-reading-1-1').props.value).toBe('1000.25');
     expect(screen.getByTestId('open-reading-1-2').props.value).toBe('5000');
     expect(screen.getByTestId('open-reading-1-1').props.keyboardType).toBe('decimal-pad');
@@ -118,6 +118,36 @@ describe('ShiftScreen', () => {
     // The running summary of the newly opened shift replaces the open form
     expect(await screen.findByTestId('open-shift-summary')).toBeTruthy();
     expect(screen.getByTestId('close-shift-form')).toBeTruthy();
+  });
+
+  it('shows the current totaliser on the pump display, fetched fresh when the editor opens', async () => {
+    // The cached pump data is older than what the pumps show now: opening the editor refetches.
+    let totals = { p1n1: 1000.25, p1n2: 5000 };
+    const at = '2026-11-29T08:41:00+02:00';
+    const live = (): Pump[] => [
+      {
+        ...pumps[0],
+        nozzles: [
+          { ...pumps[0].nozzles[0], total_volume_l: totals.p1n1, last_sale_at: at },
+          { ...pumps[0].nozzles[1], total_volume_l: totals.p1n2, last_sale_at: null },
+        ],
+      },
+    ];
+    const { calls, fetchImpl } = server({ current: () => null, pumps: live });
+    await setup(fetchImpl);
+    expect(await screen.findByText('No open shift')).toBeTruthy();
+    await waitFor(() => expect(calls.filter((c) => c.url === '/stations/s1/pumps')).toHaveLength(1));
+
+    totals = { p1n1: 1042.75, p1n2: 5000 }; // sales since the cache was filled
+    await fireEvent.press(screen.getByTestId('open-manual-toggle'));
+    await waitFor(() => expect(calls.filter((c) => c.url === '/stations/s1/pumps')).toHaveLength(2));
+    await waitFor(() => expect(screen.getByTestId('open-reading-1-1').props.value).toBe('1042.75'));
+    expect(screen.getByTestId('open-reading-1-1-asof').props.children).toMatch(/^Pump display as at \d{2}:\d{2}$/);
+    expect(screen.getByTestId('open-reading-1-2-asof').props.children).toBe('No sale reported yet');
+
+    // A field the operator typed in keeps the typed value when newer totalisers arrive.
+    await fireEvent.changeText(screen.getByTestId('open-reading-1-2'), '5003');
+    expect(screen.getByTestId('open-reading-1-2-asof').props.children).toBe('Entered by you');
   });
 
   it('opens with automatic readings (empty body) by default', async () => {

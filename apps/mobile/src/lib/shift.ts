@@ -20,11 +20,13 @@ export interface NozzleRef {
   pump_no: number;
   nozzle_no: number;
   label: string;
-  /** Latest totaliser as text (prefill), '' when unknown. */
+  /** Current totaliser as text (what the pump display shows), '' when unknown. */
   initial: string;
+  /** When the nozzle last reported its totaliser (its latest sale), ISO time or null. */
+  asOf: string | null;
 }
 
-/** Every pump/nozzle in display order, with the latest totaliser as the prefilled value. */
+/** Every pump/nozzle in display order, with its current totaliser (from its latest sale) as the prefilled value. */
 export function nozzleRefs(pumps: Pump[], labelOf: (code: string | null) => string): NozzleRef[] {
   return [...pumps]
     .sort((a, b) => a.pump_no - b.pump_no)
@@ -39,6 +41,7 @@ export function nozzleRefs(pumps: Pump[], labelOf: (code: string | null) => stri
             nozzle_no: n.nozzle_no,
             label: `Pump ${p.pump_no} · Nozzle ${n.nozzle_no} · ${n.grade_name ?? labelOf(n.product_code)}`,
             initial: tot === null ? '' : String(Math.round(tot * 100) / 100),
+            asOf: n.last_sale_at ?? null,
           };
         }),
     );
