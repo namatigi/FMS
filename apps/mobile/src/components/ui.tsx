@@ -1,5 +1,5 @@
 import { onlineManager } from '@tanstack/react-query';
-import React, { useSyncExternalStore } from 'react';
+import React, { useState, useSyncExternalStore } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -220,13 +220,33 @@ export function Dot({ color, size = 12, label }: { color: string; size?: number;
   );
 }
 
+const STAT_FONT_MAX = 26;
+const STAT_FONT_MIN = 14;
+/** Average width of a bold digit/letter as a fraction of the font size (a little generous). */
+const STAT_CHAR_EM = 0.64;
+
+/**
+ * Largest font size (STAT_FONT_MIN..STAT_FONT_MAX) at which `text` fits in `width` px on one line.
+ * Width 0 (not measured yet) gives the maximum.
+ */
+export function statFontSize(text: string, width: number): number {
+  if (width <= 0 || !text) return STAT_FONT_MAX;
+  const fit = Math.floor(width / (text.length * STAT_CHAR_EM));
+  return Math.max(STAT_FONT_MIN, Math.min(STAT_FONT_MAX, fit));
+}
+
 export function StatTile({ label, value, sub, color, testID }: { label: string; value: string; sub?: string; color?: string; testID?: string }) {
+  // Shrink long values (e.g. "K 1,741,250.00") to fit the tile instead of cutting them off.
+  // Measured rather than adjustsFontSizeToFit, which only works on iOS/Android, not web.
+  const [width, setWidth] = useState(0);
   return (
     <Card style={{ flex: 1, minWidth: 140 }} testID={testID}>
       <T variant="label">{label}</T>
-      <T variant="big" color={color} numberOfLines={1} style={{ fontSize: 26 }}>
-        {value}
-      </T>
+      <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+        <T variant="big" color={color} numberOfLines={1} style={{ fontSize: statFontSize(value, width) }}>
+          {value}
+        </T>
+      </View>
       {sub ? <T variant="muted">{sub}</T> : null}
     </Card>
   );
