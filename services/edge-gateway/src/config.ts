@@ -109,8 +109,8 @@ function opt(env: Env, k: string): string | null {
 
 /** Default fuel grades = the demo seed (db/seed/001_demo.sql). Override with EDGE_CONFIG_FILE. */
 export const DEFAULT_FUEL_GRADES: FuelGradeConfig[] = [
-  { pts_grade_id: 1, name: 'Unleaded Petrol', product_code: 'PETROL', zra_item_code: 'ZM1NTLTR0000001', vat_category: 'A', vat_rate_pct: 16, price: 31.85 },
-  { pts_grade_id: 2, name: 'Diesel LSD', product_code: 'DIESEL', zra_item_code: 'ZM1NTLTR0000002', vat_category: 'A', vat_rate_pct: 16, price: 29.95 },
+  { pts_grade_id: 1, name: 'Unleaded Petrol', product_code: 'PETROL', zra_item_code: 'ZM1NTLTR0000001', vat_category: 'D', vat_rate_pct: 0, price: 31.85 },
+  { pts_grade_id: 2, name: 'Diesel LSD', product_code: 'DIESEL', zra_item_code: 'ZM1NTLTR0000002', vat_category: 'D', vat_rate_pct: 0, price: 29.95 },
 ];
 
 export interface ConfigFile {

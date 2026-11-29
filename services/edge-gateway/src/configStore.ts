@@ -48,7 +48,7 @@ export class ConfigStore {
            zra_item_name = EXCLUDED.zra_item_name, vat_category = EXCLUDED.vat_category, vat_rate_pct = EXCLUDED.vat_rate_pct,
            price = COALESCE(edge.fuel_grades.price, EXCLUDED.price), updated_at = now()`,
         [g.pts_grade_id, g.name, g.product_code ?? null, g.zra_item_code ?? null, g.zra_item_class_code ?? null,
-          g.zra_item_name ?? null, g.vat_category ?? 'A', g.vat_rate_pct ?? 16, g.price ?? null],
+          g.zra_item_name ?? null, g.vat_category ?? 'D', g.vat_rate_pct ?? 0, g.price ?? null],
       );
     }
   }
