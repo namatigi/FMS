@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, View } from 'react-native';
+import React, { useState } from 'react';
+import { View } from 'react-native';
 import Svg, { G, Path, Rect, Text as SvgText } from 'react-native-svg';
 import {
   clampPct,
@@ -15,7 +15,8 @@ import {
   toNum,
 } from '../lib/format';
 import type { Pump, Tank } from '../api/types';
-import { FUEL_OUTLINE, font, fuelColor, radius, space, useTheme } from '../theme';
+import UndergroundTank from './UndergroundTank';
+import { FUEL_OUTLINE, font, fuelColor, space, useTheme } from '../theme';
 import { Badge, Card, KV, Row, T } from './ui';
 
 export interface BarDatum {
@@ -71,65 +72,43 @@ export function FillBar({ pct, color }: { pct: number; color: string }) {
   );
 }
 
-/** Tank card with an animated vertical fill and water layer. */
+/** Tank card: an underground horizontal tank drawn to its true fill level, then the readings. */
 export function TankCard({ tank, testID }: { tank: Partial<Tank>; testID?: string }) {
   const t = useTheme();
   const pct = clampPct(
     tank.fill_pct ?? (tank.capacity_l ? ((toNum(tank.product_volume_l) ?? 0) / Number(tank.capacity_l)) * 100 : 0),
   );
   const waterMm = toNum(tank.water_height_mm) ?? 0;
-  const anim = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    Animated.timing(anim, { toValue: pct, duration: 900, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
-  }, [pct, anim]);
-  const color = fuelColor(t, tank.product_code);
   const low = pct < 20;
   const alarms = (tank.alarms ?? []).filter(Boolean);
-  const gaugeH = 140;
-  // Water shown as a band at the bottom: ~1 % of the gauge per 10 mm, min 3 px when present.
-  const waterPx = waterMm > 0 ? Math.max(3, Math.min(gaugeH * 0.3, (waterMm / 10) * (gaugeH / 100))) : 0;
+  const label = `Tank ${tank.tank_no} ${productLabel(tank.product_code)}`;
 
   return (
-    <Card testID={testID} accessibilityLabel={`Tank ${tank.tank_no} ${productLabel(tank.product_code)} ${pct.toFixed(0)} percent`}>
+    <Card testID={testID} accessibilityLabel={`${label} ${pct.toFixed(0)} percent`}>
       <Row style={{ justifyContent: 'space-between' }}>
-        <T variant="h2">
-          Tank {tank.tank_no} · {productLabel(tank.product_code)}
-        </T>
+        <Row>
+          <View style={{ width: 12, height: 12, borderRadius: 3, borderWidth: 1, borderColor: FUEL_OUTLINE, backgroundColor: fuelColor(t, tank.product_code) }} />
+          <T variant="h2">
+            Tank {tank.tank_no} · {productLabel(tank.product_code)}
+          </T>
+        </Row>
         {low ? <Badge label="LOW" color={t.danger} /> : null}
       </Row>
-      <Row gap={space.lg} style={{ alignItems: 'stretch' }}>
-        <View
-          style={{
-            width: 64,
-            height: gaugeH,
-            borderRadius: radius.md,
-            borderWidth: 2,
-            borderColor: t.border,
-            backgroundColor: t.surfaceAlt,
-            overflow: 'hidden',
-            justifyContent: 'flex-end',
-          }}
-        >
-          <Animated.View
-            style={{
-              height: anim.interpolate({ inputRange: [0, 100], outputRange: [0, gaugeH - 4] }),
-              backgroundColor: color, // low level is flagged by the LOW badge and red percentage, not the fill (petrol is red)
-              // liquid surface line, visible whatever the product colour
-              borderTopWidth: 2,
-              borderTopColor: FUEL_OUTLINE,
-              justifyContent: 'flex-end',
-            }}
-          >
-            {waterPx > 0 ? <View style={{ height: waterPx, backgroundColor: t.water }} /> : null}
-          </Animated.View>
-        </View>
+      <UndergroundTank
+        fillPct={pct}
+        color={fuelColor(t, tank.product_code)}
+        capacityL={Number(tank.capacity_l) || 30000}
+        waterMm={waterMm}
+        label={label}
+        testID={testID ? `${testID}-drawing` : undefined}
+      />
+      <Row gap={space.lg} style={{ alignItems: 'flex-start' }}>
         <View style={{ flex: 1, gap: 4 }}>
-          <T variant="big" style={{ fontSize: 28 }} color={low ? t.danger : undefined}>
-            {formatPct(pct)}
-          </T>
           <KV k="Product" v={formatLitres(tank.product_volume_l)} />
           <KV k="Capacity" v={formatLitres(tank.capacity_l)} />
           <KV k="Ullage" v={formatLitres(tank.ullage_l)} />
+        </View>
+        <View style={{ flex: 1, gap: 4 }}>
           <KV k="Water" v={formatMm(tank.water_height_mm)} vColor={waterMm > 50 ? t.danger : undefined} />
           <KV k="Temperature" v={formatTemp(tank.temperature_c)} />
           <KV

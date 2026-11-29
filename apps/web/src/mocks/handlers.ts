@@ -45,7 +45,7 @@ function guard(roles: User['role'][] | null, fn: Handler) {
     return fn({ request, params, user, url: new URL(request.url) });
   };
 }
-const OWN: User['role'][] = ['owner', 'manager', 'platform_admin'];
+const OWN: User['role'][] = ['owner', 'manager', 'operator', 'platform_admin'];
 const REG: User['role'][] = ['erb_national', 'erb_provincial', 'platform_admin'];
 
 function stationOr404(user: User, id: string) {
@@ -297,7 +297,7 @@ export const handlers = [
     const items = deliveriesFor(s.id).filter((d) => inRange(d.ended_at, url.searchParams.get('from'), url.searchParams.get('to'))).map((d) => ({ ...d, ...(deliveryEdits.get(String(d.id)) ?? {}) }));
     return HttpResponse.json({ items, next_cursor: null });
   })),
-  http.patch(`${A}/deliveries/:id`, guard(['owner', 'manager', 'platform_admin'], async ({ request, params }) => {
+  http.patch(`${A}/deliveries/:id`, guard(['owner', 'manager', 'operator', 'platform_admin'], async ({ request, params }) => {
     const body = (await request.json()) as Record<string, unknown>;
     deliveryEdits.set(String(params.id), body);
     return HttpResponse.json({ id: params.id, ...body });

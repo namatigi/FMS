@@ -39,6 +39,7 @@ Every service exposes:
 | platform_admin | everything |
 | owner | stations where `company_id` = the claim's company |
 | manager | stations listed in `user_station_access` |
+| operator | the one station in `user_station_access` (station operator / shift supervisor): read its data, run shifts, receive deliveries, acknowledge alerts; no prices, regulator or admin |
 | erb_national | all stations, read-only, plus regulator endpoints |
 | erb_provincial | stations where `province_id` = the claim's province, plus regulator endpoints scoped to that province |
 | zra_auditor | fiscal receipts and sales, read-only, all stations |
@@ -98,15 +99,33 @@ The JSON is in snake_case. List endpoints return `{ "items": [...], "next_cursor
 - `GET /stations/:id/transactions?from=&to=&pump_no=&limit=&cursor=` returns items of `{id, ended_at, pump_no, nozzle_no, product_code, volume_l, price, amount, tag, fiscal_status, zra_rcpt_no}`.
 - `GET /stations/:id/sales/summary?from=&to=&group=hour|day|product|pump` returns `[{bucket, product_code, pump_no?, volume_l, amount, tx_count}]`.
 - `GET /stations/:id/deliveries?from=&to=`
-- `PATCH /deliveries/:id` takes `{delivery_note_no, supplier, invoiced_volume_l}`. Allowed for owner and manager.
+- `PATCH /deliveries/:id` takes `{delivery_note_no, supplier, invoiced_volume_l}`. Allowed for owner, manager and operator.
 - `GET /stations/:id/reconciliation?from=&to=` returns `daily_station_product` rows.
 - `PUT /stations/:id/prices` takes `{prices:[{pts_grade_id, price}], effective_at?}`. Allowed for owner and platform_admin. It is rejected (422 `price_above_cap`) when a price is above the ERB cap for that product and province. It queues an edge `set_prices` command and returns `{station_id, effective_at, command_id, command_status:'queued', prices}`.
 - `GET /stations/:id/commands?status=&limit=&cursor=` returns items of `{id, type, status, command, created_at, created_by_name, delivery_count, first_delivered_at, last_delivered_at, delivered_via, received_at, completed_at, expires_at, result}`. `status` is one of queued, delivered, received, applied, partial, failed, expired or cancelled.
 
+### Shifts (owner, manager, operator, platform_admin)
+
+A shift records every nozzle's electronic totalisers when it opens and closes: the operator's
+value from the pump display where given (`source: manual`), otherwise the totaliser reported with
+the nozzle's latest sale (`source: auto`). At most one shift is open per station.
+
+- `GET /stations/:id/shifts/current` returns `{shift: ShiftDetail | null}`.
+- `POST /stations/:id/shifts` takes `{readings?: Reading[], notes?}` and returns 201 `ShiftDetail`. 409 `shift_already_open`.
+- `POST /shifts/:id/close` takes `{readings?: Reading[], cash_declared?, notes?}` and returns `ShiftDetail`. 409 `shift_not_open`.
+- `GET /shifts/:id` returns `ShiftDetail`; `GET /stations/:id/shifts?limit=` returns `[{id, status, opened_at, opened_by_name, closed_at, closed_by_name, cash_declared}]`, newest first.
+- `Reading` is `{pump_no, nozzle_no, total_volume_l, total_amount?}`.
+- `ShiftDetail` is `{id, station_id, status, opened_at, opened_by:{id,name}, closed_at, closed_by, cash_declared, notes, readings:{open:[...], close:[...]}, summary:{nozzles:[{pump_no, nozzle_no, product_code, meter_volume_l, recorded_volume_l, recorded_amount, tx_count, unrecorded_l}], totals:{meter_volume_l, recorded_volume_l, recorded_amount, tx_count, unrecorded_l}, cash_difference}}`.
+  - `meter_volume_l` = closing − opening volume totaliser (live from the latest sales while the shift is open).
+  - `recorded_volume_l` / `recorded_amount` = sales recorded in the shift window.
+  - `unrecorded_l` > 0 is fuel that left the nozzle without a recorded sale (manual mode).
+  - `cash_difference` = `cash_declared` − `recorded_amount` (negative = short). Payment types are not recorded yet, so every sale counts as cash.
+- Opening and closing are written to the audit log (`shift.open`, `shift.close`).
+
 ### Alerts
 
 - `GET /alerts?station_id=&status=open|all&severity=`
-- `POST /alerts/:id/ack`
+- `POST /alerts/:id/ack` (owner, manager, operator, platform_admin)
 
 ### Fiscal
 

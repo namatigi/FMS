@@ -1,0 +1,119 @@
+"""Station operator role and shifts (migration 006_station_operator.sql, routes/shifts.py)."""
+
+import pytest
+from conftest import ST
+from helpers import get, seed_telemetry, send, token_for
+
+OPERATOR = "attendant@zambezi.local"
+
+
+@pytest.fixture(scope="module")
+def T():
+    seed_telemetry()
+    return {"op": token_for(OPERATOR), "owner": token_for("owner@zambezi.local"), "admin": token_for("admin@fms.local")}
+
+
+@pytest.fixture(autouse=True)
+def _clean(db):
+    db.execute("DELETE FROM fms.shifts WHERE station_id = $1", [ST["LUS"]])
+    db.execute("DELETE FROM fms.pump_transactions WHERE pts_id = 'TEST-SHIFT'")
+    yield
+    db.execute("DELETE FROM fms.shifts WHERE station_id = $1", [ST["LUS"]])
+    db.execute("DELETE FROM fms.pump_transactions WHERE pts_id = 'TEST-SHIFT'")
+
+
+def test_operator_sees_only_their_station(core_client, T):
+    r = get(core_client, T["op"], "/api/v1/stations")
+    assert r.status_code == 200
+    assert [s["code"] for s in r.json()["items"]] == ["LUS-0001"]
+    assert get(core_client, T["op"], f"/api/v1/stations/{ST['COP']}").status_code == 404
+    assert get(core_client, T["op"], f"/api/v1/stations/{ST['LUS']}/pumps").status_code == 200
+    assert get(core_client, T["op"], f"/api/v1/stations/{ST['LUS']}/tanks").status_code == 200
+
+
+def test_operator_actions_allowed_and_forbidden(core_client, T, db):
+    # may acknowledge an alert at their station
+    alert_id = db.scalar("SELECT id FROM fms.alerts WHERE station_id = $1 AND code = 'TestLowProduct'", [ST["LUS"]])
+    assert send(core_client, T["op"], "POST", f"/api/v1/alerts/{alert_id}/ack", {"note": "checked dip"}).status_code == 200
+    # may record delivery paperwork
+    dlv = db.scalar("SELECT id FROM fms.tank_deliveries WHERE station_id = $1 ORDER BY id DESC LIMIT 1", [ST["LUS"]])
+    r = send(core_client, T["op"], "PATCH", f"/api/v1/deliveries/{dlv}", {"delivery_note_no": "DN-42", "invoiced_volume_l": 20000})
+    assert r.status_code == 200 and r.json()["delivery_note_no"] == "DN-42"
+    # may not change prices or use the regulator API
+    r = send(core_client, T["op"], "PUT", f"/api/v1/stations/{ST['LUS']}/prices", {"prices": [{"pts_grade_id": 1, "price": 30}]})
+    assert r.status_code == 403
+    assert get(core_client, T["op"], "/api/v1/regulator/overview").status_code == 403
+
+
+def test_shift_open_close_with_meter_vs_recorded(core_client, T, db):
+    readings = [{"pump_no": 1, "nozzle_no": 1, "total_volume_l": 1000.0, "total_amount": 31850.0}]
+    r = send(core_client, T["op"], "POST", f"/api/v1/stations/{ST['LUS']}/shifts", {"readings": readings, "notes": "morning"})
+    assert r.status_code == 201, r.content
+    shift = r.json()
+    assert shift["status"] == "open" and shift["opened_by"]["name"] == "Cairo Road Shift Supervisor"
+    p1n1 = next(x for x in shift["readings"]["open"] if x["pump_no"] == 1 and x["nozzle_no"] == 1)
+    assert p1n1["source"] == "manual" and p1n1["total_volume_l"] == 1000
+    assert all(x["source"] == "auto" for x in shift["readings"]["open"] if (x["pump_no"], x["nozzle_no"]) != (1, 1))
+
+    # only one open shift per station
+    again = send(core_client, T["owner"], "POST", f"/api/v1/stations/{ST['LUS']}/shifts", {})
+    assert again.status_code == 409 and again.json()["error"]["code"] == "shift_already_open"
+    cur = get(core_client, T["op"], f"/api/v1/stations/{ST['LUS']}/shifts/current").json()["shift"]
+    assert cur["id"] == shift["id"]
+
+    # two recorded sales on pump 1 / nozzle 1 during the shift: 50 L
+    db.execute(
+        """INSERT INTO fms.pump_transactions (station_id, pts_id, pts_transaction_no, pump_no, nozzle_no, pts_grade_id, product_code,
+                                              tank_no, ended_at, volume_l, price, amount)
+           SELECT $1, 'TEST-SHIFT', g, 1, 1, 1, 'PETROL', 1, s.opened_at + make_interval(secs => g / 1000.0), 25, 31.85, 796.25
+             FROM fms.shifts s, generate_series(1, 2) g WHERE s.id = $2""",
+        [ST["LUS"], shift["id"]],
+    )
+    # close: the meter moved 60 L, so 10 L left the nozzle without a recorded sale; cash short by K 92.50
+    close = [{"pump_no": 1, "nozzle_no": 1, "total_volume_l": 1060.0, "total_amount": 33761.0}]
+    r = send(core_client, T["op"], "POST", f"/api/v1/shifts/{shift['id']}/close", {"readings": close, "cash_declared": 1500})
+    assert r.status_code == 200, r.content
+    done = r.json()
+    assert done["status"] == "closed" and done["closed_by"]["name"] == "Cairo Road Shift Supervisor"
+    n = next(x for x in done["summary"]["nozzles"] if x["pump_no"] == 1 and x["nozzle_no"] == 1)
+    assert n["meter_volume_l"] == 60 and n["recorded_volume_l"] == 50 and n["unrecorded_l"] == 10 and n["tx_count"] == 2
+    assert n["recorded_amount"] == 1592.5
+    assert done["summary"]["cash_difference"] == -92.5
+
+    # closed shifts can't close again; history and detail are readable, current is empty
+    assert send(core_client, T["op"], "POST", f"/api/v1/shifts/{shift['id']}/close", {}).json()["error"]["code"] == "shift_not_open"
+    assert get(core_client, T["op"], f"/api/v1/shifts/{shift['id']}").json()["status"] == "closed"
+    hist = get(core_client, T["op"], f"/api/v1/stations/{ST['LUS']}/shifts").json()
+    assert hist[0]["id"] == shift["id"] and hist[0]["closed_by_name"] == "Cairo Road Shift Supervisor"
+    assert get(core_client, T["op"], f"/api/v1/stations/{ST['LUS']}/shifts/current").json() == {"shift": None}
+    # audit trail
+    assert (
+        db.scalar("SELECT count(*) FROM fms.audit_log WHERE action IN ('shift.open', 'shift.close') AND entity_id = $1", [str(shift["id"])])
+        == 2
+    )
+
+
+def test_shifts_are_scoped(core_client, T):
+    erb = token_for("erb@erb.local")
+    assert send(core_client, erb, "POST", f"/api/v1/stations/{ST['LUS']}/shifts", {}).status_code == 403
+    other = token_for("owner@zambezi.local")
+    r = send(core_client, other, "POST", f"/api/v1/stations/{ST['COP']}/shifts", {})  # Copper Fuels station
+    assert r.status_code == 404
+
+
+def test_admin_operator_needs_exactly_one_station(core_client, T):
+    base = {
+        "email": "op2@test.local",
+        "full_name": "Op Two",
+        "password": "Secret123!x",
+        "role": "operator",
+        "company_id": "11111111-1111-1111-1111-111111111111",
+    }
+    assert send(core_client, T["admin"], "POST", "/api/v1/admin/users", base).status_code == 400
+    two = {**base, "station_ids": [ST["LUS"], ST["CEN"]]}
+    assert send(core_client, T["admin"], "POST", "/api/v1/admin/users", two).status_code == 400
+    r = send(core_client, T["admin"], "POST", "/api/v1/admin/users", {**base, "station_ids": [ST["LUS"]]})
+    assert r.status_code == 201, r.content
+    uid = r.json()["id"]
+    # renaming keeps the station without resending it
+    assert send(core_client, T["admin"], "PATCH", f"/api/v1/admin/users/{uid}", {"full_name": "Op 2"}).status_code == 200

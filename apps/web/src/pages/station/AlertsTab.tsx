@@ -11,7 +11,7 @@ import { DataTable } from '../../components/DataTable';
 
 export function AlertsTable({ stationId, showStation }: { stationId?: string; showStation?: boolean }) {
   const { hasRole } = useAuth();
-  const canAck = hasRole('owner', 'manager', 'platform_admin');
+  const canAck = hasRole('owner', 'manager', 'operator', 'platform_admin');
   const qc = useQueryClient();
   const [status, setStatus] = useState<'open' | 'acknowledged' | 'all'>('open');
   const [severity, setSeverity] = useState('');

@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router';
 import React from 'react';
 import type { ColorValue } from 'react-native';
-import { canEditPrices, useCurrentUser } from '../../../api/ApiContext';
+import { isOperator, useCurrentUser, visibleTabs } from '../../../api/ApiContext';
 import { useOverview } from '../../../api/queries';
 import { font, useTheme } from '../../../theme';
 
@@ -16,6 +16,10 @@ export default function TabsLayout() {
   const t = useTheme();
   const user = useCurrentUser();
   const overview = useOverview();
+  const show = visibleTabs(user);
+  const op = isOperator(user);
+  // href: null keeps a route registered but removes it from the tab bar.
+  const href = (visible: boolean) => (visible ? undefined : null);
   const openAlerts = (overview.data?.open_alerts.critical ?? 0) + (overview.data?.open_alerts.warning ?? 0);
 
   return (
@@ -31,8 +35,13 @@ export default function TabsLayout() {
         sceneStyle: { backgroundColor: t.bg },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('speedometer') }} />
-      <Tabs.Screen name="stations" options={{ title: 'Stations', tabBarIcon: icon('business') }} />
+      <Tabs.Screen
+        name="index"
+        options={op ? { title: 'Forecourt', tabBarIcon: icon('car') } : { title: 'Home', tabBarIcon: icon('speedometer') }}
+      />
+      <Tabs.Screen name="stations" options={{ title: 'Stations', tabBarIcon: icon('business'), href: href(show.stations) }} />
+      <Tabs.Screen name="shift" options={{ title: 'Shift', tabBarIcon: icon('time'), href: href(show.shift) }} />
+      <Tabs.Screen name="deliveries" options={{ title: 'Deliveries', tabBarIcon: icon('download'), href: href(show.deliveries) }} />
       <Tabs.Screen
         name="alerts"
         options={{
@@ -44,7 +53,7 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="prices"
-        options={{ title: 'Prices', tabBarIcon: icon('pricetag'), href: canEditPrices(user) ? undefined : null }}
+        options={{ title: 'Prices', tabBarIcon: icon('pricetag'), href: href(show.prices) }}
       />
       <Tabs.Screen name="settings" options={{ title: 'Settings', tabBarIcon: icon('settings') }} />
     </Tabs>

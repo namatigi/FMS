@@ -1,4 +1,4 @@
-# FMS mobile: station owner and manager app
+# FMS mobile: owner, manager and station operator app
 
 This is the Expo (React Native and TypeScript) app for the National Fuel Monitoring System. It talks to core-api (`/api/v1`) and analytics (`/analytics/v1`), using the shapes in `docs/api/CONTRACTS.md`. It does not depend on `@fms/shared` at runtime. The types it needs are copied into `src/api/types.ts`.
 
@@ -12,6 +12,21 @@ This is the Expo (React Native and TypeScript) app for the National Fuel Monitor
 | Alerts | Open and All lists sorted by severity, with severity colours. The detail view has an acknowledge action (optimistic). Tapping a push notification opens the alert. |
 | Prices | Owner and admin only; the tab is hidden for managers. Shows current price against the ERB cap and headroom. Prices are validated on the device first, and changes go through a confirmation dialog before `PUT /stations/:id/prices`. API errors such as "above cap" are shown inline. |
 | Settings | Profile (`GET /me`), notification preferences, biometric toggle, theme (Auto, Light for sunlight, Dark) and, in dev builds only, the API environment switcher. |
+
+### Station operators
+
+Users with the `operator` role (forecourt attendant or shift supervisor, bound to one station) get a
+station-level app with these tabs instead of Home, Stations and Prices:
+
+| Screen | What it does |
+|---|---|
+| Forecourt | The operator's station: connectivity, the current shift, and every pump (status, nozzle totalizers, today's sales) and underground tank, refreshing live. |
+| Shift | Open a shift (totalizers taken automatically from each nozzle's latest sale, or typed in from the pump display). While open, a running summary per nozzle. Close with the cash counted and optional closing readings, after a confirmation. The closed-shift summary compares litres by meter with litres in recorded sales (fuel dispensed without a sale shows as unrecorded litres) and sales with cash declared (short or over). Shift history opens past shifts. |
+| Deliveries | The last 14 days of deliveries with the received litres; record the delivery note, supplier and invoiced litres, with the received-vs-invoiced difference flagged over 50 L. |
+| Alerts | As above, including acknowledging. |
+| Settings | As above. |
+
+Operators can't set prices or see other stations; the API enforces this (`docs/api/CONTRACTS.md`, Shifts).
 
 **Offline support:** TanStack Query persists its cache to AsyncStorage for 24 h. NetInfo drives online and offline status. When the device is offline, or the server can't be reached while cached data is on screen, a banner shows "Offline — showing data from HH:MM".
 
@@ -35,9 +50,14 @@ npx expo start            # scan the QR code with Expo Go (Android or iOS)
 npx expo start --web      # quick check in a browser
 ```
 
-Demo logins from `db/seed/001_demo.sql` use the password `ChangeMe123!`:
+Demo logins from `db/seed/001_demo.sql` and `002_operator.sql` use the password `ChangeMe123!`:
 - `owner@zambezi.local` sees every Zambezi station and the Prices tab.
 - `manager@zambezi.local` sees Cairo Road only and has no Prices tab.
+- `attendant@zambezi.local` is the station operator at Cairo Road (Forecourt, Shift, Deliveries tabs).
+
+To try the app in a browser (Expo web), put `EXPO_PUBLIC_API_URL=http://localhost:8000` in `apps/mobile/.env.local`
+(git-ignored) to use the local Docker stack through its proxy, then run `npx expo start --web`. Expo SDK 58 needs
+Node.js 22.13 or later.
 
 Expo Go is enough for most screens. Push tokens and biometric prompts are more reliable in a development build: `npx eas-cli@latest build --profile development`.
 

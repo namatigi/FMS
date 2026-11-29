@@ -652,11 +652,11 @@ def station_commands(request: HttpRequest, id: str, q: Query[CommandsQuery]):
     return page_of(rows, q.limit)
 
 
-@router.patch("/deliveries/{id}", summary="Reconcile a delivery with its paperwork (owner, manager)")
+@router.patch("/deliveries/{id}", summary="Reconcile a delivery with its paperwork (owner, manager, operator)")
 def patch_delivery(request: HttpRequest, id: str, body: DeliveryPatch):
     delivery_id = path_int(id)  # params are validated before the auth preHandler, as in Fastify
     pr = require_user(request)
-    require_roles(request, "owner", "manager", "platform_admin")
+    require_roles(request, "owner", "manager", "operator", "platform_admin")
     b = body.model_dump(include=body.model_fields_set)
     changes = {k: js_num(v) for k, v in b.items()}
     with tx() as c:

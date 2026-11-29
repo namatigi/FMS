@@ -15,7 +15,7 @@ interface NavGroup {
   items: NavItem[];
 }
 
-const OWN: UserRole[] = ['owner', 'manager', 'platform_admin'];
+const OWN: UserRole[] = ['owner', 'manager', 'operator', 'platform_admin'];
 const ERB: UserRole[] = ['erb_national', 'erb_provincial', 'platform_admin'];
 const ZRA: UserRole[] = ['zra_auditor', 'platform_admin'];
 const ADM: UserRole[] = ['platform_admin'];

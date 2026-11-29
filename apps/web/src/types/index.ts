@@ -28,12 +28,13 @@ export const PRODUCT_LABELS: Record<string, string> = {
 };
 export const productLabel = (c: string) => PRODUCT_LABELS[c] ?? c;
 
-export type UserRole = 'platform_admin' | 'owner' | 'manager' | 'erb_national' | 'erb_provincial' | 'zra_auditor';
+export type UserRole = 'platform_admin' | 'owner' | 'manager' | 'operator' | 'erb_national' | 'erb_provincial' | 'zra_auditor';
 
 export const ROLE_LABELS: Record<UserRole, string> = {
   platform_admin: 'Platform admin',
   owner: 'Owner',
   manager: 'Station manager',
+  operator: 'Station operator',
   erb_national: 'ERB (national)',
   erb_provincial: 'ERB (provincial)',
   zra_auditor: 'ZRA auditor',

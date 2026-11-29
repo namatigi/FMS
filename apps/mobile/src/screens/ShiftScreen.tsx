@@ -1,0 +1,390 @@
+import { Stack, useRouter } from 'expo-router';
+import React, { useState } from 'react';
+import { Pressable, View } from 'react-native';
+import { ApiError, errorMessage } from '../api/client';
+import { useCloseShift, useCurrentShift, useOpenShift, usePumps, useShift, useShiftHistory } from '../api/queries';
+import type { Pump, ShiftDetail, Station } from '../api/types';
+import { StationHeader, WithMyStation } from '../components/MyStation';
+import { ShiftSummary } from '../components/ShiftSummary';
+import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, OfflineBanner, Row, Screen, Section, T, useIsOnline } from '../components/ui';
+import { formatDateTime, formatZmw, productLabel } from '../lib/format';
+import { manualReadings, nozzleRefs, parseDecimal, type NozzleRef } from '../lib/shift';
+import { font, radius, space, TAP, useTheme } from '../theme';
+
+/** Message for a failed open/close, with clear wording for the 409 races. */
+export function shiftErrorMessage(e: unknown): string {
+  if (e instanceof ApiError) {
+    if (e.code === 'shift_already_open') {
+      return 'A shift is already open at this station, probably opened on another device. It is shown below.';
+    }
+    if (e.code === 'shift_not_open') {
+      return 'This shift is no longer open, probably closed on another device. The screen has been refreshed.';
+    }
+  }
+  return errorMessage(e);
+}
+
+function Toggle({ label, value, onChange, testID }: { label: string; value: boolean; onChange: (v: boolean) => void; testID?: string }) {
+  const t = useTheme();
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: value }}
+      accessibilityLabel={label}
+      onPress={() => onChange(!value)}
+      style={{
+        minHeight: TAP,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: space.md,
+        paddingHorizontal: space.md,
+        borderRadius: radius.md,
+        borderWidth: 2,
+        borderColor: value ? t.primary : t.border,
+        backgroundColor: t.surface,
+      }}
+    >
+      <View
+        style={{
+          width: 24,
+          height: 24,
+          borderRadius: 6,
+          borderWidth: 2,
+          borderColor: value ? t.primary : t.border,
+          backgroundColor: value ? t.primary : 'transparent',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        {value ? <T color={t.primaryText} style={{ fontWeight: '900', fontSize: font.sm }}>✓</T> : null}
+      </View>
+      <T style={{ flex: 1, fontWeight: '700' }}>{label}</T>
+    </Pressable>
+  );
+}
+
+/** Manual totaliser entry ("from the pump display") per pump/nozzle. */
+function useReadingsEntry(pumps: Pump[] | undefined) {
+  const [refs, setRefs] = useState<NozzleRef[] | null>(null);
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const enabled = refs !== null;
+  const setEnabled = (on: boolean) => {
+    if (!on) {
+      setRefs(null);
+      setErrors({});
+      return;
+    }
+    // Snapshot the latest totalisers so the auto-refresh doesn't change the prefill under the user.
+    const r = nozzleRefs(pumps ?? [], productLabel);
+    setRefs(r);
+    setValues(Object.fromEntries(r.map((x) => [x.key, x.initial])));
+    setErrors({});
+  };
+  /** Readings to send (undefined = all automatic), or null when some input is invalid. */
+  const collect = () => {
+    if (!refs) return undefined;
+    const res = manualReadings(refs, values);
+    setErrors(res.errors);
+    if (Object.keys(res.errors).length) return null;
+    return res.readings.length ? res.readings : undefined;
+  };
+  return { refs, values, setValues, errors, enabled, setEnabled, collect };
+}
+
+function ReadingsEditor({ entry, phase }: { entry: ReturnType<typeof useReadingsEntry>; phase: 'open' | 'close' }) {
+  if (!entry.refs) return null;
+  if (!entry.refs.length) return <Empty text="No pumps reported yet; readings will be taken automatically." />;
+  return (
+    <View style={{ gap: space.md }}>
+      <T variant="muted">
+        Prefilled with the latest totaliser from each nozzle&apos;s last sale. Change only the nozzles whose pump display
+        differs; the rest are read automatically.
+      </T>
+      {entry.refs.map((r) => (
+        <Field
+          key={r.key}
+          testID={`${phase}-reading-${r.key}`}
+          label={`${r.label} (litres)`}
+          keyboardType="decimal-pad"
+          inputMode="decimal"
+          value={entry.values[r.key] ?? ''}
+          placeholder="Totaliser litres"
+          error={entry.errors[r.key]}
+          onChangeText={(v) => entry.setValues((cur) => ({ ...cur, [r.key]: v }))}
+        />
+      ))}
+    </View>
+  );
+}
+
+function OpenShiftForm({ station, pumps, onConflict }: { station: Station; pumps: Pump[] | undefined; onConflict: () => void }) {
+  const t = useTheme();
+  const online = useIsOnline();
+  const open = useOpenShift(station.id);
+  const entry = useReadingsEntry(pumps);
+  const [notes, setNotes] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = () => {
+    setError(null);
+    const readings = entry.collect();
+    if (readings === null) return setError('Fix the highlighted readings.');
+    open.mutate(
+      { ...(readings ? { readings } : {}), ...(notes.trim() ? { notes: notes.trim() } : {}) },
+      {
+        onError: (e) => {
+          setError(shiftErrorMessage(e));
+          if (e instanceof ApiError && e.status === 409) onConflict();
+        },
+      },
+    );
+  };
+
+  return (
+    <Card testID="open-shift-form">
+      <Row style={{ justifyContent: 'space-between' }}>
+        <T variant="h2">No open shift</T>
+        <Badge label="CLOSED" color={t.warning} />
+      </Row>
+      <T variant="muted">Opening a shift records each nozzle&apos;s totaliser as the starting meter reading.</T>
+      <Toggle
+        testID="open-manual-toggle"
+        label="Enter readings from the pump display"
+        value={entry.enabled}
+        onChange={entry.setEnabled}
+      />
+      <ReadingsEditor entry={entry} phase="open" />
+      <Field testID="open-notes" label="Notes (optional)" value={notes} onChangeText={setNotes} multiline placeholder="e.g. handover from night shift" />
+      {error ? <T color={t.danger} style={{ fontWeight: '700' }} testID="open-shift-error">{error}</T> : null}
+      <Button
+        testID="open-shift-button"
+        title={entry.enabled ? 'Open shift with these readings' : 'Open shift'}
+        onPress={submit}
+        loading={open.isPending}
+        disabled={!online}
+      />
+      {!online ? <T variant="muted">You are offline. Connect to open a shift.</T> : null}
+    </Card>
+  );
+}
+
+function CloseShiftForm({
+  station,
+  shift,
+  pumps,
+  onClosed,
+  onConflict,
+}: {
+  station: Station;
+  shift: ShiftDetail;
+  pumps: Pump[] | undefined;
+  onClosed: (s: ShiftDetail) => void;
+  onConflict: () => void;
+}) {
+  const t = useTheme();
+  const online = useIsOnline();
+  const close = useCloseShift(station.id);
+  const entry = useReadingsEntry(pumps);
+  const [cash, setCash] = useState('');
+  const [cashError, setCashError] = useState<string | null>(null);
+  const [notes, setNotes] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<{ cash: number; readings: ReturnType<typeof entry.collect> } | null>(null);
+
+  const review = () => {
+    setError(null);
+    const n = parseDecimal(cash);
+    if (n === null || Number.isNaN(n)) {
+      setCashError(n === null ? 'Enter the cash counted' : 'Enter an amount in Kwacha, e.g. 12500.50');
+      return;
+    }
+    setCashError(null);
+    const readings = entry.collect();
+    if (readings === null) return setError('Fix the highlighted readings.');
+    setConfirm({ cash: n, readings });
+  };
+
+  const doClose = () => {
+    if (!confirm) return;
+    close.mutate(
+      {
+        shiftId: shift.id,
+        body: {
+          cash_declared: confirm.cash,
+          ...(confirm.readings ? { readings: confirm.readings } : {}),
+          ...(notes.trim() ? { notes: notes.trim() } : {}),
+        },
+      },
+      {
+        onSuccess: (s) => {
+          setConfirm(null);
+          onClosed(s);
+        },
+        onError: (e) => {
+          setConfirm(null);
+          setError(shiftErrorMessage(e));
+          if (e instanceof ApiError && e.status === 409) onConflict();
+        },
+      },
+    );
+  };
+
+  return (
+    <Card testID="close-shift-form">
+      <T variant="h2">Close shift</T>
+      <Field
+        testID="close-cash"
+        label="Cash counted (K)"
+        keyboardType="decimal-pad"
+        inputMode="decimal"
+        value={cash}
+        onChangeText={(v) => {
+          setCash(v);
+          setConfirm(null);
+        }}
+        placeholder="0.00"
+        error={cashError}
+      />
+      <Toggle
+        testID="close-manual-toggle"
+        label="Enter closing readings from the pump display"
+        value={entry.enabled}
+        onChange={(v) => {
+          entry.setEnabled(v);
+          setConfirm(null);
+        }}
+      />
+      <ReadingsEditor entry={entry} phase="close" />
+      <Field testID="close-notes" label="Notes (optional)" value={notes} onChangeText={setNotes} multiline />
+      {error ? <T color={t.danger} style={{ fontWeight: '700' }} testID="close-shift-error">{error}</T> : null}
+      {confirm ? (
+        <View
+          testID="close-confirm"
+          accessibilityRole="alert"
+          style={{ gap: space.sm, padding: space.md, borderRadius: radius.md, borderWidth: 2, borderColor: t.warning }}
+        >
+          <T style={{ fontWeight: '800' }}>
+            Close this shift with {formatZmw(confirm.cash)} cash declared
+            {confirm.readings ? ` and ${confirm.readings.length} manual reading${confirm.readings.length > 1 ? 's' : ''}` : ''}? This
+            can&apos;t be undone.
+          </T>
+          <Button testID="close-confirm-button" title="Yes, close shift" variant="danger" onPress={doClose} loading={close.isPending} disabled={!online} />
+          <Button testID="close-cancel-button" title="Cancel" variant="secondary" onPress={() => setConfirm(null)} />
+        </View>
+      ) : (
+        <Button testID="close-shift-button" title="Close shift" onPress={review} disabled={!online} />
+      )}
+      {!online ? <T variant="muted">You are offline. Connect to close the shift.</T> : null}
+    </Card>
+  );
+}
+
+function ShiftHistory({ stationId, currentId }: { stationId: string; currentId?: ShiftDetail['id'] }) {
+  const t = useTheme();
+  const router = useRouter();
+  const q = useShiftHistory(stationId, 20);
+  const rows = (q.data ?? []).filter((s) => String(s.id) !== String(currentId ?? ''));
+  return (
+    <Section title="Shift history">
+      {q.isPending ? <Loading /> : null}
+      {q.isError && !q.data ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : null}
+      {q.isSuccess && rows.length === 0 ? <Empty text="No earlier shifts." /> : null}
+      {rows.map((s) => (
+        <Card
+          key={String(s.id)}
+          testID={`shift-row-${s.id}`}
+          onPress={() => router.push(`/shift/${s.id}`)}
+          accessibilityLabel={`Shift opened ${formatDateTime(s.opened_at)}, ${s.status}`}
+        >
+          <Row style={{ justifyContent: 'space-between' }}>
+            <T style={{ fontWeight: '800', flex: 1 }}>
+              {formatDateTime(s.opened_at)} – {s.closed_at ? formatDateTime(s.closed_at) : 'now'}
+            </T>
+            <Badge label={s.status.toUpperCase()} color={s.status === 'open' ? t.success : t.textMuted} />
+          </Row>
+          <T variant="muted">
+            {s.opened_by_name ?? '—'}
+            {s.closed_by_name && s.closed_by_name !== s.opened_by_name ? ` → ${s.closed_by_name}` : ''}
+            {s.cash_declared != null ? ` · cash ${formatZmw(s.cash_declared)}` : ''}
+          </T>
+        </Card>
+      ))}
+    </Section>
+  );
+}
+
+function ShiftView({ station }: { station: Station }) {
+  const t = useTheme();
+  const current = useCurrentShift(station.id);
+  const pumps = usePumps(station.id);
+  const [lastClosed, setLastClosed] = useState<ShiftDetail | null>(null);
+  const shift = current.data ?? null;
+  const refetch = () => {
+    current.refetch();
+    pumps.refetch();
+  };
+
+  return (
+    <Screen refreshing={current.isRefetching} onRefresh={refetch}>
+      <OfflineBanner updatedAt={current.dataUpdatedAt || undefined} failed={current.isError && current.data !== undefined} />
+      <StationHeader station={station} />
+
+      {lastClosed ? (
+        <View testID="closed-shift-result" style={{ gap: space.md }}>
+          <Card style={{ borderWidth: 2, borderColor: t.success }}>
+            <T variant="title">Shift closed</T>
+            <T variant="muted">Check the cash difference and unrecorded litres below.</T>
+          </Card>
+          <ShiftSummary shift={lastClosed} testID="closed-shift-summary" />
+          <Button testID="dismiss-closed" title="Done" variant="secondary" onPress={() => setLastClosed(null)} />
+        </View>
+      ) : null}
+
+      {current.isPending ? <Loading label="Loading shift…" /> : null}
+      {current.isError && current.data === undefined ? <ErrorBox error={current.error} onRetry={refetch} /> : null}
+
+      {current.isSuccess || current.data !== undefined ? (
+        shift ? (
+          <>
+            <Section title="Current shift">
+              <ShiftSummary shift={shift} testID="open-shift-summary" />
+              <T variant="small">Meter litres update with each sale while the shift is open.</T>
+            </Section>
+            <CloseShiftForm
+              key={String(shift.id)}
+              station={station}
+              shift={shift}
+              pumps={pumps.data}
+              onClosed={setLastClosed}
+              onConflict={refetch}
+            />
+          </>
+        ) : (
+          <OpenShiftForm station={station} pumps={pumps.data} onConflict={refetch} />
+        )
+      ) : null}
+
+      <ShiftHistory stationId={station.id} currentId={shift?.id} />
+    </Screen>
+  );
+}
+
+export default function ShiftScreen() {
+  return <WithMyStation>{(s) => <ShiftView station={s} />}</WithMyStation>;
+}
+
+/** A past shift's summary (route /shift/[id]). */
+export function ShiftDetailScreen({ id }: { id: string }) {
+  const q = useShift(id);
+  return (
+    <Screen refreshing={q.isRefetching} onRefresh={() => q.refetch()}>
+      <Stack.Screen options={{ title: q.data ? `Shift ${formatDateTime(q.data.opened_at)}` : 'Shift' }} />
+      <OfflineBanner updatedAt={q.dataUpdatedAt || undefined} failed={q.isError && !!q.data} />
+      {q.isPending ? <Loading /> : null}
+      {q.isError && !q.data ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : null}
+      {q.data ? <ShiftSummary shift={q.data} /> : null}
+    </Screen>
+  );
+}

@@ -7,7 +7,15 @@
 export const PRODUCT_CODES = ['PETROL', 'DIESEL', 'KEROSENE', 'JETA1', 'LPG'] as const;
 export type ProductCode = (typeof PRODUCT_CODES)[number];
 
-export type UserRole = 'platform_admin' | 'owner' | 'manager' | 'erb_national' | 'erb_provincial' | 'zra_auditor';
+export type UserRole =
+  | 'platform_admin'
+  | 'owner'
+  | 'manager'
+  /** Station operator / shift supervisor, bound to exactly one station. */
+  | 'operator'
+  | 'erb_national'
+  | 'erb_provincial'
+  | 'zra_auditor';
 export type AlertSeverity = 'info' | 'warning' | 'critical';
 export type Connectivity = 'online' | 'degraded' | 'offline';
 export type FiscalStatus = 'pending' | 'signed' | 'failed' | 'exempt' | 'printed';
@@ -246,4 +254,82 @@ export interface ErbCapPrice {
   province_id: number | null;
   price: number;
   effective_at: string;
+}
+
+/** PATCH /deliveries/:id body (paperwork for a delivery). */
+export interface DeliveryPatch {
+  delivery_note_no?: string | null;
+  supplier?: string | null;
+  invoiced_volume_l?: number | null;
+}
+
+/** A nozzle totaliser reading sent when opening/closing a shift. */
+export interface ShiftReadingInput {
+  pump_no: number;
+  nozzle_no: number;
+  total_volume_l: number;
+  total_amount?: number | null;
+}
+
+export interface ShiftUserRef {
+  id: string;
+  name: string;
+}
+
+export interface ShiftReading {
+  pump_no: number;
+  nozzle_no: number;
+  product_code: string | null;
+  total_volume_l: number;
+  total_amount: number | null;
+  source: 'auto' | 'manual';
+}
+
+/** Per-nozzle shift reconciliation: meter = closing - opening totaliser (live while open). */
+export interface ShiftNozzle {
+  pump_no: number;
+  nozzle_no: number;
+  product_code: string | null;
+  meter_volume_l: number | null;
+  recorded_volume_l: number;
+  recorded_amount: number;
+  tx_count: number;
+  /** Positive = fuel dispensed without a recorded sale. */
+  unrecorded_l: number | null;
+}
+
+export interface ShiftDetail {
+  id: string | number;
+  station_id: string;
+  status: 'open' | 'closed';
+  opened_at: string;
+  opened_by: ShiftUserRef | null;
+  closed_at: string | null;
+  closed_by: ShiftUserRef | null;
+  cash_declared: number | null;
+  notes: string | null;
+  readings: { open: ShiftReading[]; close: ShiftReading[] };
+  summary: {
+    nozzles: ShiftNozzle[];
+    totals: {
+      meter_volume_l: number | null;
+      recorded_volume_l: number;
+      recorded_amount: number;
+      tx_count: number;
+      unrecorded_l: number | null;
+    };
+    /** cash_declared - recorded_amount (negative = short); null while open. */
+    cash_difference: number | null;
+  };
+}
+
+/** GET /stations/:id/shifts rows (newest first). */
+export interface ShiftListItem {
+  id: string | number;
+  status: 'open' | 'closed';
+  opened_at: string;
+  opened_by_name: string | null;
+  closed_at: string | null;
+  closed_by_name: string | null;
+  cash_declared: number | null;
 }

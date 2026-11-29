@@ -90,7 +90,7 @@ export function useAuth(): AuthCtx {
   return c;
 }
 
-export const OWNER_ROLES: UserRole[] = ['owner', 'manager', 'platform_admin'];
+export const OWNER_ROLES: UserRole[] = ['owner', 'manager', 'operator', 'platform_admin'];
 export const ERB_ROLES: UserRole[] = ['erb_national', 'erb_provincial', 'platform_admin'];
 export const ZRA_ROLES: UserRole[] = ['zra_auditor', 'platform_admin'];
 export const ADMIN_ROLES: UserRole[] = ['platform_admin'];
@@ -99,6 +99,7 @@ export function homeFor(role: UserRole | undefined): string {
   switch (role) {
     case 'owner':
     case 'manager':
+    case 'operator':
       return '/dashboard';
     case 'erb_national':
     case 'erb_provincial':

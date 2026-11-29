@@ -27,3 +27,27 @@ export function useCurrentUser(): User | null {
 export function canEditPrices(user: User | null): boolean {
   return user?.role === 'owner' || user?.role === 'platform_admin';
 }
+
+/** Station operators work at a single station and get a station-level app. */
+export function isOperator(user: User | null): boolean {
+  return user?.role === 'operator';
+}
+
+export type TabName = 'index' | 'stations' | 'shift' | 'deliveries' | 'alerts' | 'prices' | 'settings';
+
+/**
+ * Which tabs a user sees. Operators: Forecourt (the index tab), Shift, Deliveries, Alerts,
+ * Settings. Everyone else keeps Home, Stations, Alerts, Prices (owners/admins), Settings.
+ */
+export function visibleTabs(user: User | null): Record<TabName, boolean> {
+  const op = isOperator(user);
+  return {
+    index: true,
+    stations: !op,
+    shift: op,
+    deliveries: op,
+    alerts: true,
+    prices: !op && canEditPrices(user),
+    settings: true,
+  };
+}

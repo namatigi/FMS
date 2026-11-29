@@ -12,6 +12,7 @@ import { font, radius, space, TAP, useTheme } from '../theme';
 const ROLE_LABEL: Record<string, string> = {
   owner: 'Owner',
   manager: 'Station manager',
+  operator: 'Station operator',
   platform_admin: 'Platform admin',
   erb_national: 'ERB (national)',
   erb_provincial: 'ERB (provincial)',

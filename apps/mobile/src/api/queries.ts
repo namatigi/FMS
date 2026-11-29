@@ -7,12 +7,16 @@ import type {
   Alert,
   DashboardOverview,
   Delivery,
+  DeliveryPatch,
   ErbCapPrice,
   ListResponse,
   PriceUpdateRequest,
   PriceUpdateResponse,
   Pump,
   SalesSummaryRow,
+  ShiftDetail,
+  ShiftListItem,
+  ShiftReadingInput,
   Station,
   StationDetail,
   StockoutRow,
@@ -34,6 +38,11 @@ export const qk = {
   stockout: (id: string) => ['station', id, 'stockout'] as const,
   alerts: (status: 'open' | 'all', stationId?: string) => ['alerts', status, stationId ?? 'any'] as const,
   erbCaps: ['erb-caps'] as const,
+  /** Prefix of every shift query of a station (current + history). */
+  stationShifts: (id: string) => ['station', id, 'shifts'] as const,
+  currentShift: (id: string) => ['station', id, 'shifts', 'current'] as const,
+  shiftHistory: (id: string, limit: number) => ['station', id, 'shifts', 'list', limit] as const,
+  shift: (shiftId: string) => ['shift', shiftId] as const,
 };
 
 /** Accept either a bare array or a {items} envelope. */
@@ -231,6 +240,109 @@ export function useUpdatePrices(stationId: string) {
       api.request<PriceUpdateResponse>(`/stations/${stationId}/prices`, { method: 'PUT', body }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: qk.station(stationId) });
+    },
+  });
+}
+
+/**
+ * The operator's station: an operator is bound to one station and GET /stations returns only it.
+ * (For other roles this is simply the first station they can see.)
+ */
+export function useMyStation() {
+  const q = useStations('');
+  return { ...q, station: q.data?.[0] ?? null };
+}
+
+export function useUpdateDelivery(stationId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: Delivery['id']; body: DeliveryPatch }) =>
+      api.request<Partial<Delivery>>(`/deliveries/${id}`, { method: 'PATCH', body }),
+    onSuccess: (updated, { id, body }) => {
+      // The PATCH response omits start/end volumes, so merge rather than replace.
+      qc.setQueryData<Delivery[]>(qk.deliveries(stationId), (list) =>
+        list?.map((d) => (String(d.id) === String(id) ? { ...d, ...body, ...(updated ?? {}) } : d)),
+      );
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: qk.deliveries(stationId) });
+    },
+  });
+}
+
+/** The open shift with its running summary, or null. */
+export function useCurrentShift(stationId: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: qk.currentShift(stationId),
+    queryFn: async () => (await api.get<{ shift: ShiftDetail | null }>(`/stations/${stationId}/shifts/current`)).shift ?? null,
+    enabled: !!stationId,
+    refetchInterval: AUTO_REFRESH_MS,
+  });
+}
+
+export function useShiftHistory(stationId: string, limit = 20) {
+  const api = useApi();
+  return useQuery({
+    queryKey: qk.shiftHistory(stationId, limit),
+    queryFn: async () =>
+      unwrapList(await api.get<ShiftListItem[] | ListResponse<ShiftListItem>>(`/stations/${stationId}/shifts`, { limit })),
+    enabled: !!stationId,
+  });
+}
+
+export function useShift(shiftId: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: qk.shift(shiftId),
+    queryFn: () => api.get<ShiftDetail>(`/shifts/${shiftId}`),
+    enabled: !!shiftId,
+  });
+}
+
+export interface OpenShiftBody {
+  readings?: ShiftReadingInput[];
+  notes?: string;
+}
+
+export interface CloseShiftBody {
+  readings?: ShiftReadingInput[];
+  cash_declared?: number;
+  notes?: string;
+}
+
+/** Opens a shift. 409 `shift_already_open` when another device opened one first. */
+export function useOpenShift(stationId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: OpenShiftBody) =>
+      api.request<ShiftDetail>(`/stations/${stationId}/shifts`, { method: 'POST', body }),
+    onSuccess: (shift) => {
+      qc.setQueryData(qk.currentShift(stationId), shift);
+      qc.setQueryData(qk.shift(String(shift.id)), shift);
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: qk.stationShifts(stationId) });
+    },
+  });
+}
+
+/** Closes a shift. 409 `shift_not_open` when it was already closed (e.g. on another device). */
+export function useCloseShift(stationId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ shiftId, body }: { shiftId: ShiftDetail['id']; body: CloseShiftBody }) =>
+      api.request<ShiftDetail>(`/shifts/${shiftId}/close`, { method: 'POST', body }),
+    onSuccess: (shift) => {
+      qc.setQueryData(qk.currentShift(stationId), null);
+      qc.setQueryData(qk.shift(String(shift.id)), shift);
+    },
+    onSettled: (_d, _e, { shiftId }) => {
+      qc.invalidateQueries({ queryKey: qk.stationShifts(stationId) });
+      qc.invalidateQueries({ queryKey: qk.shift(String(shiftId)) });
     },
   });
 }

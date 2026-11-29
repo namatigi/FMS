@@ -45,7 +45,7 @@ export default function Stations({ defaultView = 'list' }: { defaultView?: 'list
           <Field label="Search">
             {(id) => <input id={id} type="search" placeholder="Name, code or town" value={q} onChange={(e) => setQ(e.target.value)} />}
           </Field>
-          {user?.role !== 'manager' && (
+          {user?.role !== 'manager' && user?.role !== 'operator' && (
             <Field label="Province">
               {(id) => (
                 <select id={id} value={province} onChange={(e) => setProvince(e.target.value)}>

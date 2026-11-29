@@ -243,7 +243,7 @@ export const MANAGER_STATIONS: Record<string, string[]> = { 'u-manager': [STATIO
 export function visibleStations(u: User) {
   const role: UserRole = u.role;
   if (role === 'owner') return STATIONS.filter((s) => s.company_id === u.company_id);
-  if (role === 'manager') return STATIONS.filter((s) => MANAGER_STATIONS[u.id]?.includes(s.id));
+  if (role === 'manager' || role === 'operator') return STATIONS.filter((s) => MANAGER_STATIONS[u.id]?.includes(s.id));
   if (role === 'erb_provincial') return STATIONS.filter((s) => s.province_id === u.province_id);
   return STATIONS;
 }

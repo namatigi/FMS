@@ -132,10 +132,11 @@ export const ENTITIES: EntityDef[] = [
       { name: 'full_name', label: 'Full name', type: 'text', required: true },
       { name: 'phone', label: 'Phone', type: 'text', hidden: true },
       { name: 'role', label: 'Role', type: 'select', required: true, options: ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] })) },
-      { name: 'company_id', label: 'Company', type: 'select', required: true, ref: { entity: 'companies', label: (r) => String(r.name) }, show: (f) => f.role === 'owner' || f.role === 'manager' },
+      { name: 'company_id', label: 'Company', type: 'select', required: true, ref: { entity: 'companies', label: (r) => String(r.name) }, show: (f) => f.role === 'owner' || f.role === 'manager' || f.role === 'operator' },
       { name: 'province_id', label: 'Province', type: 'select', required: true, options: provinceOpts, show: (f) => f.role === 'erb_provincial' },
       {
-        name: 'station_ids', label: 'Stations managed', type: 'multi', hidden: true, show: (f) => f.role === 'manager',
+        name: 'station_ids', label: 'Stations managed', type: 'multi', hidden: true, show: (f) => f.role === 'manager' || f.role === 'operator',
+        hint: 'Station operators work at exactly one station.',
         ref: { entity: 'stations', label: (r) => `${r.code} · ${r.name}`, filter: (r, f) => !f.company_id || String(r.company_id) === String(f.company_id) },
       },
       { name: 'password', label: 'Initial password', type: 'password', required: true, createOnly: true, hint: 'At least 10 characters. The user should change it at first login.', hidden: true },

@@ -78,12 +78,13 @@ def _on_db_error(request: HttpRequest, exc: DatabaseError):
 
 # --------------------------------------------------------------- routers
 # Each module defines `router = Router()`; prefixes match the Fastify registration.
-from .routes import admin, alerts, auth, dashboard, fiscal, partner, regulator, stations, stream
+from .routes import admin, alerts, auth, dashboard, fiscal, partner, regulator, shifts, stations, stream
 
 v1 = Router()
 v1.add_router("", auth.router)
 v1.add_router("", dashboard.router)
 v1.add_router("", stations.router)
+v1.add_router("", shifts.router)
 v1.add_router("", alerts.router)
 v1.add_router("", fiscal.router)
 v1.add_router("", stream.router)
