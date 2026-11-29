@@ -13,7 +13,7 @@ export function WithMyStation({ children }: { children: (station: Station) => Re
   const q = useMyStation();
   if (q.station) return <>{children(q.station)}</>;
   return (
-    <Screen refreshing={q.isRefetching} onRefresh={() => q.refetch()}>
+    <Screen refreshing={q.isRefetching} onRefresh={() => q.refetch()} updatedAt={q.dataUpdatedAt || undefined}>
       <OfflineBanner updatedAt={q.dataUpdatedAt || undefined} failed={q.isError} />
       {q.isPending ? <Loading label="Loading your station…" /> : null}
       {q.isError ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : null}

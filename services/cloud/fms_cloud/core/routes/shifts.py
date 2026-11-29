@@ -138,7 +138,11 @@ def shift_detail(db: Conn, shift_id: int) -> dict[str, Any] | None:
     # Recorded sales in the shift window (up to now while the shift is open).
     sales = db.query(
         f"""SELECT pump_no, nozzle_no, max(product_code) AS product_code, count(*) AS tx_count,
-                   coalesce(sum(volume_l), 0) AS volume_l, coalesce(sum(amount), 0) AS amount
+                   coalesce(sum(volume_l), 0) AS volume_l, coalesce(sum(amount), 0) AS amount,
+                   coalesce(sum(amount) FILTER (WHERE payment_type = 'mobile_money'), 0) AS mobile_money,
+                   coalesce(sum(amount) FILTER (WHERE payment_type = 'card'), 0) AS card,
+                   coalesce(sum(amount) FILTER (WHERE payment_type = 'cash'), 0) AS cash,
+                   count(*) FILTER (WHERE payment_type IS NOT NULL) AS tagged_count
               FROM fms.pump_transactions
              WHERE station_id = $1 AND ended_at > $2 AND ended_at <= {"$3" if s["closed_at"] else "now()"}
              GROUP BY pump_no, nozzle_no""",
@@ -180,6 +184,13 @@ def shift_detail(db: Conn, shift_id: int) -> dict[str, Any] | None:
         tot["unrecorded_l"] += unrec or 0
     totals = {k: (v if k == "tx_count" else round_(v, 2 if k == "recorded_amount" else 3)) for k, v in tot.items()}
     pay = payments(s["cash_declared"], s["mobile_money_declared"], s["card_declared"], totals["recorded_amount"])
+    # Sales tagged by payment type during the shift (migration 011): a guide for the declaration.
+    pay["tagged"] = {
+        "cash": round_(sum(float(r["cash"]) for r in sales), 2),
+        "mobile_money": round_(sum(float(r["mobile_money"]) for r in sales), 2),
+        "card": round_(sum(float(r["card"]) for r in sales), 2),
+        "tx_count": sum(int(r["tagged_count"]) for r in sales),
+    }
 
     def strip(r: dict[str, Any]) -> dict[str, Any]:
         return {k: r[k] for k in ("pump_no", "nozzle_no", "product_code", "total_volume_l", "total_amount", "source")}

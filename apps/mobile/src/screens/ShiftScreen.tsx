@@ -1,6 +1,6 @@
 import { Stack, useRouter } from 'expo-router';
-import React, { useEffect, useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
 import { ApiError, errorMessage } from '../api/client';
 import { useCloseShift, useCurrentShift, useOpenShift, usePumps, useShift, useShiftHistory, useSinceLastShift } from '../api/queries';
 import type { Pump, ShiftApproval, ShiftDetail, Station } from '../api/types';
@@ -88,6 +88,11 @@ function useReadingsEntry(pumps: Pump[] | undefined, refresh?: () => void) {
     if (on) refresh?.(); // show the totalisers as they are now, not the cached copy
   };
   const edit = (key: string, v: string) => setEdits((cur) => ({ ...cur, [key]: v }));
+  /** Back to the value the pump reported. */
+  const reset = (key: string) => {
+    setEdits(({ [key]: _drop, ...rest }) => rest);
+    setErrors(({ [key]: _gone, ...rest }) => rest);
+  };
   /** Readings to send (undefined = all automatic), or null when some input is invalid. */
   const collect = () => {
     if (!refs) return undefined;
@@ -96,37 +101,70 @@ function useReadingsEntry(pumps: Pump[] | undefined, refresh?: () => void) {
     if (Object.keys(res.errors).length) return null;
     return res.readings.length ? res.readings : undefined;
   };
-  return { refs, values, edit, edited: (key: string) => key in edits, errors, enabled, setEnabled, collect };
+  return { refs, values, edit, reset, edited: (key: string) => key in edits, editedCount: Object.keys(edits).length, errors, enabled, setEnabled, collect };
 }
 
+/**
+ * Faster entry walking the forecourt: the keyboard's Next key moves to the following nozzle, focusing
+ * a field selects its value so typing replaces it, and an edited field can go back to the pump value.
+ */
 function ReadingsEditor({ entry, phase }: { entry: ReturnType<typeof useReadingsEntry>; phase: 'open' | 'close' }) {
+  const t = useTheme();
+  const inputs = useRef<(React.ComponentRef<typeof TextInput> | null)[]>([]);
   if (!entry.refs) return null;
   if (!entry.refs.length) return <Empty text="No pumps reported yet; readings will be taken automatically." />;
+  const last = entry.refs.length - 1;
   return (
     <View style={{ gap: space.md }}>
       <T variant="muted">
         Each nozzle shows its current totaliser, as on the pump display, and updates as sales come in. Change only a
-        nozzle whose pump display shows something different; the others are recorded as shown.
+        nozzle whose pump display shows something different; the others are recorded as shown. Use Next on the
+        keyboard to go from nozzle to nozzle.
       </T>
-      {entry.refs.map((r) => (
+      <T variant="small" testID={`${phase}-readings-progress`}>
+        {entry.editedCount
+          ? `${entry.editedCount} of ${entry.refs.length} nozzles changed by you`
+          : `All ${entry.refs.length} nozzles as reported by the pumps`}
+      </T>
+      {entry.refs.map((r, i) => (
         <View key={r.key} style={{ gap: 2 }}>
           <Field
+            ref={(el) => {
+              inputs.current[i] = el;
+            }}
             testID={`${phase}-reading-${r.key}`}
             label={`${r.label} (litres)`}
             keyboardType="decimal-pad"
             inputMode="decimal"
+            selectTextOnFocus
+            returnKeyType={i < last ? 'next' : 'done'}
+            submitBehavior={i < last ? 'submit' : 'blurAndSubmit'}
+            onSubmitEditing={() => inputs.current[i + 1]?.focus()}
             value={entry.values[r.key] ?? ''}
             placeholder="Totaliser litres"
             error={entry.errors[r.key]}
             onChangeText={(v) => entry.edit(r.key, v)}
           />
-          <T variant="small" testID={`${phase}-reading-${r.key}-asof`}>
-            {entry.edited(r.key)
-              ? 'Entered by you'
-              : r.asOf
-                ? `Pump display as at ${formatTimeHHMM(r.asOf)}`
-                : 'No sale reported yet'}
-          </T>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <T variant="small" testID={`${phase}-reading-${r.key}-asof`} style={{ flex: 1 }}>
+              {entry.edited(r.key)
+                ? 'Entered by you'
+                : r.asOf
+                  ? `Pump display as at ${formatTimeHHMM(r.asOf)}`
+                  : 'No sale reported yet'}
+            </T>
+            {entry.edited(r.key) ? (
+              <Pressable
+                testID={`${phase}-reading-${r.key}-reset`}
+                accessibilityRole="button"
+                accessibilityLabel={`Use the pump value for ${r.label}`}
+                onPress={() => entry.reset(r.key)}
+                hitSlop={12}
+              >
+                <T color={t.primary} style={{ fontWeight: '700' }}>Use pump value</T>
+              </Pressable>
+            ) : null}
+          </Row>
         </View>
       ))}
     </View>
@@ -442,6 +480,27 @@ function CloseShiftForm({
           {nonCashError}
         </T>
       ) : null}
+      {(() => {
+        // Sales tagged as mobile money / card in the app during the shift: a guide, not the declaration.
+        const tagged = shift.summary.payments?.tagged;
+        if (!tagged || !(tagged.mobile_money || tagged.card)) return null;
+        const fill = () => {
+          setMomo(tagged.mobile_money ? tagged.mobile_money.toFixed(2) : '');
+          setCard(tagged.card ? tagged.card.toFixed(2) : '');
+          setNonCashError(null);
+          setConfirm(null);
+        };
+        return (
+          <Row style={{ justifyContent: 'space-between' }}>
+            <T variant="small" style={{ flex: 1 }} testID="close-tagged">
+              Tagged in the app: mobile money {formatZmw(tagged.mobile_money)} · card {formatZmw(tagged.card)}
+            </T>
+            <Pressable testID="close-use-tagged" accessibilityRole="button" onPress={fill} hitSlop={12}>
+              <T color={t.primary} style={{ fontWeight: '700' }}>Use these</T>
+            </Pressable>
+          </Row>
+        );
+      })()}
 
       <Field
         testID="close-cash"
@@ -650,6 +709,17 @@ function ShiftHistory({ stationId, currentId }: { stationId: string; currentId?:
             </T>
             <Badge label={s.status.toUpperCase()} color={s.status === 'open' ? t.success : t.textMuted} />
           </Row>
+          {s.status === 'closed' && s.cash_difference != null ? (
+            (() => {
+              const d = cashDiffStyle(t, s.cash_difference);
+              return (
+                <Row>
+                  <Badge label={`${d.icon} ${d.label}`.toUpperCase()} color={d.color} testID={`shift-row-${s.id}-result`} />
+                  {s.recorded_amount != null ? <T variant="small">sales {formatZmw(s.recorded_amount)}</T> : null}
+                </Row>
+              );
+            })()
+          ) : null}
           <T variant="muted">
             {s.opened_by_name ?? '—'}
             {s.closed_by_name && s.closed_by_name !== s.opened_by_name ? ` → ${s.closed_by_name}` : ''}
@@ -677,7 +747,7 @@ function ShiftView({ station }: { station: Station }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
-      <Screen refreshing={current.isRefetching} onRefresh={refetch}>
+      <Screen refreshing={current.isRefetching} onRefresh={refetch} updatedAt={current.dataUpdatedAt || undefined}>
         <OfflineBanner updatedAt={current.dataUpdatedAt || undefined} failed={current.isError && current.data !== undefined} />
         <StationHeader station={station} />
 
@@ -747,7 +817,7 @@ export default function ShiftScreen() {
 export function ShiftDetailScreen({ id }: { id: string }) {
   const q = useShift(id);
   return (
-    <Screen refreshing={q.isRefetching} onRefresh={() => q.refetch()}>
+    <Screen refreshing={q.isRefetching} onRefresh={() => q.refetch()} updatedAt={q.dataUpdatedAt || undefined}>
       <Stack.Screen options={{ title: q.data ? `Shift ${formatDateTime(q.data.opened_at)}` : 'Shift' }} />
       <OfflineBanner updatedAt={q.dataUpdatedAt || undefined} failed={q.isError && !!q.data} />
       {q.isPending ? <Loading /> : null}

@@ -197,6 +197,29 @@ test('reprint endpoint on the local UI', async () => {
   assert.equal(missing.statusCode, 404);
 });
 
+test('cloud reprint command prints the signed receipt again and acks the outcome', async () => {
+  await upload([pumpTx()]);
+  await drainPipeline();
+  const row = (await gw.pool.query(
+    `SELECT f.invoice_no, t.pump_no, t.pts_transaction_no, t.ended_at FROM edge.fiscal_receipts f JOIN edge.transactions t ON t.id = f.transaction_id`,
+  )).rows[0];
+  await gw.commands.receive([{
+    id: 'cmd-reprint-1', type: 'reprint', invoice_no: row.invoice_no,
+    pump_no: row.pump_no, pts_transaction_no: row.pts_transaction_no, tx_ended_at: new Date(row.ended_at).toISOString(),
+  }]);
+  assert.equal(printer.printed.length, 2);
+  assert.equal(printer.printed[1].invoice_no, row.invoice_no);
+  const acks = (await gw.pool.query(`SELECT data->>'status' s FROM edge.outbox WHERE kind = 'command_ack' AND data->>'command_id' = 'cmd-reprint-1' ORDER BY seq`)).rows.map((r) => r.s);
+  assert.deepEqual(acks, ['received', 'applied']);
+
+  // a receipt this gateway never signed: failed, nothing printed
+  await gw.commands.receive([{ id: 'cmd-reprint-2', type: 'reprint', invoice_no: 'NOPE', pump_no: 9, pts_transaction_no: 1, tx_ended_at: new Date().toISOString() }]);
+  assert.equal(printer.printed.length, 2);
+  const failed = (await gw.pool.query(`SELECT status, result FROM edge.commands_applied WHERE id = 'cmd-reprint-2'`)).rows[0];
+  assert.equal(failed.status, 'failed');
+  assert.match(failed.result.error, /not found/);
+});
+
 test('worker loop picks up new sales automatically (kick)', async () => {
   gw.pipeline.start();
   try {

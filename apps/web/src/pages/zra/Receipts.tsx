@@ -4,11 +4,11 @@ import { api } from '../../api/endpoints';
 import { asItems } from '../../api/client';
 import { formatDateTime, formatLitres, formatZMW, lusakaDate, lusakaDayEndISO, lusakaDayStartISO } from '../../lib/format';
 import { downloadBlob, toCsv } from '../../lib/csv';
-import { productLabel, type FiscalReceipt } from '../../types';
+import { productLabel, type FiscalReceipt, type ReprintStatus } from '../../types';
 import { Badge, Card, DateRange, Field, FiscalBadge, Kpi, PageHeader, QueryView } from '../../components/ui';
 import { DataTable } from '../../components/DataTable';
 import TransactionsTab from '../station/TransactionsTab';
-import { ReceiptQrModal } from './ReceiptQr';
+import { newestReprint, ReceiptQrModal, reprintPending } from './ReceiptQr';
 
 function StationPicker({ value, onChange, allowAll = true }: { value: string; onChange: (v: string) => void; allowAll?: boolean }) {
   const q = useQuery({ queryKey: ['stations', 'all'], queryFn: () => api.stations(), staleTime: 300_000 });
@@ -32,13 +32,22 @@ export default function Receipts() {
   const [station, setStation] = useState('');
   const [status, setStatus] = useState('');
   const [range, setRange] = useState({ from: lusakaDate(-1), to: lusakaDate(0) });
-  const [open, setOpen] = useState<FiscalReceipt | null>(null);
+  const [openId, setOpenId] = useState<FiscalReceipt['id'] | null>(null);
+  const [sent, setSent] = useState<{ id: FiscalReceipt['id']; status: ReprintStatus } | null>(null);
   const q = useQuery({
     queryKey: ['fiscal', station, status, range],
     queryFn: async () =>
       asItems<FiscalReceipt>(await api.receipts({ station_id: station || undefined, status: status || undefined, from: lusakaDayStartISO(range.from), to: lusakaDayEndISO(range.to) })),
     placeholderData: (p) => p,
+    // while a reprint is on its way to the station, follow its status
+    refetchInterval: (query) => {
+      if (openId == null) return false;
+      const r = (query.state.data ?? []).find((x) => x.id === openId);
+      const mine = sent && sent.id === openId ? sent.status : null;
+      return reprintPending(newestReprint(r?.last_reprint, mine)) ? 5000 : false;
+    },
   });
+  const open = openId == null ? null : (q.data ?? []).find((r) => r.id === openId) ?? null;
   const counts = useMemo(() => {
     const c: Record<string, number> = {};
     (q.data ?? []).forEach((r) => (c[r.status] = (c[r.status] ?? 0) + 1));
@@ -103,7 +112,7 @@ export default function Receipts() {
                     r.last_error ? (
                       <span className="text-bad small">{r.last_error}</span>
                     ) : r.zra_qr_url ? (
-                      <button type="button" className="btn btn-sm" onClick={() => setOpen(r)} aria-label={`Show QR code for receipt ${r.zra_rcpt_no ?? r.invoice_no}`}>
+                      <button type="button" className="btn btn-sm" onClick={() => setOpenId(r.id)} aria-label={`Show QR code for receipt ${r.zra_rcpt_no ?? r.invoice_no}`}>
                         QR
                       </button>
                     ) : (
@@ -115,7 +124,14 @@ export default function Receipts() {
           )}
         </QueryView>
       </Card>
-      {open && <ReceiptQrModal receipt={open} onClose={() => setOpen(null)} />}
+      {open && (
+        <ReceiptQrModal
+          receipt={open}
+          onClose={() => setOpenId(null)}
+          sent={sent && sent.id === open.id ? sent.status : null}
+          onSent={(s) => setSent({ id: open.id, status: s })}
+        />
+      )}
     </>
   );
 }

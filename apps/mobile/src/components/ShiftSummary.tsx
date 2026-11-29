@@ -63,13 +63,16 @@ function GapNotice({ gap }: { gap: ShiftGap | null | undefined }) {
   );
 }
 
-/** Short (negative) = danger, over = warning, balanced = success. */
-export function cashDiffStyle(t: Palette, diff: number | null | undefined): { label: string; color: string } {
+/**
+ * Short (negative) = danger, over = warning, balanced = success. `icon` repeats the meaning
+ * without colour (▼ short, ▲ over, ✓ balanced) for colour-blind users and sunlight glare.
+ */
+export function cashDiffStyle(t: Palette, diff: number | null | undefined): { label: string; color: string; icon: string } {
   const n = toNum(diff);
-  if (n === null) return { label: '—', color: t.textMuted };
-  if (Math.abs(n) < 0.005) return { label: 'Balanced', color: t.success };
-  if (n < 0) return { label: `Short ${formatZmw(Math.abs(n))}`, color: t.danger };
-  return { label: `Over ${formatZmw(n)}`, color: t.warning };
+  if (n === null) return { label: '—', color: t.textMuted, icon: '' };
+  if (Math.abs(n) < 0.005) return { label: 'Balanced', color: t.success, icon: '✓' };
+  if (n < 0) return { label: `Short ${formatZmw(Math.abs(n))}`, color: t.danger, icon: '▼' };
+  return { label: `Over ${formatZmw(n)}`, color: t.warning, icon: '▲' };
 }
 
 /** Where a stored totaliser reading came from. */

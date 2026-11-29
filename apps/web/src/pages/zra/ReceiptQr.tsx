@@ -1,7 +1,79 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import QRCode from 'qrcode';
-import { productLabel, type FiscalReceipt, type FiscalSaleLine } from '../../types';
+import { api } from '../../api/endpoints';
+import { ApiError } from '../../api/client';
+import { useAuth } from '../../auth/AuthContext';
+import { formatTime } from '../../lib/format';
+import { productLabel, type FiscalReceipt, type FiscalSaleLine, type ReprintStatus, type UserRole } from '../../types';
 import { Modal } from '../../components/ui';
+
+/** Station staff and their owner can reprint for a customer; regulators only read. */
+const REPRINTERS: UserRole[] = ['platform_admin', 'owner', 'manager', 'operator'];
+const REPRINT_PENDING: ReprintStatus['status'][] = ['queued', 'delivered', 'received'];
+
+/**
+ * The newer of two reprint states. Right after a reprint is sent the receipts list (read from a
+ * replica) may not show it yet, so the response of the request itself is kept until the list catches up.
+ */
+export function newestReprint(a?: ReprintStatus | null, b?: ReprintStatus | null): ReprintStatus | null {
+  if (!a) return b ?? null;
+  if (!b) return a;
+  if (a.command_id === b.command_id) return a; // same request: the list has the outcome
+  return new Date(a.requested_at).getTime() >= new Date(b.requested_at).getTime() ? a : b;
+}
+
+export function reprintPending(rp: ReprintStatus | null | undefined): boolean {
+  return !!rp && REPRINT_PENDING.includes(rp.status);
+}
+
+/** What happened to the latest reprint, in words. */
+export function reprintLabel(rp: ReprintStatus): string {
+  const at = formatTime(rp.requested_at);
+  switch (rp.status) {
+    case 'queued':
+      return `Reprint requested at ${at}: waiting for the station to collect it`;
+    case 'delivered':
+    case 'received':
+      return `Reprint requested at ${at}: the station is printing it`;
+    case 'applied':
+      return `Reprinted at the station (requested ${at})`;
+    case 'expired':
+      return `Reprint requested at ${at} was not collected by the station in time`;
+    default:
+      return `Reprint requested at ${at} failed${rp.error ? `: ${rp.error}` : ''}`;
+  }
+}
+
+function ReprintControl({ receipt: r, sent, onSent }: { receipt: FiscalReceipt; sent?: ReprintStatus | null; onSent?: (s: ReprintStatus) => void }) {
+  const { user } = useAuth();
+  const qc = useQueryClient();
+  const m = useMutation({
+    mutationFn: () => api.reprintReceipt(r.id),
+    onSuccess: (s) => {
+      onSent?.(s);
+      qc.invalidateQueries({ queryKey: ['fiscal'] });
+    },
+  });
+  if (!user || !REPRINTERS.includes(user.role) || !r.zra_signature) return null;
+  if (r.connection_mode && r.connection_mode !== 'edge') {
+    return <span className="muted small">No receipt printer: this station reports directly to the cloud.</span>;
+  }
+  const latest = newestReprint(r.last_reprint, sent ?? m.data);
+  const pending = reprintPending(latest);
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+      <button type="button" className="btn btn-primary" onClick={() => m.mutate()} disabled={m.isPending || pending} data-testid="reprint-button">
+        {m.isPending ? 'Sending…' : 'Reprint at station'}
+      </button>
+      {m.isError ? (
+        <span className="text-bad small" role="alert">{m.error instanceof ApiError ? m.error.message : 'Could not send the reprint'}</span>
+      ) : latest ? (
+        <span className="small" role="status" data-testid="reprint-status">{reprintLabel(latest)}</span>
+      ) : null}
+    </span>
+  );
+}
 
 /** The receipt's ZRA verification link as a scannable QR code (PNG data URL). */
 export function QrImage({ url, size = 160 }: { url: string; size?: number }) {
@@ -94,7 +166,18 @@ function Pair({ k, v, big }: { k: ReactNode; v: ReactNode; big?: boolean }) {
 }
 
 /** A fiscal receipt laid out like the printed legal receipt: issuer, receipt data, sale, totals, then the QR code. */
-export function ReceiptQrModal({ receipt: r, onClose }: { receipt: FiscalReceipt; onClose: () => void }) {
+export function ReceiptQrModal({
+  receipt: r,
+  onClose,
+  sent,
+  onSent,
+}: {
+  receipt: FiscalReceipt;
+  onClose: () => void;
+  /** A reprint just requested from this page (until the list shows it). */
+  sent?: ReprintStatus | null;
+  onSent?: (s: ReprintStatus) => void;
+}) {
   const lines = receiptLines(r);
   const totals = receiptTotals(lines);
   const { date, time } = stationDateTime(r.tx_ended_at);
@@ -105,11 +188,14 @@ export function ReceiptQrModal({ receipt: r, onClose }: { receipt: FiscalReceipt
       title={`Fiscal receipt ${r.zra_rcpt_no ?? ''}`.trim()}
       onClose={onClose}
       footer={
-        r.zra_qr_url ? (
-          <a className="btn" href={r.zra_qr_url} target="_blank" rel="noreferrer noopener">
-            Open verification page
-          </a>
-        ) : undefined
+        <>
+          <ReprintControl receipt={r} sent={sent} onSent={onSent} />
+          {r.zra_qr_url ? (
+            <a className="btn" href={r.zra_qr_url} target="_blank" rel="noreferrer noopener">
+              Open verification page
+            </a>
+          ) : null}
+        </>
       }
     >
       <div style={paper} data-testid="legal-receipt">

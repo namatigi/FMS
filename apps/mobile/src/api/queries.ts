@@ -9,7 +9,10 @@ import type {
   Delivery,
   DeliveryPatch,
   ErbCapPrice,
+  FiscalReceipt,
   ListResponse,
+  PaymentType,
+  ReprintStatus,
   PriceUpdateRequest,
   PriceUpdateResponse,
   Pump,
@@ -45,6 +48,8 @@ export const qk = {
   currentShift: (id: string) => ['station', id, 'shifts', 'current'] as const,
   shiftHistory: (id: string, limit: number) => ['station', id, 'shifts', 'list', limit] as const,
   shift: (shiftId: string) => ['shift', shiftId] as const,
+  receipt: (stationId: string, pumpNo: number, txNo: number | undefined, endedAt: string) =>
+    ['station', stationId, 'receipt', pumpNo, txNo ?? 'none', endedAt] as const,
 };
 
 /** Accept either a bare array or a {items} envelope. */
@@ -114,6 +119,86 @@ export function useTodayTransactions(id: string, limit = 25) {
       unwrapList(await api.get<ListResponse<Transaction>>(`/stations/${id}/transactions`, { from, to, limit })),
     enabled: !!id,
     refetchInterval: AUTO_REFRESH_MS,
+  });
+}
+
+const REPRINT_PENDING: ReprintStatus['status'][] = ['queued', 'delivered', 'received'];
+
+/**
+ * The newer of two reprint states. Right after a reprint is sent the receipt (read from a replica)
+ * may not show it yet, so the response of the request itself is kept until the receipt catches up.
+ */
+export function newestReprint(a?: ReprintStatus | null, b?: ReprintStatus | null): ReprintStatus | null {
+  if (!a) return b ?? null;
+  if (!b) return a;
+  if (a.command_id === b.command_id) return a;
+  return new Date(a.requested_at).getTime() >= new Date(b.requested_at).getTime() ? a : b;
+}
+
+export function reprintPending(rp: ReprintStatus | null | undefined): boolean {
+  return !!rp && REPRINT_PENDING.includes(rp.status);
+}
+
+/** The ZRA receipt of a sale (null until the sale has one). Polls while a reprint is on its way. */
+export function useReceipt(stationId: string, tx: Transaction | null, sent?: ReprintStatus | null) {
+  const api = useApi();
+  return useQuery({
+    queryKey: qk.receipt(stationId, tx?.pump_no ?? 0, tx?.pts_transaction_no, tx?.ended_at ?? ''),
+    queryFn: async () => {
+      const at = new Date(tx!.ended_at).getTime();
+      const items = unwrapList(
+        await api.get<ListResponse<FiscalReceipt>>('/fiscal/receipts', {
+          station_id: stationId,
+          pump_no: tx!.pump_no,
+          pts_transaction_no: tx!.pts_transaction_no,
+          from: new Date(at - 1000).toISOString(),
+          to: new Date(at + 1000).toISOString(),
+          limit: 5,
+        }),
+      );
+      return items.find((r) => r.tx_ended_at && Math.abs(new Date(r.tx_ended_at).getTime() - at) < 1000) ?? null;
+    },
+    enabled: !!stationId && !!tx && tx.pts_transaction_no != null,
+    refetchInterval: (q) => (reprintPending(newestReprint(q.state.data?.last_reprint, sent)) ? 5000 : false),
+  });
+}
+
+/** Ask the station's printer to reprint a signed receipt (edge stations only). */
+export function useReprintReceipt(stationId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (receiptId: FiscalReceipt['id']) =>
+      api.request<ReprintStatus>(`/fiscal/receipts/${receiptId}/reprint`, { method: 'POST', body: {} }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['station', stationId, 'receipt'] }),
+  });
+}
+
+export interface PaymentTagResult {
+  id: Transaction['id'];
+  payment_type: PaymentType | null;
+  fiscal_status: string;
+  zra_rcpt_no: string | null;
+  receipt_payment_type: string | null;
+}
+
+/** Tag a sale as paid by cash, card or mobile money (null clears it). */
+export function useTagPayment(stationId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ txId, payment_type }: { txId: Transaction['id']; payment_type: PaymentType | null }) =>
+      api.request<PaymentTagResult>(`/stations/${stationId}/transactions/${txId}/payment`, { method: 'PUT', body: { payment_type } }),
+    onSuccess: (r) => {
+      // update the sale in every cached transactions list of the station
+      qc.setQueriesData<Transaction[]>({ queryKey: ['station', stationId, 'transactions'] }, (list) =>
+        list?.map((t) => (String(t.id) === String(r.id) ? { ...t, payment_type: r.payment_type } : t)),
+      );
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ['station', stationId, 'receipt'] });
+      qc.invalidateQueries({ queryKey: qk.stationShifts(stationId) });
+    },
   });
 }
 

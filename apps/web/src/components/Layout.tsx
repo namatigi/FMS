@@ -28,6 +28,8 @@ const NAV: NavGroup[] = [
       { to: '/stations', label: 'Stations', roles: [...OWN, 'zra_auditor'], end: true },
       { to: '/stations/map', label: 'Station map', roles: OWN },
       { to: '/alerts', label: 'Alerts', roles: OWN },
+      // Station staff reprint receipts for customers; the platform admin finds the same page under ZRA.
+      { to: '/receipts', label: 'Fiscal receipts', roles: ['owner', 'manager', 'operator'] },
     ],
   },
   {

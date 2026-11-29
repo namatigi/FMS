@@ -5,7 +5,7 @@ import { useCurrentUser } from '../api/ApiContext';
 import { useOverview } from '../api/queries';
 import { FillBar, HBarChart } from '../components/charts';
 import { Badge, Card, Empty, ErrorBox, Loading, OfflineBanner, Row, Screen, Section, StatTile, T } from '../components/ui';
-import { formatLitres, formatNumber, formatPct, formatTimeHHMM, formatZmw, productLabel, toNum } from '../lib/format';
+import { formatLitres, formatNumber, formatPct, formatZmw, productLabel, toNum } from '../lib/format';
 import { fuelColor, space, useTheme } from '../theme';
 
 export default function HomeScreen() {
@@ -16,7 +16,7 @@ export default function HomeScreen() {
   const d = q.data;
 
   return (
-    <Screen refreshing={q.isRefetching} onRefresh={() => q.refetch()}>
+    <Screen refreshing={q.isRefetching} onRefresh={() => q.refetch()} updatedAt={q.dataUpdatedAt || undefined}>
       <View>
         <T variant="muted">Welcome{user ? `, ${user.full_name}` : ''}</T>
         <T variant="title">Today</T>
@@ -121,9 +121,7 @@ export default function HomeScreen() {
               ))
             )}
           </Section>
-          <T variant="small" style={{ textAlign: 'center' }}>
-            Updated {formatTimeHHMM(q.dataUpdatedAt)} · refreshes every 30 s
-          </T>
+          <T variant="small" style={{ textAlign: 'center' }}>Refreshes every 30 s</T>
         </>
       ) : null}
     </Screen>

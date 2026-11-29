@@ -94,6 +94,17 @@ def test_signs_direct_mode_sale_and_stores_receipt(app, cfg, vsdc, insert_tx, re
     assert vsdc.state()["requests"]["/trnsSales/saveSales"] == 1
 
 
+def test_a_sale_tagged_before_signing_carries_its_payment_type(app, db, insert_tx, receipt):
+    tx = insert_tx()
+    db.execute(
+        "UPDATE fms.pump_transactions SET payment_type = 'mobile_money' WHERE station_id = $1 AND pts_transaction_no = $2",
+        [CEN, tx["txno"]],
+    )
+    app.deps.queue.enqueue(kind="fiscalise", payload=tx["payload"])
+    assert app.worker.run_once() == 1
+    assert receipt(tx["txno"])["request"]["sale"]["payment_type"] == "mobile_money"
+
+
 def test_retries_with_backoff_on_vsdc_5xx(app, vsdc, insert_tx, receipt, jobs_of, q):
     tx = insert_tx()
     vsdc.fail("5xx", 1)

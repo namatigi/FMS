@@ -1,12 +1,13 @@
 import { useRouter } from 'expo-router';
 import React from 'react';
 import { View } from 'react-native';
-import { useCurrentShift, useMyStation, usePumps, useTanks } from '../api/queries';
+import { useCurrentShift, useMyStation, usePumps, useTanks, useTodayTransactions } from '../api/queries';
 import type { Station } from '../api/types';
 import { PumpCard, TankCard } from '../components/charts';
 import { StationHeader, WithMyStation } from '../components/MyStation';
 import { Badge, Card, Empty, Loading, OfflineBanner, Row, Screen, Section, T } from '../components/ui';
 import { formatDateTime } from '../lib/format';
+import { RecentTransactions } from './StationDetailScreen';
 import { space, useTheme } from '../theme';
 
 function Forecourt({ station }: { station: Station }) {
@@ -16,15 +17,16 @@ function Forecourt({ station }: { station: Station }) {
   const pumps = usePumps(station.id);
   const tanks = useTanks(station.id);
   const shift = useCurrentShift(station.id);
+  const txs = useTodayTransactions(station.id);
 
-  const all = [stations, pumps, tanks, shift];
+  const all = [stations, pumps, tanks, shift, txs];
   const refreshing = all.some((q) => q.isRefetching);
   const failedWithData = all.some((q) => q.isError && q.data !== undefined);
   const updatedAt = Math.max(...all.map((q) => q.dataUpdatedAt || 0)) || undefined;
   const open = shift.data;
 
   return (
-    <Screen refreshing={refreshing} onRefresh={() => all.forEach((q) => q.refetch())}>
+    <Screen refreshing={refreshing} onRefresh={() => all.forEach((q) => q.refetch())} updatedAt={updatedAt}>
       <OfflineBanner updatedAt={updatedAt} failed={failedWithData} />
       <StationHeader station={station} />
 
@@ -45,6 +47,14 @@ function Forecourt({ station }: { station: Station }) {
           </T>
         </Card>
       ) : null}
+
+      {/* Sales of the day: tap one for its ZRA receipt, to tag how it was paid or reprint it. */}
+      <RecentTransactions
+        stationId={station.id}
+        transactions={txs.data}
+        error={txs.isError && !txs.data ? txs.error : null}
+        onRetry={() => txs.refetch()}
+      />
 
       <Section title="Pumps">
         {pumps.isPending ? <Loading /> : null}

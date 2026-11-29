@@ -359,7 +359,7 @@ export const handlers = [
     a.acknowledged_at = new Date().toISOString();
     return HttpResponse.json({ ...a, acknowledged_by: user.id });
   })),
-  http.get(`${A}/fiscal/receipts`, guard(['zra_auditor', 'platform_admin', 'owner', 'manager'], ({ url, user }) => {
+  http.get(`${A}/fiscal/receipts`, guard(['zra_auditor', 'platform_admin', 'owner', 'manager', 'operator'], ({ url, user }) => {
     const sid = url.searchParams.get('station_id');
     const status = url.searchParams.get('status');
     const st = (user.role === 'zra_auditor' ? STATIONS : visibleStations(user)).filter((s) => !sid || s.id === sid);
@@ -369,6 +369,8 @@ export const handlers = [
       .slice(0, 500);
     return HttpResponse.json({ items, next_cursor: null });
   })),
+  http.post(`${A}/fiscal/receipts/:id/reprint`, guard(['platform_admin', 'owner', 'manager', 'operator'], () =>
+    HttpResponse.json({ command_id: `cmd-${Date.now()}`, status: 'queued', requested_at: new Date().toISOString() }))),
 
   // ---- regulator ----
   http.get(`${A}/regulator/overview`, guard(REG, ({ user, url }) => {

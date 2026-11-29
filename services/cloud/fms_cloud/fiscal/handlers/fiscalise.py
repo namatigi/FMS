@@ -42,7 +42,7 @@ def load_tx(ctx: HandlerContext, p: dict[str, Any]) -> dict[str, Any] | None:
     return ctx.db.one(
         f"""SELECT s.id AS station_id, s.code AS station_code, s.name AS station_name, s.address AS station_address,
             s.timezone, s.zra_branch_id, c.zra_tpin AS tpin,
-            pt.pump_no, pt.nozzle_no, pt.pts_transaction_no, pt.ended_at, pt.volume_l, pt.price, pt.amount, pt.tag,
+            pt.pump_no, pt.nozzle_no, pt.pts_transaction_no, pt.ended_at, pt.volume_l, pt.price, pt.amount, pt.tag, pt.payment_type,
             pt.fiscal_status, coalesce(pt.product_code, fg.product_code) AS product_code,
             fg.zra_item_code, fg.name AS grade_name, pr.name AS product_name, pr.zra_item_class_cd, pr.zra_vat_cat_cd,
             fr.status AS receipt_status
@@ -71,7 +71,8 @@ def build_sale(ctx: HandlerContext, t: dict[str, Any], invoice_no: str) -> dict[
         "branch_id": t["zra_branch_id"],
         "invoice_no": invoice_no,
         "sale_time": iso(t["ended_at"]),
-        "payment_type": ctx.config.zra.default_payment_type,
+        # tagged by station staff (migration 011) before the sale was signed, else the configured default
+        "payment_type": t.get("payment_type") or ctx.config.zra.default_payment_type,
         "customer_tpin": None,
         "customer_name": None,
         "cashier_id": None,

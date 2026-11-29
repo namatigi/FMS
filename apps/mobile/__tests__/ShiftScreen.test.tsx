@@ -66,6 +66,7 @@ function server(opts: {
   post?: (url: string, body: unknown) => Response;
   pumps?: () => Pump[];
   since?: () => unknown;
+  history?: () => unknown[];
 }) {
   const calls: Call[] = [];
   const fetchImpl = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -77,7 +78,7 @@ function server(opts: {
     if (method !== 'GET') return opts.post ? opts.post(url, body) : json({}, 500);
     if (url.startsWith('/stations?') || url === '/stations') return json({ items: [station], next_cursor: null });
     if (url === '/stations/s1/shifts/current') return json({ shift: opts.current(), since_last_shift: opts.since ? opts.since() : null });
-    if (url.startsWith('/stations/s1/shifts')) return json([]);
+    if (url.startsWith('/stations/s1/shifts')) return json(opts.history ? opts.history() : []);
     if (url === '/stations/s1/pumps') return json(opts.pumps ? opts.pumps() : pumps);
     return json({ error: { code: 'not_found', message: `unexpected ${url}` } }, 404);
   }) as unknown as typeof fetch;
@@ -526,6 +527,55 @@ describe('ShiftSummary idle nozzles', () => {
 
 describe('manual shift readings', () => {
   const refs = nozzleRefs(pumps, (c) => c ?? '');
+  it('marks closed shifts in the history as short, over or balanced, with an icon as well as a colour', async () => {
+    const row = (id: number, diff: number | null, status = 'closed') => ({
+      id, station_id: 's1', status, opened_at: '2026-11-28T06:00:00+02:00', opened_by_name: 'Mary Phiri',
+      closed_at: status === 'closed' ? '2026-11-28T14:00:00+02:00' : null, closed_by_name: 'Mary Phiri',
+      cash_declared: 1000, recorded_amount: 1120, cash_difference: diff,
+    });
+    const { fetchImpl } = server({ current: () => null, history: () => [row(1, -120), row(2, 35.5), row(3, 0), row(4, null, 'open')] });
+    await setup(fetchImpl);
+    expect(await screen.findByTestId('shift-row-1-result')).toHaveTextContent('▼ SHORT K 120.00');
+    expect(screen.getByTestId('shift-row-2-result')).toHaveTextContent('▲ OVER K 35.50');
+    expect(screen.getByTestId('shift-row-3-result')).toHaveTextContent('✓ BALANCED');
+    expect(screen.queryByTestId('shift-row-4-result')).toBeNull(); // still open: nothing to judge yet
+  });
+
+  it('speeds up reading entry: Next moves on, a changed nozzle can go back to the pump value', async () => {
+    const { fetchImpl } = server({ current: () => null });
+    await setup(fetchImpl);
+    expect(await screen.findByText('No open shift')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('open-manual-toggle'));
+    await waitFor(() => expect(screen.getByTestId('open-reading-1-1').props.value).toBe('1000.25'));
+    const first = await screen.findByTestId('open-reading-1-1');
+    expect(first.props.selectTextOnFocus).toBe(true);
+    expect(first.props.returnKeyType).toBe('next');
+    expect(screen.getByTestId('open-reading-1-2').props.returnKeyType).toBe('done');
+    expect(screen.getByTestId('open-readings-progress')).toHaveTextContent('All 2 nozzles as reported by the pumps');
+
+    await fireEvent.changeText(first, '1010');
+    expect(screen.getByTestId('open-readings-progress')).toHaveTextContent('1 of 2 nozzles changed by you');
+    await fireEvent.press(screen.getByTestId('open-reading-1-1-reset'));
+    expect(screen.getByTestId('open-reading-1-1').props.value).toBe('1000.25');
+    expect(screen.queryByTestId('open-reading-1-1-reset')).toBeNull();
+  });
+
+  it('offers the mobile money and card totals tagged on sales during the shift', async () => {
+    const open = shift();
+    open.summary.payments = {
+      cash: null, mobile_money: 0, card: 0, total_declared: null, expected_cash: 12800, recorded_amount: 12800, difference: null,
+      tagged: { cash: 300, mobile_money: 1500, card: 250.5, tx_count: 6 },
+    };
+    const { fetchImpl } = server({ current: () => open });
+    await setup(fetchImpl);
+    await fireEvent.press(await screen.findByTestId('close-shift-open'));
+    expect(screen.getByTestId('close-tagged')).toHaveTextContent('Tagged in the app: mobile money K 1,500.00 · card K 250.50');
+    await fireEvent.press(screen.getByTestId('close-use-tagged'));
+    expect(screen.getByTestId('close-momo').props.value).toBe('1500.00');
+    expect(screen.getByTestId('close-card').props.value).toBe('250.50');
+    expect(screen.getByTestId('close-expected')).toHaveTextContent(/K 11,049\.50/);
+  });
+
   it('omits unchanged and cleared nozzles and rejects non-numbers', () => {
     expect(manualReadings(refs, { '1-1': '1000.25', '1-2': '' }).readings).toEqual([]);
     expect(manualReadings(refs, { '1-1': '1000.25', '1-2': '5010' }).readings).toEqual([

@@ -37,7 +37,7 @@ export default function PricesScreen() {
   }
 
   return (
-    <Screen refreshing={stations.isRefetching} onRefresh={() => stations.refetch()}>
+    <Screen refreshing={stations.isRefetching} onRefresh={() => stations.refetch()} updatedAt={stations.dataUpdatedAt || undefined}>
       <OfflineBanner updatedAt={stations.dataUpdatedAt || undefined} failed={stations.isError && !!stations.data} />
       {stations.isPending ? <Loading /> : null}
       {stations.isError && !stations.data ? <ErrorBox error={stations.error} onRetry={() => stations.refetch()} /> : null}

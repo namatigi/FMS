@@ -169,6 +169,21 @@ export class CommandProcessor {
       }
       case 'reload_config':
         return { status: 'applied', result: await this.config.reload() };
+      case 'reprint': {
+        // Not retried: a reprint is only wanted while the customer is there; staff can ask again.
+        const r = await this.pool.query<{ id: number }>(
+          `SELECT f.id FROM edge.fiscal_receipts f JOIN edge.transactions t ON t.id = f.transaction_id
+            WHERE (f.invoice_no = $1) OR (t.pump_no = $2 AND t.pts_transaction_no = $3 AND t.ended_at = $4)
+            ORDER BY (f.invoice_no = $1) DESC LIMIT 1`,
+          [cmd.invoice_no, cmd.pump_no, cmd.pts_transaction_no, cmd.tx_ended_at],
+        );
+        if (!r.rows.length) return { status: 'failed', result: { error: 'receipt not found on this gateway' } };
+        try {
+          return { status: 'applied', result: await this.pipeline.reprint(r.rows[0].id) };
+        } catch (e) {
+          return { status: 'failed', result: { error: (e as Error).message } };
+        }
+      }
       default:
         return { status: 'failed', result: { error: `unknown command type ${(cmd as { type: string }).type}` } };
     }

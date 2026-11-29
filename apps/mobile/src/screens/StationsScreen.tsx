@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { FlatList, RefreshControl, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useStations } from '../api/queries';
-import { Card, Dot, Empty, ErrorBox, Field, Loading, OfflineBanner, Row, T } from '../components/ui';
+import { Card, Dot, Empty, ErrorBox, Field, Loading, OfflineBanner, Row, T, UpdatedStamp } from '../components/ui';
 import { formatRelative } from '../lib/format';
 import { connectivityColor, space, useTheme } from '../theme';
 
@@ -42,6 +42,7 @@ export default function StationsScreen() {
               clearButtonMode="while-editing"
             />
             <OfflineBanner updatedAt={q.dataUpdatedAt || undefined} failed={q.isError && !!q.data} />
+            <UpdatedStamp at={q.dataUpdatedAt || undefined} refreshing={q.isRefetching} />
             {q.isPending ? <Loading /> : null}
             {q.isError && !q.data ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : null}
           </View>

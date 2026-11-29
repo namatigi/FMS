@@ -7,7 +7,9 @@ Behaviour:
   - basic payload validation -> resultCd '910';
   - failure injection via GET/POST /__mock/fail?mode=timeout|5xx|reject|duplicate_nodata|vsdc_error&count=N
     (or MockVsdc.fail());
-  - GET /__mock/state (counters, receipts), POST /__mock/reset, GET /healthz.
+  - GET /__mock/state (counters, receipts), POST /__mock/reset, GET /healthz;
+  - GET /qr?sdcId&rcptNo&sign: the HTML page a receipt's QR code opens (qrCodeUrl), confirming the
+    receipt and its signature (200), or saying it is unknown / its signature differs (404).
 
     mock = start_mock_vsdc()          # ephemeral port on 127.0.0.1
     mock.url, mock.fail("5xx", 1), mock.state(), mock.reset(), mock.close()
@@ -18,6 +20,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import hmac
+import html
 import json
 import math
 import re
@@ -58,6 +61,7 @@ class MockVsdc:
         self._lock = threading.RLock()
         self._closing = threading.Event()
         self._counters: dict[str, int] = {}
+        self._issued: dict[str, dict[str, Any]] = {}  # sdcId:rcptNo -> receipt (QR verification page)
         self._state: dict[str, Any] = {}
         self.reset()
 
@@ -89,6 +93,7 @@ class MockVsdc:
             if self._state["fail"]["mode"] and self._state["fail"]["remaining"] <= 0:
                 self._state["fail"]["remaining"] = math.inf
             self._counters.clear()
+            self._issued.clear()
 
     def fail(self, mode: str | None, count: float = 1) -> None:
         """Programmatic failure injection (same as /__mock/fail). count <= 0 means forever."""
@@ -140,6 +145,22 @@ class MockVsdc:
         if h.command != "HEAD":
             h.wfile.write(text)
 
+    def _qr_page(self, h: BaseHTTPRequestHandler, qs: dict[str, list[str]]) -> None:
+        sdc_id = qs.get("sdcId", [""])[0]
+        rcpt_no = qs.get("rcptNo", [""])[0]
+        sign = qs.get("sign", [""])[0]
+        with self._lock:
+            found = self._issued.get(f"{sdc_id}:{rcpt_no}")
+        status = "unknown" if not found else "valid" if found["receipt"]["rcptSign"] == sign else "mismatch"
+        text = render_qr_page(sdc_id, rcpt_no, sign, status, found).encode("utf-8")
+        h.send_response(200 if status == "valid" else 404)
+        h.send_header("content-type", "text/html; charset=utf-8")
+        h.send_header("content-length", str(len(text)))
+        h.send_header("cache-control", "no-store")
+        h.end_headers()
+        if h.command != "HEAD":
+            h.wfile.write(text)
+
     def _vsdc(self, h: BaseHTTPRequestHandler, result_cd: str, result_msg: str, data: Any = None) -> None:
         self._send(h, 200, {"resultCd": result_cd, "resultMsg": result_msg, "resultDt": format_vsdc_datetime(self._now()), "data": data})
 
@@ -161,6 +182,8 @@ class MockVsdc:
             if path == "/__mock/reset":
                 self.reset()
                 return self._send(h, 200, {"ok": True})
+            if path == "/qr" and h.command in ("GET", "HEAD"):
+                return self._qr_page(h, qs)
             if path == "/__mock/fail":
                 mode = qs["mode"][0] if "mode" in qs else None
                 with self._lock:
@@ -288,6 +311,17 @@ class MockVsdc:
                     "qrCodeUrl": f"{self.url}/qr?sdcId={_encode_uri_component(sdc_id)}&rcptNo={rcpt_no}&sign={_encode_uri_component(rcpt_sign)}",
                 }
                 self._state["receipts"][key] = receipt
+                self._issued[f"{sdc_id}:{rcpt_no}"] = {
+                    "receipt": receipt,
+                    "cisInvcNo": js_str(body["cisInvcNo"]),
+                    "totAmt": js_number(body.get("totAmt")),
+                    "salesDt": js_str(body.get("salesDt") or ""),
+                    "items": [
+                        {"name": js_str(i.get("itemNm")), "qty": js_number(i.get("qty")), "amount": js_number(i.get("totAmt"))}
+                        for i in items
+                        if isinstance(i, dict)
+                    ],
+                }
         if existing is not None:
             if failure == "duplicate_nodata":
                 return self._vsdc(h, "994", "Overlapped data")
@@ -296,6 +330,73 @@ class MockVsdc:
         if failure == "timeout":
             return self._hold(h)
         return self._vsdc(h, "000", "It is succeeded", receipt)
+
+
+_QR_HEAD = {
+    "valid": ("#166534", "#DCFCE7", "Valid fiscal receipt", "This receipt was signed by the VSDC and the signature matches."),
+    "mismatch": (
+        "#991B1B",
+        "#FEE2E2",
+        "Signature does not match",
+        "A receipt with this number exists, but the signature on it is different. The receipt may have been altered.",
+    ),
+    "unknown": (
+        "#92400E",
+        "#FEF3C7",
+        "Receipt not found",
+        (
+            "This mock VSDC has no record of the receipt. It keeps receipts in memory only, so receipts signed before it "
+            "last restarted (and seeded demo data) cannot be checked."
+        ),
+    ),
+}
+
+
+def _money(n: float) -> str:
+    return f"K {n:,.2f}"
+
+
+def render_qr_page(sdc_id: str, rcpt_no: str, sign: str, status: str, found: dict[str, Any] | None) -> str:
+    """The page a receipt's QR code opens: the mock's stand-in for ZRA's public invoice verification (mock.ts)."""
+    e = html.escape
+    fg, bg, title, msg = _QR_HEAD[status]
+
+    def row(k: str, v: str) -> str:
+        return f"<tr><th>{e(k)}</th><td>{v}</td></tr>"
+
+    rows = [
+        row("SDC ID", f"<code>{e(sdc_id or '—')}</code>"),
+        row("Receipt no", f"<code>{e(rcpt_no or '—')}</code>"),
+        row("Signature", f"<code>{e(sign or '—')}</code>"),
+    ]
+    if found and status == "valid":
+        d = found["salesDt"]
+        sd = f"{d[6:8]}/{d[4:6]}/{d[0:4]}" if _D8.fullmatch(d) else d
+        signed = found["receipt"]["vsdcRcptPbctDate"]
+        if _D14.fullmatch(signed):
+            signed = f"{signed[6:8]}/{signed[4:6]}/{signed[0:4]} {signed[8:10]}:{signed[10:12]}:{signed[12:14]}"
+        rows += [
+            row("Invoice no", f"<code>{e(found['cisInvcNo'])}</code>"),
+            row("Sale date", e(sd)),
+            row("Signed at", e(signed)),
+            row("MRC no", f"<code>{e(found['receipt']['mrcNo'])}</code>"),
+            *(row(i["name"], f"{e(js_str(i['qty']))} L · {e(_money(i['amount']))}") for i in found["items"]),
+            row("Total", f"<strong>{e(_money(found['totAmt']))}</strong>"),
+        ]
+    return (
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        "<title>Verify fiscal receipt · Mock ZRA VSDC</title>"
+        "<style>body{font-family:system-ui,sans-serif;background:#F3F4F6;color:#111827;margin:0;padding:16px}"
+        "main{max-width:520px;margin:24px auto;background:#fff;border-radius:12px;border:1px solid #E5E7EB;overflow:hidden}"
+        f".st{{padding:16px 20px;background:{bg};color:{fg}}}.st h1{{margin:0 0 4px;font-size:20px}}.st p{{margin:0}}"
+        "table{width:100%;border-collapse:collapse}th,td{padding:10px 20px;border-top:1px solid #E5E7EB;text-align:left;vertical-align:top}"
+        "th{width:38%;color:#6B7280;font-weight:600}code{font-size:13px;word-break:break-all}"
+        "footer{padding:12px 20px;color:#6B7280;font-size:13px;border-top:1px solid #E5E7EB}</style>"
+        f'</head><body><main><div class="st" data-status="{status}"><h1>{e(title)}</h1><p>{e(msg)}</p></div>'
+        f"<table>{''.join(rows)}</table><footer>Mock ZRA Smart Invoice VSDC (development). "
+        "In production this link opens ZRA's own verification portal.</footer></main></body></html>"
+    )
 
 
 def start_mock_vsdc(port: int = 0, host: str = "127.0.0.1", **kw: Any) -> MockVsdc:

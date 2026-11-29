@@ -149,6 +149,7 @@ export function receiptsFor(stationId: string): FiscalReceipt[] {
     zra_sdc_id: t.zra_rcpt_no ? `SDC0100${String(STATIONS.indexOf(st)).padStart(4, '0')}` : null,
     zra_mrc_no: t.zra_rcpt_no ? `WIS0100${String(STATIONS.indexOf(st)).padStart(4, '0')}` : null,
     zra_qr_url: t.zra_rcpt_no ? `https://vsdc.zra.org.zm/verify?rcpt=${t.zra_rcpt_no}` : null,
+    zra_signature: t.zra_rcpt_no ? `${String(i).padStart(4, '0')}-A1B2-C3D4-E5F6` : null,
     zra_signed_at: t.zra_rcpt_no ? new Date(new Date(t.ended_at).getTime() + 1800).toISOString() : null,
     attempts: t.fiscal_status === 'signed' ? 1 : t.fiscal_status === 'failed' ? 6 : 2,
     last_error: t.fiscal_status === 'failed' ? 'VSDC timeout (resultCd 999)' : null,
@@ -158,6 +159,7 @@ export function receiptsFor(stationId: string): FiscalReceipt[] {
     station_address: `Plot ${100 + STATIONS.indexOf(st)}, Great East Road`, station_town: st.town, station_district: st.district,
     sale_lines: [{ item_name: t.product_code === 'DIESEL' ? 'Diesel LSD' : 'Unleaded Petrol', qty: t.volume_l, unit_price: t.price, total: t.amount, vat_category: 'A' }],
     payment_type: 'cash',
+    connection_mode: st.connection_mode, last_reprint: null,
   }));
 }
 

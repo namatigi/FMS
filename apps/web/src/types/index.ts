@@ -313,6 +313,18 @@ export interface FiscalReceipt {
   station_district?: string | null;
   sale_lines?: FiscalSaleLine[] | null;
   payment_type?: string | null;
+  /** 'edge' stations have a receipt printer (reprint); 'direct' ones report straight to the cloud. */
+  connection_mode?: string | null;
+  last_reprint?: ReprintStatus | null;
+}
+
+/** A reprint request sent to the station's edge gateway (expires after 15 minutes). */
+export interface ReprintStatus {
+  command_id: string;
+  status: 'queued' | 'delivered' | 'received' | 'applied' | 'partial' | 'failed' | 'expired' | 'cancelled';
+  requested_at: string;
+  completed_at?: string | null;
+  error?: string | null;
 }
 
 /** A line of the sale as sent to the ZRA VSDC (tax-inclusive). */

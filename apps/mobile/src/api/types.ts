@@ -178,6 +178,66 @@ export interface Transaction {
   tag: string | null;
   fiscal_status: FiscalStatus;
   zra_rcpt_no: string | number | null;
+  pts_transaction_no?: number;
+  /** How the sale was paid, as tagged by station staff; null = not tagged. */
+  payment_type?: PaymentType | null;
+  /** Payment type on the signed ZRA receipt (fixed once signed). */
+  receipt_payment_type?: string | null;
+}
+
+export type PaymentType = 'cash' | 'card' | 'mobile_money';
+
+/** A line of the sale as sent to the ZRA VSDC (tax-inclusive). */
+export interface FiscalSaleLine {
+  item_name: string;
+  qty: number;
+  unit_price: number;
+  total: number;
+  vat_category: string;
+}
+
+/** A reprint request sent to the station's edge gateway (expires after 15 minutes). */
+export interface ReprintStatus {
+  command_id: string;
+  status: 'queued' | 'delivered' | 'received' | 'applied' | 'partial' | 'failed' | 'expired' | 'cancelled';
+  requested_at: string;
+  completed_at?: string | null;
+  error?: string | null;
+}
+
+/** GET /fiscal/receipts item: a ZRA Smart Invoice receipt with what the legal receipt shows. */
+export interface FiscalReceipt {
+  id: number;
+  station_id: string;
+  station_name?: string | null;
+  pump_no: number;
+  nozzle_no?: number | null;
+  pts_transaction_no: number;
+  tx_ended_at: string;
+  invoice_no: string;
+  status: string;
+  zra_rcpt_no: string | null;
+  zra_sdc_id: string | null;
+  zra_mrc_no: string | null;
+  zra_signature: string | null;
+  zra_qr_url: string | null;
+  zra_signed_at: string | null;
+  last_error: string | null;
+  volume_l?: number | null;
+  amount?: number | null;
+  unit_price?: number | null;
+  product_code?: string | null;
+  company_name?: string | null;
+  company_tpin?: string | null;
+  station_address?: string | null;
+  station_town?: string | null;
+  station_district?: string | null;
+  sale_lines?: FiscalSaleLine[] | null;
+  payment_type?: string | null;
+  connection_mode?: string | null;
+  last_reprint?: ReprintStatus | null;
+  transaction_id?: number | string | null;
+  tagged_payment_type?: PaymentType | null;
 }
 
 /** bucket: hour = UTC ISO of Lusaka hour start; day = YYYY-MM-DD; product = product code; pump = pump number as string. */
@@ -352,6 +412,8 @@ export interface ShiftPayments {
   recorded_amount: number;
   /** total_declared - recorded_amount (negative = short). */
   difference: number | null;
+  /** Sales tagged by payment type during the shift (a guide for the declaration). */
+  tagged?: { cash: number; mobile_money: number; card: number; tx_count: number };
 }
 
 /** Sales made while no shift was open. */
