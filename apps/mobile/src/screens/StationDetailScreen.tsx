@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
-import React, { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import React from 'react';
+import { View } from 'react-native';
 import {
   useDeliveries,
   usePumps,
@@ -10,9 +10,9 @@ import {
   useTodaySales,
   useTodayTransactions,
 } from '../api/queries';
-import type { FiscalStatus, SalesSummaryRow, Transaction } from '../api/types';
+import type { Delivery, FiscalStatus, SalesSummaryRow, Transaction } from '../api/types';
 import { HBarChart, PumpCard, TankCard } from '../components/charts';
-import { Badge, Card, Dot, Empty, ErrorBox, KV, Loading, OfflineBanner, Row, Screen, Section, T } from '../components/ui';
+import { Badge, Card, CollapsibleSection, Dot, Empty, ErrorBox, KV, Loading, OfflineBanner, Row, Screen, Section, T } from '../components/ui';
 import {
   formatDateTime,
   formatDaysOfCover,
@@ -24,7 +24,7 @@ import {
   productLabel,
   toNum,
 } from '../lib/format';
-import { connectivityColor, fuelColor, space, TAP, useTheme, type Palette } from '../theme';
+import { connectivityColor, fuelColor, space, useTheme, type Palette } from '../theme';
 
 export function fiscalColor(t: Palette, s: FiscalStatus | string): string {
   if (s === 'signed' || s === 'printed') return t.success;
@@ -68,7 +68,6 @@ export function RecentTransactions({
   limit?: number;
 }) {
   const t = useTheme();
-  const [open, setOpen] = useState(false);
   const list = transactions ?? [];
   const total = list.reduce((sum, tx) => sum + (toNum(tx.amount) ?? 0), 0);
   const pending = list.filter((tx) => tx.fiscal_status !== 'signed' && tx.fiscal_status !== 'printed').length;
@@ -77,47 +76,88 @@ export function RecentTransactions({
       ? `${list.length >= limit ? `Latest ${formatNumber(list.length)}` : `${formatNumber(list.length)} today`} · ${formatZmw(total)}${pending ? ` · ${formatNumber(pending)} awaiting ZRA` : ''}`
       : 'None today'
     : 'Loading…';
-
   return (
-    <View style={{ gap: space.sm }}>
-      <Pressable
-        testID="recent-tx-toggle"
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        accessibilityLabel={`Recent transactions, ${summary}. ${open ? 'Hide' : 'Show'}`}
-        onPress={() => setOpen((v) => !v)}
-        disabled={!list.length}
-        style={{ minHeight: TAP, flexDirection: 'row', alignItems: 'center', gap: space.md }}
-      >
-        <View style={{ flex: 1, gap: 2 }}>
-          <T variant="h2">Recent transactions</T>
-          <T variant="muted" testID="recent-tx-summary">
-            {summary}
+    <CollapsibleSection
+      testID="recent-tx"
+      title="Recent transactions"
+      summary={summary}
+      canExpand={list.length > 0}
+      before={error ? <ErrorBox error={error} onRetry={onRetry} /> : null}
+    >
+      {list.map((tx) => (
+        <Card key={String(tx.id)} testID={`tx-${tx.id}`}>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <T variant="h2">{formatZmw(tx.amount)}</T>
+            <Badge label={tx.fiscal_status.toUpperCase()} color={fiscalColor(t, tx.fiscal_status)} />
+          </Row>
+          <T variant="muted">
+            {formatTimeHHMM(tx.ended_at)} · Pump {tx.pump_no}/{tx.nozzle_no} · {productLabel(tx.product_code)} ·{' '}
+            {formatLitres(tx.volume_l, 2)} @ {formatZmw(tx.price)}
           </T>
-        </View>
-        {list.length ? (
-          <T color={t.primary} style={{ fontWeight: '700' }}>
-            {open ? 'Hide ▴' : 'Show ▾'}
-          </T>
-        ) : null}
-      </Pressable>
-      {error ? <ErrorBox error={error} onRetry={onRetry} /> : null}
-      {open
-        ? list.map((tx) => (
-            <Card key={String(tx.id)} testID={`tx-${tx.id}`}>
-              <Row style={{ justifyContent: 'space-between' }}>
-                <T variant="h2">{formatZmw(tx.amount)}</T>
-                <Badge label={tx.fiscal_status.toUpperCase()} color={fiscalColor(t, tx.fiscal_status)} />
-              </Row>
-              <T variant="muted">
-                {formatTimeHHMM(tx.ended_at)} · Pump {tx.pump_no}/{tx.nozzle_no} · {productLabel(tx.product_code)} ·{' '}
-                {formatLitres(tx.volume_l, 2)} @ {formatZmw(tx.price)}
+          <T variant="small">ZRA receipt: {tx.zra_rcpt_no ?? (tx.fiscal_status === 'failed' ? 'failed — will retry' : 'pending')}</T>
+        </Card>
+      ))}
+    </CollapsibleSection>
+  );
+}
+
+/** Litres received per delivery: the measured value, else the tank rise. */
+export function deliveryReceived(dv: Delivery): number {
+  return toNum(dv.received_volume_l) ?? (toNum(dv.end_volume_l) ?? 0) - (toNum(dv.start_volume_l) ?? 0);
+}
+
+/** Received minus invoiced litres, or null when no invoice volume is recorded. */
+export function deliveryDifference(dv: Delivery): number | null {
+  const invoiced = toNum(dv.invoiced_volume_l);
+  return invoiced === null ? null : deliveryReceived(dv) - invoiced;
+}
+
+/** Above this many litres between received and invoiced, a delivery is flagged. */
+const DELIVERY_DIFF_L = 50;
+
+/** Deliveries of the last 14 days, collapsed by default with a summary of count, litres and invoice differences. */
+export function RecentDeliveries({ deliveries, failed }: { deliveries: Delivery[] | undefined; failed?: boolean }) {
+  const t = useTheme();
+  const list = deliveries ?? [];
+  const litres = list.reduce((sum, dv) => sum + deliveryReceived(dv), 0);
+  const flagged = list.filter((dv) => Math.abs(deliveryDifference(dv) ?? 0) > DELIVERY_DIFF_L).length;
+  const summary = failed
+    ? 'Deliveries unavailable'
+    : deliveries
+      ? list.length
+        ? `${formatNumber(list.length)} ${list.length === 1 ? 'delivery' : 'deliveries'} · ${formatLitres(litres)} received${
+            flagged ? ` · ${formatNumber(flagged)} differ from invoice` : ''
+          }`
+        : 'None recorded'
+      : 'Loading…';
+  return (
+    <CollapsibleSection testID="deliveries" title="Deliveries (14 days)" summary={summary} canExpand={list.length > 0}>
+      {list.map((dv) => {
+        const received = deliveryReceived(dv);
+        const invoiced = toNum(dv.invoiced_volume_l);
+        const diff = deliveryDifference(dv);
+        return (
+          <Card key={String(dv.id)} testID={`delivery-${dv.id}`}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <T variant="h2">
+                Tank {dv.tank_no} · {productLabel(dv.product_code)}
               </T>
-              <T variant="small">ZRA receipt: {tx.zra_rcpt_no ?? (tx.fiscal_status === 'failed' ? 'failed — will retry' : 'pending')}</T>
-            </Card>
-          ))
-        : null}
-    </View>
+              <T style={{ fontWeight: '700' }}>{formatLitres(received)}</T>
+            </Row>
+            <T variant="muted">
+              {formatDateTime(dv.ended_at)}
+              {dv.supplier ? ` · ${dv.supplier}` : ''}
+              {dv.delivery_note_no ? ` · note ${dv.delivery_note_no}` : ''}
+            </T>
+            {diff !== null ? (
+              <T color={Math.abs(diff) > DELIVERY_DIFF_L ? t.danger : t.textMuted} style={{ fontWeight: '700' }}>
+                Invoiced {formatLitres(invoiced)} · difference {formatLitres(diff)}
+              </T>
+            ) : null}
+          </Card>
+        );
+      })}
+    </CollapsibleSection>
   );
 }
 
@@ -252,35 +292,7 @@ export default function StationDetailScreen({ id }: { id: string }) {
         onRetry={() => txs.refetch()}
       />
 
-      <Section title="Deliveries (14 days)">
-        {deliveries.data && deliveries.data.length === 0 ? <Empty text="No deliveries recorded." /> : null}
-        {deliveries.isError && !deliveries.data ? <Empty text="Deliveries unavailable." /> : null}
-        {deliveries.data?.map((dv) => {
-          const received = toNum(dv.received_volume_l) ?? ((toNum(dv.end_volume_l) ?? 0) - (toNum(dv.start_volume_l) ?? 0));
-          const invoiced = toNum(dv.invoiced_volume_l);
-          const diff = invoiced !== null ? received - invoiced : null;
-          return (
-            <Card key={String(dv.id)}>
-              <Row style={{ justifyContent: 'space-between' }}>
-                <T variant="h2">
-                  Tank {dv.tank_no} · {productLabel(dv.product_code)}
-                </T>
-                <T style={{ fontWeight: '700' }}>{formatLitres(received)}</T>
-              </Row>
-              <T variant="muted">
-                {formatDateTime(dv.ended_at)}
-                {dv.supplier ? ` · ${dv.supplier}` : ''}
-                {dv.delivery_note_no ? ` · note ${dv.delivery_note_no}` : ''}
-              </T>
-              {diff !== null ? (
-                <T color={Math.abs(diff) > 50 ? t.danger : t.textMuted} style={{ fontWeight: '700' }}>
-                  Invoiced {formatLitres(invoiced)} · difference {formatLitres(diff)}
-                </T>
-              ) : null}
-            </Card>
-          );
-        })}
-      </Section>
+      <RecentDeliveries deliveries={deliveries.data} failed={deliveries.isError && !deliveries.data} />
       <View style={{ height: space.lg }} />
     </Screen>
   );

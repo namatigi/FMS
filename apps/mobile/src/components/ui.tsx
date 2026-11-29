@@ -264,6 +264,61 @@ export function Section({ title, right, children }: { title: string; right?: Rea
   );
 }
 
+/**
+ * A titled section that starts collapsed: the header shows a one-line summary and expands to the
+ * content on tap. testIDs: `${testID}-toggle`, `${testID}-summary`.
+ */
+export function CollapsibleSection({
+  title,
+  summary,
+  testID,
+  canExpand = true,
+  defaultOpen = false,
+  before,
+  children,
+}: {
+  title: string;
+  summary: string;
+  testID: string;
+  /** False when there is nothing to show (e.g. no rows): the header is then plain text. */
+  canExpand?: boolean;
+  defaultOpen?: boolean;
+  /** Shown whether or not the section is expanded (e.g. an error box). */
+  before?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const t = useTheme();
+  const [open, setOpen] = useState(defaultOpen);
+  const expanded = open && canExpand;
+  return (
+    <View style={{ gap: space.sm }}>
+      <Pressable
+        testID={`${testID}-toggle`}
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        accessibilityLabel={`${title}, ${summary}.${canExpand ? (expanded ? ' Hide' : ' Show') : ''}`}
+        onPress={() => setOpen((v) => !v)}
+        disabled={!canExpand}
+        style={{ minHeight: TAP, flexDirection: 'row', alignItems: 'center', gap: space.md }}
+      >
+        <View style={{ flex: 1, gap: 2 }}>
+          <T variant="h2">{title}</T>
+          <T variant="muted" testID={`${testID}-summary`}>
+            {summary}
+          </T>
+        </View>
+        {canExpand ? (
+          <T color={t.primary} style={{ fontWeight: '700' }}>
+            {expanded ? 'Hide ▴' : 'Show ▾'}
+          </T>
+        ) : null}
+      </Pressable>
+      {before}
+      {expanded ? children : null}
+    </View>
+  );
+}
+
 export function Loading({ label = 'Loading…' }: { label?: string }) {
   const t = useTheme();
   return (
