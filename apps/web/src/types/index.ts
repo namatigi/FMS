@@ -227,6 +227,33 @@ export interface Delivery {
   invoiced_volume_l: number | null;
 }
 
+/** GET /stations/:id/shifts row: a shift with its takings, result and sales with no shift open before it. */
+export interface ShiftRow {
+  id: string | number;
+  status: 'open' | 'closed';
+  opened_at: string;
+  opened_by_name: string | null;
+  closed_at: string | null;
+  closed_by_name: string | null;
+  cash_declared: number | null;
+  mobile_money_declared: number | null;
+  card_declared: number | null;
+  close_approval: 'password' | 'biometric' | null;
+  notes: string | null;
+  has_notes: boolean;
+  /** Set when this shift was handed over from the previous one (no gap possible). */
+  previous_shift_id: string | number | null;
+  recorded_amount: number;
+  tx_count: number;
+  /** Sales between the previous shift's close and this shift's open (0 when none / first shift). */
+  gap_tx_count: number;
+  gap_amount: number;
+  gap_volume_l: number;
+  /** Declared takings - sales; null while open. */
+  cash_difference: number | null;
+  cash_note_threshold: number;
+}
+
 export interface ReconRow {
   station_id: string;
   business_date: string;

@@ -252,9 +252,17 @@ function CloseShiftForm({
   const entry = useReadingsEntry(pumps, refreshPumps);
   const [cash, setCash] = useState('');
   const [cashError, setCashError] = useState<string | null>(null);
+  const [momo, setMomo] = useState('');
+  const [card, setCard] = useState('');
+  const [nonCashError, setNonCashError] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [confirm, setConfirm] = useState<{ cash: number; readings: ReturnType<typeof entry.collect> } | null>(null);
+  const [confirm, setConfirm] = useState<{
+    cash: number;
+    momo: number;
+    card: number;
+    readings: ReturnType<typeof entry.collect>;
+  } | null>(null);
   const [password, setPassword] = useState('');
   const [approvalError, setApprovalError] = useState<string | null>(null);
   const [bioReady, setBioReady] = useState(false);
@@ -262,11 +270,22 @@ function CloseShiftForm({
   // Open the next shift straight away from the closing readings (no fuel falls between shifts).
   const [handover, setHandover] = useState(true);
 
-  // Sales so far = what the drawer should hold (payment types aren't recorded yet, so all sales count as cash).
-  const expected = toNum(shift.summary.totals.recorded_amount) ?? 0;
+  // PTS-2 sales carry no payment method: the operator declares mobile money and card from the MoMo
+  // statement and card terminal report, and the drawer should hold the rest of the sales.
+  const sales = toNum(shift.summary.totals.recorded_amount) ?? 0;
+  const amountOf = (v: string) => {
+    const n = parseDecimal(v);
+    return n === null ? 0 : n; // blank = none
+  };
+  const momoN = amountOf(momo);
+  const cardN = amountOf(card);
+  const nonCashOk = !Number.isNaN(momoN) && !Number.isNaN(cardN);
+  const nonCash = nonCashOk ? momoN + cardN : 0;
+  const expected = Math.round((sales - nonCash) * 100) / 100;
   const typed = parseDecimal(cash);
   const typedOk = typed !== null && !Number.isNaN(typed);
-  const diffValue = typedOk ? Math.round((typed - expected) * 100) / 100 : null;
+  // Declared takings (cash + mobile money + card) against recorded sales.
+  const diffValue = typedOk && nonCashOk ? Math.round((typed + nonCash - sales) * 100) / 100 : null;
   const diff = cashDiffStyle(t, diffValue);
   // Above this difference a note explaining it is required (the API enforces the same rule).
   const noteThreshold = toNum(shift.summary.cash_note_threshold) ?? 50;
@@ -289,9 +308,14 @@ function CloseShiftForm({
       return;
     }
     setCashError(null);
+    if (!nonCashOk) {
+      setNonCashError('Enter mobile money and card in Kwacha, e.g. 1500.00, or leave them blank.');
+      return;
+    }
+    setNonCashError(null);
     if (noteRequired && !notes.trim()) {
       const by = formatZmw(Math.abs(diffValue ?? 0));
-      setNotesError(`The cash is ${(diffValue ?? 0) < 0 ? 'short' : 'over'} by ${by}. Explain the difference before closing.`);
+      setNotesError(`The takings are ${(diffValue ?? 0) < 0 ? 'short' : 'over'} by ${by}. Explain the difference before closing.`);
       return;
     }
     setNotesError(null);
@@ -299,7 +323,7 @@ function CloseShiftForm({
     if (readings === null) return setError('Fix the highlighted readings.');
     setApprovalError(null);
     setPassword('');
-    setConfirm({ cash: typed, readings });
+    setConfirm({ cash: typed, momo: momoN, card: cardN, readings });
   };
 
   const submit = (approval: ShiftApproval) => {
@@ -311,6 +335,8 @@ function CloseShiftForm({
         body: {
           approval,
           cash_declared: confirm.cash,
+          ...(confirm.momo > 0 ? { mobile_money_declared: confirm.momo } : {}),
+          ...(confirm.card > 0 ? { card_declared: confirm.card } : {}),
           ...(handover ? { handover: true } : {}),
           ...(confirm.readings ? { readings: confirm.readings } : {}),
           ...(notes.trim() ? { notes: notes.trim() } : {}),
@@ -373,9 +399,49 @@ function CloseShiftForm({
           <T style={{ fontWeight: '800' }}>{formatZmw(expected)}</T>
         </Row>
         <T variant="small">
-          Sales recorded so far ({formatNumber(shift.summary.totals.tx_count)} sales). All sales count as cash.
+          {nonCash > 0
+            ? `Sales ${formatZmw(sales)} (${formatNumber(shift.summary.totals.tx_count)}) less mobile money and card.`
+            : `Sales recorded so far (${formatNumber(shift.summary.totals.tx_count)} sales). Enter mobile money and card below.`}
         </T>
       </View>
+
+      <Row gap={space.md}>
+        <View style={{ flex: 1 }}>
+          <Field
+            testID="close-momo"
+            label="Mobile money (K)"
+            keyboardType="decimal-pad"
+            inputMode="decimal"
+            value={momo}
+            onChangeText={(v) => {
+              setMomo(v);
+              setNonCashError(null);
+              setConfirm(null);
+            }}
+            placeholder="None"
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Field
+            testID="close-card"
+            label="Card (K)"
+            keyboardType="decimal-pad"
+            inputMode="decimal"
+            value={card}
+            onChangeText={(v) => {
+              setCard(v);
+              setNonCashError(null);
+              setConfirm(null);
+            }}
+            placeholder="None"
+          />
+        </View>
+      </Row>
+      {nonCashError ? (
+        <T color={t.danger} variant="muted" testID="close-noncash-error">
+          {nonCashError}
+        </T>
+      ) : null}
 
       <Field
         testID="close-cash"
@@ -449,7 +515,9 @@ function CloseShiftForm({
           style={{ gap: space.sm, padding: space.md, borderRadius: radius.md, borderWidth: 2, borderColor: t.warning }}
         >
           <T style={{ fontWeight: '800' }}>
-            Close this shift with {formatZmw(confirm.cash)} cash declared
+            Close this shift with {formatZmw(confirm.cash)} cash
+            {confirm.momo > 0 ? `, ${formatZmw(confirm.momo)} mobile money` : ''}
+            {confirm.card > 0 ? `, ${formatZmw(confirm.card)} card` : ''} declared
             {confirm.readings ? ` and ${confirm.readings.length} manual reading${confirm.readings.length > 1 ? 's' : ''}` : ''}
             {handover ? ', then open the next shift' : ''}? This can&apos;t be undone.
           </T>
@@ -516,7 +584,7 @@ function CloseShiftBar({ shift, onPress }: { shift: ShiftDetail; onPress: () => 
       }}
     >
       <View style={{ flex: 1 }}>
-        <T variant="small">Expected cash</T>
+        <T variant="small">Sales so far</T>
         <T style={{ fontWeight: '800' }} numberOfLines={1}>
           {formatZmw(shift.summary.totals.recorded_amount)}
         </T>
@@ -586,6 +654,8 @@ function ShiftHistory({ stationId, currentId }: { stationId: string; currentId?:
             {s.opened_by_name ?? '—'}
             {s.closed_by_name && s.closed_by_name !== s.opened_by_name ? ` → ${s.closed_by_name}` : ''}
             {s.cash_declared != null ? ` · cash ${formatZmw(s.cash_declared)}` : ''}
+            {toNum(s.mobile_money_declared) ? ` · MoMo ${formatZmw(s.mobile_money_declared)}` : ''}
+            {toNum(s.card_declared) ? ` · card ${formatZmw(s.card_declared)}` : ''}
           </T>
         </Card>
       ))}

@@ -199,13 +199,16 @@ export function ShiftSummary({ shift, testID = 'shift-summary' }: { shift: Shift
           color={unrec ? t.danger : t.success}
           sub={unrec ? 'dispensed without a sale' : 'all fuel recorded'}
         />
-        <StatTile testID="shift-amount" label="Sales" value={formatZmw(totals.recorded_amount)} sub="all counted as cash" />
+        <StatTile testID="shift-amount" label="Sales" value={formatZmw(totals.recorded_amount)} sub={`${formatNumber(totals.tx_count)} sales, all payment types`} />
       </Row>
 
       {closed ? (
         <Card testID="shift-cash" style={{ borderWidth: 2, borderColor: cash.color }}>
           <T variant="label">Cash</T>
-          <KV k="Cash declared" v={formatZmw(shift.cash_declared)} />
+          <KV k="Cash counted" v={formatZmw(shift.cash_declared)} />
+          <KV k="Mobile money" v={formatZmw(shift.summary.payments?.mobile_money ?? shift.mobile_money_declared ?? 0)} />
+          <KV k="Card" v={formatZmw(shift.summary.payments?.card ?? shift.card_declared ?? 0)} />
+          <KV k="Total declared" v={formatZmw(shift.summary.payments?.total_declared ?? shift.cash_declared)} />
           <KV k="Sales recorded" v={formatZmw(totals.recorded_amount)} />
           <Row style={{ justifyContent: 'space-between' }}>
             <T variant="muted">Difference</T>

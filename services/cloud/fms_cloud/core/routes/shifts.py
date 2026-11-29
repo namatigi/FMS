@@ -10,7 +10,9 @@ At close the summary compares, per nozzle:
 
 A positive difference is fuel that left the nozzle without a recorded sale (manual mode,
 the theft pattern TotalizerMismatch also flags). Sales amount vs cash declared gives the
-cash difference; payment types are not recorded yet, so every sale counts as cash.
+payments difference. PTS-2 sales carry no payment method, so at close the operator declares
+the mobile money and card totals next to the cash counted: expected cash = sales - mobile money
+- card, and the difference = (cash + mobile money + card) - recorded sales.
 
 Closing needs the operator's approval: their own password (checked here, with the same
 failure lockout as sign-in) or biometrics (checked on the device). The method is stored on the
@@ -39,7 +41,7 @@ from ..auth import client_ip, require_user
 from ..config import config
 from ..scope import assert_station_in_scope, station_id_scope
 from .auth import LOCK_WINDOW_MIN, MAX_FAILURES
-from .stations import CoerceInt, JsonInt, JsonNum, path_int, station_pumps
+from .stations import CoerceInt, IsoDate, JsonInt, JsonNum, path_int, station_pumps
 
 router = Router(tags=["shifts"])
 
@@ -69,13 +71,19 @@ class CloseBody(Schema):
     approval: Approval
     readings: list[Reading] | None = Field(None, max_length=200)
     cash_declared: JsonNum | None = Field(None, ge=0, le=1e12)
+    # Non-cash takings declared from the MoMo statement / card terminal report (ZMW).
+    mobile_money_declared: JsonNum | None = Field(None, ge=0, le=1e12)
+    card_declared: JsonNum | None = Field(None, ge=0, le=1e12)
     notes: str | None = Field(None, max_length=2000)
     # Open the next shift straight away, starting from this shift's closing totalisers.
     handover: bool = False
 
 
 class ShiftsQuery(Schema):
-    limit: CoerceInt = Field(20, ge=1, le=100)
+    limit: CoerceInt = Field(20, ge=1, le=500)
+    # Optional business-date range (Africa/Lusaka) on the opening time, inclusive.
+    from_: IsoDate | None = Field(None, alias="from")
+    to: IsoDate | None = None
 
 
 def _take_readings(c: Conn, shift_id: int, station_id: str, kind: str, manual: list[Reading] | None) -> None:
@@ -111,7 +119,7 @@ def shift_detail(db: Conn, shift_id: int) -> dict[str, Any] | None:
     s = db.one(
         """SELECT s.id, s.station_id, s.status, s.opened_at, s.opened_by, ou.full_name AS opened_by_name,
                   s.closed_at, s.closed_by, cu.full_name AS closed_by_name, s.cash_declared, s.notes,
-                  s.previous_shift_id, s.close_approval
+                  s.previous_shift_id, s.close_approval, s.mobile_money_declared, s.card_declared
              FROM fms.shifts s
              LEFT JOIN fms.users ou ON ou.id = s.opened_by
              LEFT JOIN fms.users cu ON cu.id = s.closed_by
@@ -171,7 +179,7 @@ def shift_detail(db: Conn, shift_id: int) -> dict[str, Any] | None:
         tot["tx_count"] += txc
         tot["unrecorded_l"] += unrec or 0
     totals = {k: (v if k == "tx_count" else round_(v, 2 if k == "recorded_amount" else 3)) for k, v in tot.items()}
-    cash_diff = round_(s["cash_declared"] - totals["recorded_amount"], 2) if s["cash_declared"] is not None else None
+    pay = payments(s["cash_declared"], s["mobile_money_declared"], s["card_declared"], totals["recorded_amount"])
 
     def strip(r: dict[str, Any]) -> dict[str, Any]:
         return {k: r[k] for k in ("pump_no", "nozzle_no", "product_code", "total_volume_l", "total_amount", "source")}
@@ -185,6 +193,8 @@ def shift_detail(db: Conn, shift_id: int) -> dict[str, Any] | None:
         "closed_at": s["closed_at"],
         "closed_by": _user_ref(s["closed_by"], s["closed_by_name"]),
         "cash_declared": s["cash_declared"],
+        "mobile_money_declared": s["mobile_money_declared"],
+        "card_declared": s["card_declared"],
         "notes": s["notes"],
         "previous_shift_id": s["previous_shift_id"],
         "close_approval": s["close_approval"],
@@ -192,10 +202,28 @@ def shift_detail(db: Conn, shift_id: int) -> dict[str, Any] | None:
         "summary": {
             "nozzles": nozzles,
             "totals": totals,
-            "cash_difference": cash_diff,
+            "cash_difference": pay["difference"],
+            "payments": pay,
             "cash_note_threshold": config().shift_cash_note_threshold,
         },
         "gap_before": _gap_before(db, s, opening),
+    }
+
+
+def payments(cash: Any, mobile_money: Any, card: Any, recorded_amount: float) -> dict[str, Any]:
+    """Declared takings vs recorded sales. difference is None until the cash is declared (shift open)."""
+    mm = float(mobile_money or 0)
+    cd = float(card or 0)
+    total = None if cash is None else round_(float(cash) + mm + cd, 2)
+    return {
+        "cash": cash,
+        "mobile_money": round_(mm, 2),
+        "card": round_(cd, 2),
+        "total_declared": total,
+        # what the drawer should hold: sales not paid by mobile money or card
+        "expected_cash": round_(recorded_amount - mm - cd, 2),
+        "recorded_amount": recorded_amount,
+        "difference": None if total is None else round_(total - recorded_amount, 2),
     }
 
 
@@ -256,18 +284,52 @@ def _shift_in_scope(db: Conn, request: HttpRequest, shift_id: int) -> dict[str, 
 
 @router.get("/stations/{id}/shifts", summary="Shifts of a station, newest first (array)")
 def list_shifts(request: HttpRequest, id: str, q: Query[ShiftsQuery]):
+    """Each row carries its sales, declared takings and difference, and the sales made with no shift
+    open just before it (gap_*), so owners can review shifts without opening each one."""
     pr = require_user(request)
     db = ro()
     assert_station_in_scope(db, pr, id)
+    p = Params([id])
+    where = ["s.station_id = $1"]
+    if q.from_:
+        where.append(f"(s.opened_at AT TIME ZONE 'Africa/Lusaka')::date >= {p.add(q.from_)}::date")
+    if q.to:
+        where.append(f"(s.opened_at AT TIME ZONE 'Africa/Lusaka')::date <= {p.add(q.to)}::date")
     rows = db.query(
-        """SELECT s.id, s.status, s.opened_at, ou.full_name AS opened_by_name, s.closed_at, cu.full_name AS closed_by_name,
-                  s.cash_declared
+        f"""SELECT s.id, s.status, s.opened_at, ou.full_name AS opened_by_name, s.closed_at, cu.full_name AS closed_by_name,
+                  s.cash_declared, s.mobile_money_declared, s.card_declared, s.close_approval, s.notes,
+                  (s.notes IS NOT NULL AND s.notes <> '') AS has_notes, s.previous_shift_id,
+                  sales.amount AS recorded_amount, sales.tx_count,
+                  gap.tx_count AS gap_tx_count, gap.amount AS gap_amount, gap.volume_l AS gap_volume_l
              FROM fms.shifts s
              LEFT JOIN fms.users ou ON ou.id = s.opened_by
              LEFT JOIN fms.users cu ON cu.id = s.closed_by
-            WHERE s.station_id = $1 ORDER BY s.opened_at DESC LIMIT $2""",
-        [id, q.limit],
+             LEFT JOIN LATERAL (
+                   SELECT coalesce(sum(t.amount), 0) AS amount, count(*)::int AS tx_count FROM fms.pump_transactions t
+                    WHERE t.station_id = s.station_id AND t.ended_at > s.opened_at AND t.ended_at <= coalesce(s.closed_at, now())
+             ) sales ON true
+             LEFT JOIN LATERAL (
+                   SELECT closed_at FROM fms.shifts pv
+                    WHERE pv.station_id = s.station_id AND pv.status = 'closed' AND pv.id <> s.id AND pv.closed_at <= s.opened_at
+                    ORDER BY pv.closed_at DESC LIMIT 1
+             ) prev ON true
+             LEFT JOIN LATERAL (
+                   SELECT count(*)::int AS tx_count, coalesce(sum(t.amount), 0) AS amount, coalesce(sum(t.volume_l), 0) AS volume_l
+                     FROM fms.pump_transactions t
+                    WHERE prev.closed_at IS NOT NULL AND t.station_id = s.station_id
+                      AND t.ended_at > prev.closed_at AND t.ended_at <= s.opened_at
+             ) gap ON true
+            WHERE {" AND ".join(where)} ORDER BY s.opened_at DESC LIMIT {p.add(q.limit)}""",
+        p.values,
     )
+    threshold = config().shift_cash_note_threshold
+    for r in rows:
+        r["recorded_amount"] = round_(r["recorded_amount"], 2)
+        r["gap_amount"] = round_(r["gap_amount"], 2)
+        r["gap_volume_l"] = round_(r["gap_volume_l"])
+        pay = payments(r["cash_declared"], r["mobile_money_declared"], r["card_declared"], r["recorded_amount"])
+        r["cash_difference"] = pay["difference"] if r["status"] == "closed" else None
+        r["cash_note_threshold"] = threshold
     return rows
 
 
@@ -366,20 +428,20 @@ def close_shift(request: HttpRequest, id: str, body: CloseBody):
         if body.cash_declared is not None:
             opened_at = c.scalar("SELECT opened_at FROM fms.shifts WHERE id = $1", [shift_id])
             recorded = _sales_between(c, s["station_id"], opened_at, None)["amount"]
-            diff = round_(body.cash_declared - recorded, 2)
+            diff = payments(body.cash_declared, body.mobile_money_declared, body.card_declared, recorded)["difference"]
             limit = config().shift_cash_note_threshold
             if abs(diff) > limit and not note:
                 raise HttpError(
                     400,
                     "note_required",
-                    f"the cash is {'over' if diff > 0 else 'short'} by K {abs(diff):,.2f}; add a note explaining it",
+                    f"the takings are {'over' if diff > 0 else 'short'} by K {abs(diff):,.2f}; add a note explaining it",
                 )
         _take_readings(c, shift_id, s["station_id"], "close", body.readings)
         closed_at = c.scalar(
             """UPDATE fms.shifts SET status = 'closed', closed_at = now(), closed_by = $2, cash_declared = $3,
-                      notes = coalesce($4, notes), close_approval = $5
+                      notes = coalesce($4, notes), close_approval = $5, mobile_money_declared = $6, card_declared = $7
                 WHERE id = $1 RETURNING closed_at""",
-            [shift_id, request.principal.id, body.cash_declared, note, method],
+            [shift_id, request.principal.id, body.cash_declared, note, method, body.mobile_money_declared, body.card_declared],
         )
         next_id = _hand_over(c, request, shift_id, s["station_id"], closed_at) if body.handover else None
         detail = shift_detail(c, shift_id)

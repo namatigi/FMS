@@ -15,6 +15,7 @@ import Login from '../pages/Login';
 import Compliance from '../pages/erb/Compliance';
 import Provinces, { ProvinceDetail } from '../pages/erb/Provinces';
 import PumpsTab from '../pages/station/PumpsTab';
+import ShiftsTab from '../pages/station/ShiftsTab';
 import App from '../App';
 
 // Leaflet needs real SVG/layout, which jsdom lacks: render the province map as a list of its props.
@@ -145,6 +146,26 @@ describe('pages with MSW mocks', () => {
     expect(within(totals).getByText('Volume totalizer')).toBeInTheDocument();
     expect(within(totals).getAllByText(/^[\d,]+\.\d{2} L$/).length).toBeGreaterThan(0);
     expect(within(totals).getAllByText(/^K [\d,]+\.\d{2}$/).length).toBeGreaterThan(0);
+  });
+
+  it('shifts tab shows takings by payment type, results and shifts that need attention', async () => {
+    await loginAs('owner@zambezi.local');
+    const stations = await api.stations();
+    wrap(<ShiftsTab stationId={stations[0].id} />);
+    const table = await screen.findByRole('table', { name: 'Shifts' });
+    // short by K 200 with a reason, sales before it with no shift open
+    expect(within(table).getByText('▼ Short K 200.00')).toBeInTheDocument();
+    expect(within(table).getByText('K 200 float paid to the bank')).toBeInTheDocument();
+    expect(within(table).getByText(/K 1,310\.40 · 4 sales/)).toBeInTheDocument();
+    expect(within(table).getAllByText('Handed over').length).toBe(2);
+    expect(within(table).getByText('Fingerprint / face')).toBeInTheDocument();
+    expect(within(table).getByText('K 4,500.00')).toBeInTheDocument(); // mobile money
+    // the shift closed without an approval is flagged
+    expect(within(table).getByText('None')).toBeInTheDocument();
+    const kpis = screen.getByLabelText('Shift totals');
+    expect(within(kpis).getByText('Short K 200.00')).toBeInTheDocument();
+    expect(within(kpis).getByText('K 1,310.40')).toBeInTheDocument();
+    expect(within(kpis).getByText('2')).toBeInTheDocument(); // need attention: the short shift and the unapproved one
   });
 
   it('provinces page shows the province map and the detail page shows the full province', async () => {

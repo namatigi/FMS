@@ -323,6 +323,8 @@ export interface CloseShiftBody {
   approval: ShiftApproval;
   readings?: ShiftReadingInput[];
   cash_declared?: number;
+  mobile_money_declared?: number;
+  card_declared?: number;
   notes?: string;
   /** Open the next shift straight away from this shift's closing readings. */
   handover?: boolean;

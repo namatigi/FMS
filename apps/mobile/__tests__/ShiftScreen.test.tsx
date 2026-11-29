@@ -234,7 +234,7 @@ describe('ShiftScreen', () => {
     // K 100 short is above the K 50 threshold: a reason is required
     await fireEvent.press(screen.getByTestId('close-shift-button'));
     expect(screen.queryByTestId('close-confirm')).toBeNull();
-    expect(screen.getByText('The cash is short by K 100.00. Explain the difference before closing.')).toBeTruthy();
+    expect(screen.getByText('The takings are short by K 100.00. Explain the difference before closing.')).toBeTruthy();
     await fireEvent.changeText(screen.getByTestId('close-notes'), 'K 100 paid by card');
     // Close without handing over this time
     await fireEvent.press(screen.getByTestId('close-handover-toggle'));
@@ -393,6 +393,52 @@ describe('ShiftScreen', () => {
     await fireEvent.press(screen.getByTestId('close-approve-password'));
     expect(await screen.findByText('The cash is short by K 20.00; add a note explaining it.')).toBeTruthy();
     expect(screen.getByTestId('close-shift-button')).toBeTruthy();
+  });
+
+  it('takes mobile money and card off the expected cash', async () => {
+    let current: ShiftDetail | null = shift();
+    const { calls, fetchImpl } = server({
+      current: () => current,
+      post: () => {
+        current = null;
+        return new Response(JSON.stringify(shift({ status: 'closed', closed_at: '2026-11-29T14:00:00+02:00', cash_declared: 9800 })), {
+          status: 200,
+        });
+      },
+    });
+    await setup(fetchImpl);
+    await fireEvent.press(await screen.findByTestId('close-shift-open'));
+    // K 12,800 of sales; K 2,000 mobile money and K 1,000 card leave K 9,800 expected in the drawer
+    await fireEvent.changeText(screen.getByTestId('close-momo'), '2000');
+    await fireEvent.changeText(screen.getByTestId('close-card'), '1,000');
+    expect(screen.getByTestId('close-expected')).toHaveTextContent(/K 9,800\.00/);
+    await fireEvent.changeText(screen.getByTestId('close-cash'), '9800');
+    expect(screen.getByTestId('close-cash-diff')).toHaveTextContent(/Balanced/);
+    await fireEvent.press(screen.getByTestId('close-handover-toggle'));
+    await fireEvent.press(screen.getByTestId('close-shift-button'));
+    expect(screen.getByTestId('close-confirm')).toHaveTextContent(/K 2,000\.00 mobile money/);
+    expect(screen.getByTestId('close-confirm')).toHaveTextContent(/K 1,000\.00 card/);
+    await fireEvent.changeText(screen.getByTestId('close-password'), 'my-pass');
+    await fireEvent.press(screen.getByTestId('close-approve-password'));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    expect(calls.find((c) => c.method === 'POST')!.body).toEqual({
+      cash_declared: 9800,
+      mobile_money_declared: 2000,
+      card_declared: 1000,
+      approval: { method: 'password', password: 'my-pass' },
+    });
+  });
+
+  it('rejects a mobile money amount that is not a number', async () => {
+    const { calls, fetchImpl } = server({ current: () => shift() });
+    await setup(fetchImpl);
+    await fireEvent.press(await screen.findByTestId('close-shift-open'));
+    await fireEvent.changeText(screen.getByTestId('close-momo'), 'abc');
+    await fireEvent.changeText(screen.getByTestId('close-cash'), '12800');
+    await fireEvent.press(screen.getByTestId('close-shift-button'));
+    expect(screen.getByTestId('close-noncash-error')).toBeTruthy();
+    expect(screen.queryByTestId('close-confirm')).toBeNull();
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
   });
 
   it('warns about sales made since the last shift closed', async () => {
