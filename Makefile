@@ -19,7 +19,7 @@ IMAGES := cloud:services/cloud:services/cloud/Dockerfile \
 
 PROFILE_FLAGS := $(foreach p,$(PROFILES),--profile $(p))
 
-.PHONY: help up up-all down clean logs ps migrate seed test build-images sim sim-fleet sim-fleet-stop config k8s-render
+.PHONY: help up up-all down clean logs ps migrate seed test ci build-images sim sim-fleet sim-fleet-stop config k8s-render
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-14s %s\n", $$1, $$2}'
@@ -48,6 +48,9 @@ migrate: ## Apply schema migrations only (no seed) to the compose primary
 
 seed: ## Apply migrations + demo seed (dev only)
 	$(COMPOSE) run --rm migrate --seed
+
+ci: ## Run the CI checks locally, as .github/workflows/ci.yml does (JOBS="cloud web" for some; see scripts/ci-local.sh)
+	bash scripts/ci-local.sh $(JOBS)
 
 test: ## Typecheck + test every Node package, then the Django cloud and analytics pytest suites
 	@set -e; for p in $(NODE_PKGS); do \

@@ -15,3 +15,5 @@ __pycache__/
 tools/e2e/logs/
 exports/
 *.tsbuildinfo
+# scripts/ci-local.sh logs
+.ci-local/

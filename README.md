@@ -45,3 +45,15 @@ $env:PG_ADMIN_URL="postgres://postgres@localhost:5432"; node tools/e2e/e2e.mjs
 ```
 
 The demo users are in `db/seed/001_demo.sql`; their password is `ChangeMe123!`, for development only.
+
+## Run the CI checks locally
+
+`scripts/ci-local.sh` runs the jobs of `.github/workflows/ci.yml` on your machine (Linux, macOS, or Git Bash on Windows) and prints a pass/fail summary, with logs in `.ci-local/`:
+
+```bash
+bash scripts/ci-local.sh              # every job
+bash scripts/ci-local.sh cloud web    # only some: shared node edge cloud analytics web mobile deploy images
+make ci JOBS="cloud web"              # the same, through make
+```
+
+The database suites create and drop their own `fms_ci_*` databases. By default they use the compose Postgres on port 15432 (start the stack with `PG_PORT=15432`). Point elsewhere with `CI_PG_ADMIN_URL=postgres://user:pass@host:port/postgres`. Set `CI_INSTALL=1` to install dependencies first, as CI does. The Trivy image scan and image push/signing only run in CI.
