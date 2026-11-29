@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Alert as RNAlert, Pressable, Switch, View } from 'react-native';
+import { Alert as RNAlert, Pressable, Switch, Text, View } from 'react-native';
 import { useApi } from '../api/ApiContext';
 import { useMe } from '../api/queries';
 import { biometricAvailable, biometricPrompt, useAuth } from '../auth/AuthProvider';
@@ -8,7 +8,9 @@ import { API_ENVIRONMENTS, APP_VERSION, DEFAULT_API_URL } from '../config';
 import { deviceDiffersFromStationTime, STATION_TIME_ZONE_LABEL } from '../lib/format';
 import { syncNotificationPrefs, unregisterPush } from '../notifications/push';
 import { useSettings, type NotificationPrefs } from '../settings/SettingsProvider';
+import { useFontsLoaded } from '../fonts';
 import { font, radius, space, TAP, useTheme } from '../theme';
+import { FONT_OPTIONS, fontFace, type FontChoice } from '../typography';
 
 const ROLE_LABEL: Record<string, string> = {
   owner: 'Owner',
@@ -42,6 +44,62 @@ function ToggleRow({ label, sub, value, onChange, testID }: {
         trackColor={{ true: t.primary, false: t.border }}
       />
     </Row>
+  );
+}
+
+/** Pick the app's typeface: each option is shown in its own font, with figures and look-alike letters. */
+function FontPicker({ value, onChange }: { value: FontChoice; onChange: (f: FontChoice) => void }) {
+  const t = useTheme();
+  const loaded = useFontsLoaded();
+  return (
+    <View style={{ gap: space.sm }} accessibilityRole="radiogroup" testID="font-picker">
+      {FONT_OPTIONS.map((o) => {
+        const on = value === o.id;
+        return (
+          <Pressable
+            key={o.id}
+            testID={`font-${o.id}`}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: on }}
+            accessibilityLabel={`Font: ${o.label}. ${o.description}`}
+            onPress={() => onChange(o.id)}
+            style={({ pressed }) => ({
+              minHeight: TAP,
+              padding: space.md,
+              borderRadius: radius.md,
+              borderWidth: 2,
+              borderColor: on ? t.primary : t.border,
+              backgroundColor: on ? t.surfaceAlt : t.surface,
+              opacity: pressed ? 0.85 : 1,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: space.md,
+            })}
+          >
+            <View
+              style={{
+                width: 22,
+                height: 22,
+                borderRadius: 11,
+                borderWidth: 2,
+                borderColor: on ? t.primary : t.textMuted,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              {on ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: t.primary }} /> : null}
+            </View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={[{ color: t.text, fontSize: 17, lineHeight: 22 }, fontFace(o, '700', loaded)]}>{o.label}</Text>
+              <Text style={[{ color: t.text, fontSize: 15, lineHeight: 20, fontVariant: ['tabular-nums'] }, fontFace(o, '400', loaded)]}>
+                K 12,345.67 · 0O 1lI · Diesel LSD
+              </Text>
+              <T variant="small">{o.description}</T>
+            </View>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
@@ -149,6 +207,8 @@ export default function SettingsScreen() {
             </Pressable>
           ))}
         </Row>
+        <T variant="label" style={{ marginTop: space.sm }}>Font</T>
+        <FontPicker value={settings.font} onChange={(f) => update({ font: f })} />
         <T variant="small" testID="settings-station-time">
           Times are shown in Zambia time ({STATION_TIME_ZONE_LABEL}, UTC+2), as at the stations
           {deviceDiffersFromStationTime() ? ', not this phone’s time zone.' : '.'}

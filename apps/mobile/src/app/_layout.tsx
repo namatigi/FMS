@@ -6,6 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { createQueryClient, persister, wireQueryEnvironment } from '../api/queryClient';
 import { AuthProvider } from '../auth/AuthProvider';
 import { APP_VERSION, CACHE_MAX_AGE_MS } from '../config';
+import { FontProvider } from '../fonts';
 import { configureForegroundHandler } from '../notifications/push';
 import { SettingsProvider } from '../settings/SettingsProvider';
 import { useTheme } from '../theme';
@@ -36,6 +37,7 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <SettingsProvider>
+        <FontProvider>
         <PersistQueryClientProvider
           client={queryClient}
           persistOptions={{ persister, maxAge: CACHE_MAX_AGE_MS, buster: APP_VERSION }}
@@ -49,6 +51,7 @@ export default function RootLayout() {
             <ThemedStack />
           </AuthProvider>
         </PersistQueryClientProvider>
+        </FontProvider>
       </SettingsProvider>
     </SafeAreaProvider>
   );

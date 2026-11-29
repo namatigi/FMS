@@ -182,3 +182,9 @@ export function clampPct(v: Numeric): number {
   if (n === null) return 0;
   return Math.max(0, Math.min(100, n));
 }
+
+/** Tab badge text: a count longer than two digits does not fit (it was cut to "1…"). */
+export function badgeText(n: number): string | undefined {
+  if (n <= 0) return undefined;
+  return n > 99 ? '99+' : String(n);
+}

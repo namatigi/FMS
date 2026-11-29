@@ -16,8 +16,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { errorMessage } from '../api/client';
+import { useFont } from '../fonts';
 import { formatTimeHHMM, offlineMessage } from '../lib/format';
 import { font, radius, space, TAP, useTheme, type Palette } from '../theme';
+import { TABULAR, type } from '../typography';
 
 export function useIsOnline(): boolean {
   return useSyncExternalStore(
@@ -78,6 +80,13 @@ export function Screen({
   );
 }
 
+type TextVariant = 'title' | 'section' | 'h2' | 'body' | 'label' | 'muted' | 'big' | 'small';
+
+/**
+ * App text. Sizes and line heights come from the type scale (typography.ts); the typeface is the one
+ * chosen in Settings, applied last from the final weight so callers can still pass fontWeight.
+ * `tabular` lines figures up in columns (on by default for big figures).
+ */
 export function T({
   children,
   variant = 'body',
@@ -85,26 +94,46 @@ export function T({
   style,
   numberOfLines,
   testID,
+  tabular,
+  accessibilityRole,
+  fit,
 }: {
   children: React.ReactNode;
-  variant?: 'title' | 'h2' | 'body' | 'label' | 'muted' | 'big' | 'small';
+  variant?: TextVariant;
   color?: string;
   style?: StyleProp<TextStyle>;
   numberOfLines?: number;
   testID?: string;
+  tabular?: boolean;
+  accessibilityRole?: 'header';
+  /** One line that shrinks to fit its box (Android / iOS), whatever the font's glyph widths. */
+  fit?: boolean;
 }) {
   const t = useTheme();
-  const v: Record<string, TextStyle> = {
-    title: { fontSize: font.xl, fontWeight: '800' },
-    h2: { fontSize: font.lg, fontWeight: '700' },
-    body: { fontSize: font.md },
-    label: { fontSize: font.sm, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
-    muted: { fontSize: font.sm, color: t.textMuted },
-    small: { fontSize: 13, color: t.textMuted },
-    big: { fontSize: font.xxl, fontWeight: '800' },
+  const { face } = useFont();
+  const scale = variant === 'big' ? type.display : type[variant];
+  const base: TextStyle = {
+    color: variant === 'muted' || variant === 'small' ? t.textMuted : t.text,
+    fontSize: scale.fontSize,
+    lineHeight: scale.lineHeight,
+    fontWeight: String(scale.weight) as TextStyle['fontWeight'],
+    ...(variant === 'label' ? { textTransform: 'uppercase', letterSpacing: 0.6 } : null),
   };
+  const flat: TextStyle = StyleSheet.flatten([base, color ? { color } : null, style]) ?? base;
+  // A caller that changes the size (e.g. a stat shrunk to fit) keeps the variant's line-height ratio.
+  const resized = flat.fontSize !== scale.fontSize && !(style && StyleSheet.flatten(style)?.lineHeight);
+  const merged: TextStyle = resized
+    ? { ...flat, lineHeight: Math.round((flat.fontSize ?? scale.fontSize) * (scale.lineHeight / scale.fontSize)) }
+    : flat;
   return (
-    <Text testID={testID} numberOfLines={numberOfLines} style={[{ color: t.text }, v[variant], color ? { color } : null, style]}>
+    <Text
+      testID={testID}
+      numberOfLines={fit ? 1 : numberOfLines}
+      adjustsFontSizeToFit={fit}
+      minimumFontScale={fit ? 0.6 : undefined}
+      accessibilityRole={accessibilityRole}
+      style={[merged, tabular ?? variant === 'big' ? TABULAR : null, face(merged.fontWeight)]}
+    >
       {children}
     </Text>
   );
@@ -187,7 +216,7 @@ export function Button({
         borderColor: t.border,
       })}
     >
-      {loading ? <ActivityIndicator color={fg} /> : <Text style={{ color: fg, fontSize: font.lg, fontWeight: '700' }}>{title}</Text>}
+      {loading ? <ActivityIndicator color={fg} /> : <T color={fg} style={{ fontSize: font.lg, fontWeight: '700' }}>{title}</T>}
     </Pressable>
   );
 }
@@ -199,6 +228,7 @@ export function Field({
   ...props
 }: TextInputProps & { label: string; error?: string | null; ref?: React.Ref<React.ComponentRef<typeof TextInput>> }) {
   const t = useTheme();
+  const { face } = useFont();
   return (
     <View style={{ gap: space.xs }}>
       <T variant="label">{label}</T>
@@ -218,6 +248,7 @@ export function Field({
             color: t.text,
             backgroundColor: t.surface,
           },
+          face('400'),
           props.style,
         ]}
       />
@@ -227,9 +258,10 @@ export function Field({
 }
 
 export function Badge({ label, color, testID }: { label: string; color: string; testID?: string }) {
+  const { face } = useFont();
   return (
     <View testID={testID} style={{ backgroundColor: color, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, alignSelf: 'flex-start' }}>
-      <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 13 }}>{label}</Text>
+      <Text style={[{ color: '#FFFFFF', fontSize: 13, lineHeight: 18, letterSpacing: 0.3 }, face('800')]}>{label}</Text>
     </View>
   );
 }
@@ -266,7 +298,7 @@ export function StatTile({ label, value, sub, color, testID }: { label: string; 
     <Card style={{ flex: 1, minWidth: 140 }} testID={testID}>
       <T variant="label">{label}</T>
       <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-        <T variant="big" color={color} numberOfLines={1} style={{ fontSize: statFontSize(value, width) }}>
+        <T variant="big" color={color} fit style={{ fontSize: statFontSize(value, width) }}>
           {value}
         </T>
       </View>
@@ -279,7 +311,9 @@ export function Section({ title, right, children }: { title: string; right?: Rea
   return (
     <View style={{ gap: space.sm }}>
       <Row style={{ justifyContent: 'space-between' }}>
-        <T variant="h2">{title}</T>
+        <T variant="section" accessibilityRole="header">
+          {title}
+        </T>
         {right}
       </Row>
       {children}
@@ -325,7 +359,7 @@ export function CollapsibleSection({
         style={{ minHeight: TAP, flexDirection: 'row', alignItems: 'center', gap: space.md }}
       >
         <View style={{ flex: 1, gap: 2 }}>
-          <T variant="h2">{title}</T>
+          <T variant="section">{title}</T>
           <T variant="muted" testID={`${testID}-summary`}>
             {summary}
           </T>
@@ -378,6 +412,7 @@ export function Empty({ text }: { text: string }) {
 export function OfflineBanner({ updatedAt, failed }: { updatedAt?: number; failed?: boolean }) {
   const online = useIsOnline();
   const t = useTheme();
+  const { face } = useFont();
   if (online && !failed) return null;
   return (
     <View
@@ -385,7 +420,7 @@ export function OfflineBanner({ updatedAt, failed }: { updatedAt?: number; faile
       accessibilityRole="alert"
       style={{ backgroundColor: t.bannerBg, borderRadius: radius.md, padding: space.md }}
     >
-      <Text style={{ color: t.bannerText, fontWeight: '800', fontSize: font.md }}>
+      <Text style={[{ color: t.bannerText, fontSize: font.md, lineHeight: 22 }, face('800')]}>
         {online ? offlineMessage(updatedAt).replace('Offline', 'Can’t reach server') : offlineMessage(updatedAt)}
       </Text>
     </View>
@@ -396,7 +431,7 @@ export function KV({ k, v, vColor }: { k: string; v: string; vColor?: string }) 
   return (
     <Row style={{ justifyContent: 'space-between' }}>
       <T variant="muted">{k}</T>
-      <T style={{ fontWeight: '700' }} color={vColor}>
+      <T style={{ fontWeight: '700', flexShrink: 1, textAlign: 'right' }} color={vColor} tabular>
         {v}
       </T>
     </Row>

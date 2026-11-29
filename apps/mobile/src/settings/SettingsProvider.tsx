@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import type { FontChoice } from '../typography';
 
 export interface NotificationPrefs {
   critical_alerts: boolean;
@@ -13,6 +14,8 @@ export interface AppSettings {
   /** Has the user been offered biometric unlock after first login? */
   biometricOffered: boolean;
   theme: 'system' | 'light' | 'dark';
+  /** Typeface for the whole app (Settings > Appearance). */
+  font: FontChoice;
   notifications: NotificationPrefs;
   /** Dev-only API origin override ('' = build default). */
   apiUrlOverride: string;
@@ -23,6 +26,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   biometricEnabled: false,
   biometricOffered: false,
   theme: 'system',
+  font: 'system',
   notifications: { critical_alerts: true, warning_alerts: true, low_stock: true, daily_summary: false },
   apiUrlOverride: '',
   analyticsUrlOverride: '',

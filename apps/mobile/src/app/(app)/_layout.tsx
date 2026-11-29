@@ -4,6 +4,7 @@ import React, { useEffect } from 'react';
 import { useApi } from '../../api/ApiContext';
 import { useAuth } from '../../auth/AuthProvider';
 import { Loading, Screen } from '../../components/ui';
+import { useFont } from '../../fonts';
 import { alertIdFromNotification, registerForPush } from '../../notifications/push';
 import { font, useTheme } from '../../theme';
 
@@ -12,6 +13,7 @@ export default function AppLayout() {
   const api = useApi();
   const router = useRouter();
   const t = useTheme();
+  const { face } = useFont();
 
   useEffect(() => {
     if (status !== 'signedIn') return;
@@ -31,7 +33,7 @@ export default function AppLayout() {
       screenOptions={{
         headerStyle: { backgroundColor: t.surface },
         headerTintColor: t.text,
-        headerTitleStyle: { fontWeight: '800', fontSize: font.lg },
+        headerTitleStyle: { fontSize: font.lg, ...face('800') },
         contentStyle: { backgroundColor: t.bg },
       }}
     >
