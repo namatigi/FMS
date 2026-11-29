@@ -100,10 +100,14 @@ export async function outboxFiscalReceipt(c: PoolClient, receiptId: number): Pro
 }
 
 /**
- * "Next sale paid by" (cloud migration 012): the first sale stored that ended on the pump within the
- * intent's window takes its payment type, before the fiscal pipeline signs it. PTS-2 uploads sales in
- * the order they ended, so this is the next sale to end on the pump. Window: set up to 30 s after the
- * sale ended (tapped just after hang-up), and not expired when it ended.
+ * A new sale's payment type, before the fiscal pipeline signs it.
+ *
+ * First choice, "next sale paid by" from the app (cloud migration 012): the first sale stored that
+ * ended on the pump within the intent's window takes it. PTS-2 uploads sales in the order they ended,
+ * so this is the next sale to end on the pump. Window: set up to 30 s after the sale ended (tapped
+ * just after hang-up), and not expired when it ended.
+ * Second choice, where the station uses them (cloud migration 013): the attendant tag on the sale,
+ * if mapped to a payment type (set_attendant_tags command).
  */
 async function applyPaymentIntent(c: PoolClient, transactionId: number, t: PumpTransactionRecord): Promise<void> {
   const r = await c.query<{ payment_type: string }>(
@@ -115,7 +119,15 @@ async function applyPaymentIntent(c: PoolClient, transactionId: number, t: PumpT
     RETURNING pi.payment_type`,
     [t.pump_no, t.ended_at, transactionId],
   );
-  if (r.rows[0]) await c.query(`UPDATE edge.transactions SET payment_type = $2 WHERE id = $1`, [transactionId, r.rows[0].payment_type]);
+  let paid: string | undefined = r.rows[0]?.payment_type;
+  if (!paid && t.tag && t.tag.trim()) {
+    const cfg = await c.query<{ value: { enabled?: boolean; tags?: Record<string, string> } }>(
+      `SELECT value FROM edge.config WHERE key = 'attendant_tags'`,
+    );
+    const v = cfg.rows[0]?.value;
+    if (v?.enabled) paid = v.tags?.[t.tag.trim().toLowerCase()];
+  }
+  if (paid) await c.query(`UPDATE edge.transactions SET payment_type = $2 WHERE id = $1`, [transactionId, paid]);
 }
 
 async function persistPumpTransaction(c: PoolClient, t: PumpTransactionRecord, ctx: PersistContext): Promise<PersistResult> {

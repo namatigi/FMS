@@ -24,6 +24,8 @@ export interface FieldDef {
   step?: string;
   /** hide in table */
   hidden?: boolean;
+  /** value for a new record (checkboxes otherwise start ticked) */
+  default?: unknown;
   placeholder?: string;
 }
 
@@ -78,8 +80,15 @@ export const ENTITIES: EntityDef[] = [
       { name: 'zra_branch_id', label: 'ZRA branch ID (bhfId)', type: 'text', placeholder: '000', hidden: true },
       { name: 'status', label: 'Status', type: 'select', options: ['active', 'commissioning', 'suspended', 'closed'].map((v) => ({ value: v, label: v })) },
       { name: 'connection_mode', label: 'Connection mode', type: 'select', options: [{ value: 'edge', label: 'Edge gateway' }, { value: 'direct', label: 'Direct (PTS-2 → cloud)' }] },
+      {
+        name: 'tag_payments',
+        label: 'Attendant tags set the payment type (second choice)',
+        type: 'checkbox',
+        default: false,
+        hint: 'Off: the app only ("next sale paid by" on a pump). On: the app first, then the attendant tag the PTS-2 reports on the sale, mapped under Attendant tags.',
+      },
     ],
-    columns: ['code', 'name', 'company_id', 'province_id', 'town', 'status', 'connection_mode'],
+    columns: ['code', 'name', 'company_id', 'province_id', 'town', 'status', 'connection_mode', 'tag_payments'],
   },
   {
     id: 'tanks', path: 'tanks', label: 'Tanks', singular: 'tank',
@@ -114,6 +123,17 @@ export const ENTITIES: EntityDef[] = [
       { name: 'tank_id', label: 'Tank', type: 'select', ref: { entity: 'tanks', label: (r) => `Tank ${r.tank_no} · ${productLabel(String(r.product_code))}`, filter: sameStation } },
     ],
     columns: ['station_id', 'pump_no', 'nozzle_no', 'fuel_grade_id', 'tank_id'],
+  },
+  {
+    // Second way to set a sale's payment type, after the app; used where the station switches it on.
+    id: 'attendant_tags', path: 'attendant_tags', label: 'Attendant tags', singular: 'attendant tag',
+    fields: [
+      { name: 'station_id', label: 'Station', type: 'select', required: true, ref: stationRef, immutable: true, hint: 'Used only where the station has "Attendant tags set the payment type" on.' },
+      { name: 'tag', label: 'Tag ID', type: 'text', required: true, placeholder: 'A1B2C3D4', hint: 'The RFID tag / key fob ID as the PTS-2 reports it on the sale (case does not matter).' },
+      { name: 'payment_type', label: 'Payment type', type: 'select', required: true, options: [{ value: 'card', label: 'Card' }, { value: 'mobile_money', label: 'Mobile money' }, { value: 'cash', label: 'Cash' }] },
+      { name: 'label', label: 'Label', type: 'text', placeholder: 'Mary - card fob' },
+    ],
+    columns: ['station_id', 'tag', 'payment_type', 'label'],
   },
   {
     id: 'controllers', path: 'controllers', label: 'Controllers', singular: 'controller',

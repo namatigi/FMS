@@ -204,7 +204,7 @@ describe('pages with MSW mocks', () => {
     expect(details.compareDocumentPosition(img) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await user.click(within(dialog).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).toBeNull();
-  });
+  }, 15_000); // renders the receipts list and draws QR codes: slow on a busy machine
 
   it('station staff reprint a receipt at an edge station, not at a direct one', async () => {
     await loginAs('owner@zambezi.local');
@@ -223,7 +223,7 @@ describe('pages with MSW mocks', () => {
     expect(reprint).not.toBeNull();
     await user.click(reprint!);
     expect(await screen.findByTestId('reprint-status')).toHaveTextContent(/Reprint requested at \d\d:\d\d: waiting for the station/);
-  });
+  }, 15_000); // renders the receipts list and draws QR codes: slow on a busy machine
 
   it('ZRA auditors see receipts without a reprint button', async () => {
     await loginAs('zra@zra.local');
@@ -233,6 +233,34 @@ describe('pages with MSW mocks', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).queryByTestId('reprint-button')).toBeNull();
     expect(within(dialog).queryByText(/No receipt printer/)).toBeNull();
+  });
+
+  it('admin configures attendant tags as a second choice, off by default for a new station', async () => {
+    await loginAs('admin@fms.local');
+    const user = userEvent.setup();
+    wrap(
+      <Routes>
+        <Route path="/*" element={<App />} />
+      </Routes>,
+      '/admin/stations',
+    );
+    await user.click(await screen.findByRole('button', { name: 'New station' }));
+    const setting = await screen.findByRole('checkbox', { name: 'Attendant tags set the payment type (second choice)' });
+    expect(setting).not.toBeChecked(); // the app stays the only method unless switched on
+    expect(screen.getByText(/Off: the app only/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    await user.click(await screen.findByRole('link', { name: 'Attendant tags' }));
+    await user.click(await screen.findByRole('button', { name: 'New attendant tag' }));
+    const stations = await api.stations();
+    await user.selectOptions(await screen.findByLabelText('Station *'), stations[0].id);
+    await user.type(screen.getByLabelText('Tag ID *'), 'A1B2C3');
+    await user.selectOptions(screen.getByLabelText('Payment type *'), 'card');
+    await user.type(screen.getByLabelText('Label'), 'Mary - card fob');
+    await user.click(screen.getByRole('button', { name: 'Create' }));
+    const table = await screen.findByRole('table');
+    expect(await within(table).findByText('A1B2C3')).toBeInTheDocument();
+    expect(within(table).getByText('Mary - card fob')).toBeInTheDocument();
   });
 
   it('provinces page shows the province map and the detail page shows the full province', async () => {

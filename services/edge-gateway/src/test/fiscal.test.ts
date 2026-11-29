@@ -254,6 +254,35 @@ test('the next sale on a pump is signed with the payment type set on it, once', 
   await gw.commands.receive([{ id: 'cmd-np-3', type: 'next_payment', pump_no: 3, payment_type: null, intent_id: null, set_at: '2026-11-27T00:00:02Z', expires_at: null }]);
 });
 
+test('attendant tags set the payment type as a second choice, after the app', async () => {
+  const tags = (enabled: boolean) => gw.commands.receive([{
+    id: `cmd-tags-${enabled}`, type: 'set_attendant_tags', enabled,
+    tags: [{ tag: 'A1B2C3', payment_type: 'card' }, { tag: 'FF00EE', payment_type: 'mobile_money' }],
+  }]);
+  await tags(true);
+  // pump 3 also has an app choice: the app wins
+  await gw.commands.receive([{
+    id: 'cmd-np-tag', type: 'next_payment', pump_no: 3, payment_type: 'mobile_money', intent_id: 51,
+    set_at: '2026-11-27T00:00:00Z', expires_at: '2026-11-28T00:00:00Z',
+  }]);
+  await upload([
+    pumpTx({ Pump: 3, Tag: 'A1B2C3' }), // app choice: mobile money
+    pumpTx({ Pump: 4, Tag: 'a1b2c3' }), // tag (case-insensitive): card
+    pumpTx({ Pump: 4, Tag: 'UNKNOWN' }), // unmapped tag: default
+    pumpTx({ Pump: 4, Tag: '' }), // no tag: default
+  ]);
+  let rows = (await gw.pool.query(`SELECT payment_type FROM edge.transactions ORDER BY ended_at, id`)).rows;
+  assert.deepEqual(rows.map((r) => r.payment_type), ['mobile_money', 'card', null, null]);
+  await drainPipeline();
+  assert.deepEqual(printer.printed.map((d) => d.payment_type).sort(), ['card', 'cash', 'cash', 'mobile_money']);
+
+  // switched off at the station: tags are ignored again
+  await tags(false);
+  await upload([pumpTx({ Pump: 4, Tag: 'FF00EE' })]);
+  rows = (await gw.pool.query(`SELECT payment_type FROM edge.transactions ORDER BY id DESC LIMIT 1`)).rows;
+  assert.equal(rows[0].payment_type, null);
+});
+
 test('worker loop picks up new sales automatically (kick)', async () => {
   gw.pipeline.start();
   try {

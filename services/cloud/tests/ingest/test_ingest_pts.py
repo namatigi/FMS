@@ -224,3 +224,40 @@ def test_a_sale_takes_the_payment_type_set_on_its_pump_before_it_ended(ingest_cl
     assert paid(other) is None  # another pump
     row = db.one("SELECT consumed_at, pts_transaction_no FROM fms.pump_payment_intents WHERE id = $1", [intent])
     assert row["consumed_at"] is not None and row["pts_transaction_no"] == first["Data"]["Transaction"]
+
+
+def test_attendant_tags_set_the_payment_type_after_the_app(ingest_client, db):
+    """Second choice (migration 013): the sale's attendant tag, only where the station switched it on."""
+    st = CEN["stationId"]
+    db.execute("DELETE FROM fms.pump_payment_intents WHERE station_id = $1", [st])
+    db.execute("DELETE FROM fms.attendant_tags WHERE station_id = $1", [st])
+    db.execute("INSERT INTO fms.attendant_tags (station_id, tag, payment_type) VALUES ($1, 'A1B2C3', 'card')", [st])
+    by_tag = tx_packet(1, Pump=5, Tag="a1b2c3")  # mapped (case-insensitive): card
+    unmapped = tx_packet(2, Pump=5, Tag="ZZZZ")
+    with_app = tx_packet(3, Pump=6, Tag="A1B2C3")  # the app choice wins over the tag
+    ended = parse_iso(with_app["Data"]["DateTime"] + "+02:00")
+    db.execute(
+        """INSERT INTO fms.pump_payment_intents (station_id, pump_no, payment_type, created_at, expires_at)
+           VALUES ($1, 6, 'mobile_money', $2::timestamptz - interval '10 seconds', $2::timestamptz + interval '15 minutes')""",
+        [st, ended],
+    )
+
+    def paid(pk):
+        return db.scalar(
+            "SELECT payment_type FROM fms.pump_transactions WHERE station_id = $1 AND pts_transaction_no = $2",
+            [st, pk["Data"]["Transaction"]],
+        )
+
+    try:
+        # off by default: the tag is ignored
+        off = tx_packet(4, Pump=5, Tag="A1B2C3")
+        assert post(ingest_client, PTS_URL, {"Protocol": "jsonPTS", "PtsId": CEN["ptsId"], "Packets": [off]}).status_code == 200
+        assert paid(off) is None
+
+        db.execute("UPDATE fms.stations SET tag_payments = true WHERE id = $1", [st])
+        body = {"Protocol": "jsonPTS", "PtsId": CEN["ptsId"], "Packets": [by_tag, unmapped, with_app]}
+        assert post(ingest_client, PTS_URL, body).status_code == 200
+        assert (paid(by_tag), paid(unmapped), paid(with_app)) == ("card", None, "mobile_money")
+    finally:
+        db.execute("UPDATE fms.stations SET tag_payments = false WHERE id = $1", [st])
+        db.execute("DELETE FROM fms.attendant_tags WHERE station_id = $1", [st])

@@ -196,4 +196,9 @@ export type EdgeCommand =
       intent_id: number | null;
       set_at: string;
       expires_at: string | null;
-    };
+    }
+  /**
+   * Attendant tag -> payment type mapping, the second way to set a sale's payment type after the app
+   * (cloud migration 013). The whole list; replaces what the gateway had. enabled=false: app only.
+   */
+  | { id: string; type: 'set_attendant_tags'; enabled: boolean; tags: Array<{ tag: string; payment_type: 'cash' | 'card' | 'mobile_money' }> };

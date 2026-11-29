@@ -8,8 +8,10 @@ No `from __future__ import annotations` here: the views are created in a loop an
 their (dynamic) pydantic types must be real objects for Ninja to read them.
 """
 
+import json
 import math
 import re
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Literal
@@ -150,6 +152,7 @@ class Resource:
     generate: Callable[[], tuple[dict[str, Any], dict[str, Any]]] | None = None  # (columns, reveal)
     validate: Callable[[dict[str, Any]], None] | None = None
     redact: list[str] = field(default_factory=list)
+    after_delete: Callable[[Conn, dict[str, Any]], None] | None = None  # called with the deleted row
 
 
 def _users_to_columns(inp: dict[str, Any], mode: str) -> dict[str, Any]:
@@ -185,6 +188,49 @@ def _users_after_write(c: Conn, id_: str, inp: dict[str, Any]) -> None:
         )
 
 
+def push_attendant_tags(c: Conn, station_id: str) -> None:
+    """Send an edge station's gateway its attendant tag mapping (migration 013).
+
+    The gateway signs sales itself, so it needs the mapping and whether tags are used at all. The
+    whole list is sent each time; the gateway replaces what it had. Direct stations need nothing:
+    the cloud applies the mapping at ingest.
+    """
+    st = c.one("SELECT connection_mode, tag_payments FROM fms.stations WHERE id = $1", [station_id])
+    if not st or st["connection_mode"] != "edge":
+        return
+    tags = c.query("SELECT tag, payment_type FROM fms.attendant_tags WHERE station_id = $1 ORDER BY lower(tag)", [station_id])
+    command = {
+        "id": str(uuid.uuid4()),
+        "type": "set_attendant_tags",
+        "enabled": bool(st["tag_payments"]),
+        "tags": [{"tag": t["tag"], "payment_type": t["payment_type"]} for t in tags],
+    }
+    c.execute(
+        "INSERT INTO fms.edge_commands (id, station_id, type, command) VALUES ($1, $2, 'set_attendant_tags', $3)",
+        [command["id"], station_id, json.dumps(command, separators=(",", ":"))],
+    )
+
+
+def _station_after_write(c: Conn, id_: str, inp: dict[str, Any]) -> None:
+    if "tag_payments" in inp or "connection_mode" in inp:
+        push_attendant_tags(c, id_)
+
+
+def _attendant_tag_after_write(c: Conn, id_: str, inp: dict[str, Any]) -> None:
+    push_attendant_tags(c, c.scalar("SELECT station_id FROM fms.attendant_tags WHERE id = $1", [id_]))
+
+
+def _attendant_tag_after_delete(c: Conn, row: dict[str, Any]) -> None:
+    push_attendant_tags(c, row["station_id"])
+
+
+def _attendant_tag_to_columns(inp: dict[str, Any], mode: str) -> dict[str, Any]:
+    cols = dict(inp)
+    if isinstance(cols.get("tag"), str):
+        cols["tag"] = cols["tag"].strip()
+    return cols
+
+
 def _gen_api_client() -> tuple[dict[str, Any], dict[str, Any]]:
     k = generate_api_key()
     return {"key_prefix": k["prefix"], "key_hash": k["hash"]}, {"api_key": k["key"]}
@@ -202,6 +248,7 @@ def _gen_webhook() -> tuple[dict[str, Any], dict[str, Any]]:
 
 StationStatus = Literal["active", "suspended", "closed", "commissioning"]
 ConnectionMode = Literal["edge", "direct"]
+PaymentType = Literal["cash", "card", "mobile_money"]
 Lat = Num(ge=-90, le=90)
 Lng = Num(ge=-180, le=180)
 
@@ -233,7 +280,7 @@ RESOURCES: list[Resource] = [
         table="stations",
         entity="station",
         select="""t.id, t.company_id, t.code, t.name, t.province_id, t.district, t.town, t.address, t.latitude, t.longitude, t.timezone,
-             t.erb_licence_no, t.zra_branch_id, t.status, t.connection_mode, t.created_at""",
+             t.erb_licence_no, t.zra_branch_id, t.status, t.connection_mode, t.tag_payments, t.created_at""",
         order_by="t.code, t.id",
         create={
             "company_id": req(Uuid),
@@ -250,6 +297,8 @@ RESOURCES: list[Resource] = [
             "zra_branch_id": opt(Str(max_len=10)),
             "status": opt(StationStatus),
             "connection_mode": opt(ConnectionMode),
+            # second way to set a sale's payment type, after the app (migration 013)
+            "tag_payments": opt(StrictBool),
         },
         update={
             "company_id": opt(Uuid),
@@ -266,8 +315,33 @@ RESOURCES: list[Resource] = [
             "zra_branch_id": opt(Str(max_len=10)),
             "status": opt(StationStatus),
             "connection_mode": opt(ConnectionMode),
+            # second way to set a sale's payment type, after the app (migration 013)
+            "tag_payments": opt(StrictBool),
         },
         filters=["company_id", "province_id", "status"],
+        after_write=_station_after_write,
+    ),
+    Resource(
+        name="attendant_tags",
+        table="attendant_tags",
+        entity="attendant_tag",
+        select="t.id, t.station_id, t.tag, t.payment_type, t.label, t.created_at",
+        order_by="t.station_id, lower(t.tag)",
+        create={
+            "station_id": req(Uuid),
+            "tag": req(Str(1, 64)),
+            "payment_type": req(PaymentType),
+            "label": opt_str(100),
+        },
+        update={
+            "tag": opt(Str(1, 64)),
+            "payment_type": opt(PaymentType),
+            "label": opt_str(100),
+        },
+        filters=["station_id"],
+        to_columns=_attendant_tag_to_columns,
+        after_write=_attendant_tag_after_write,
+        after_delete=_attendant_tag_after_delete,
     ),
     Resource(
         name="tanks",
@@ -570,8 +644,11 @@ def _register(r: Resource) -> None:
         if not is_uuid(id):
             raise not_found(r.entity)
         with tx() as c:
-            if not c.execute(f"DELETE FROM fms.{r.table} WHERE id = $1", [id]):
+            gone = c.one(f"DELETE FROM fms.{r.table} WHERE id = $1 RETURNING *", [id])
+            if not gone:
                 raise not_found(r.entity)
+            if r.after_delete:
+                r.after_delete(c, gone)
             audit(c, request, f"admin.{r.entity}.delete", entity=r.entity, entity_id=id)
         return HttpResponse(status=204)
 
