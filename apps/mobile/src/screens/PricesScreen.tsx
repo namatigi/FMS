@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Alert as RNAlert, Pressable, ScrollView } from 'react-native';
 import { canEditPrices, useCurrentUser } from '../api/ApiContext';
 import { errorMessage } from '../api/client';
@@ -23,10 +23,9 @@ export default function PricesScreen() {
   const user = useCurrentUser();
   const t = useTheme();
   const stations = useStations('');
-  const [stationId, setStationId] = useState<string | null>(null);
-  useEffect(() => {
-    if (!stationId && stations.data?.length) setStationId(stations.data[0].id);
-  }, [stations.data, stationId]);
+  const [picked, setStationId] = useState<string | null>(null);
+  // The first station until the user picks one (derived, not copied into state by an effect).
+  const stationId = picked ?? stations.data?.[0]?.id ?? null;
 
   if (!canEditPrices(user)) {
     return (

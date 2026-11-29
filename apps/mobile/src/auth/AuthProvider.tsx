@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ApiProvider } from '../api/ApiContext';
 import { ApiClient, ApiError } from '../api/client';
 import type { AuthResponse, User } from '../api/types';
@@ -32,16 +32,23 @@ export function AuthProvider({ children, onSignedOut }: { children: React.ReactN
   const [user, setUser] = useState<User | null>(null);
   const [offlineSession, setOfflineSession] = useState(false);
 
-  const urls = useRef({ api: DEFAULT_API_URL, analytics: DEFAULT_ANALYTICS_URL });
-  urls.current = {
+  const baseUrls = {
     api: settings.apiUrlOverride || DEFAULT_API_URL,
     analytics: settings.analyticsUrlOverride || settings.apiUrlOverride || DEFAULT_ANALYTICS_URL || DEFAULT_API_URL,
   };
+  // The API client is created once and reads the current URLs / sign-out callback through refs,
+  // kept up to date after each render (refs must not be written during render).
+  const urls = useRef(baseUrls);
   const onSignedOutRef = useRef(onSignedOut);
-  onSignedOutRef.current = onSignedOut;
+  useLayoutEffect(() => {
+    urls.current = baseUrls;
+    onSignedOutRef.current = onSignedOut;
+  });
 
   const client = useMemo(
     () =>
+      // The getters read the refs when a request is made, never during render.
+      // eslint-disable-next-line react-hooks/refs
       new ApiClient({
         getBaseUrl: () => urls.current.api,
         getAnalyticsUrl: () => urls.current.analytics,
