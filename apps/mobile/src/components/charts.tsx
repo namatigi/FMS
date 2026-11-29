@@ -222,10 +222,25 @@ export function PumpCard({ pump, testID }: { pump: Pump; testID?: string }) {
           </View>
         ))}
       </View>
-      <T variant="muted">
-        Today {formatLitres(pump.today_volume_l)} · {formatZmw(pump.today_amount)} · {formatNumber(pump.today_tx)} tx · last sale{' '}
-        {formatRelative(pump.last_sale_at)}
-      </T>
+      {/* The whole pump's day, set apart from the last nozzle so it doesn't read as that nozzle's. */}
+      <View
+        testID={testID ? `${testID}-total` : undefined}
+        style={{
+          gap: 2,
+          marginTop: space.xs,
+          padding: space.sm,
+          borderRadius: 8,
+          borderWidth: 1,
+          borderColor: t.border,
+          backgroundColor: t.surfaceAlt,
+        }}
+      >
+        <T style={{ fontWeight: '700' }}>Pump {pump.pump_no} total today</T>
+        <KV k="Volume" v={formatLitres(pump.today_volume_l)} />
+        <KV k="Amount" v={formatZmw(pump.today_amount)} />
+        <KV k="Transactions" v={formatNumber(pump.today_tx)} />
+        <T variant="small">Last sale {formatRelative(pump.last_sale_at)}</T>
+      </View>
     </Card>
   );
 }

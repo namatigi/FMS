@@ -45,5 +45,11 @@ describe('PumpCard', () => {
     // nozzles are listed in order regardless of API order
     const ids = screen.getAllByTestId(/^pump-3-nozzle-/).map((n) => n.props.testID);
     expect(ids).toEqual(['pump-3-nozzle-1', 'pump-3-nozzle-2']);
+    // the pump's own day total sits in its own block, not under the last nozzle
+    const total = screen.getByTestId('pump-3-total');
+    expect(total).toHaveTextContent(/Pump 3 total today/);
+    expect(total).toHaveTextContent(/413 L/);
+    expect(total).toHaveTextContent(/K 13,138\.13/);
+    expect(total).toHaveTextContent(/Transactions17/);
   });
 });
