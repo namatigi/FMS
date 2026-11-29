@@ -570,7 +570,14 @@ describe('manual shift readings', () => {
     await setup(fetchImpl);
     await fireEvent.press(await screen.findByTestId('close-shift-open'));
     expect(screen.getByTestId('close-tagged')).toHaveTextContent('Tagged in the app: mobile money K 1,500.00 · card K 250.50');
+    // nothing declared yet: below what was tagged, so the owner would be alerted
+    expect(screen.getByTestId('close-undeclared-warning')).toHaveTextContent(
+      '⚠ Less than tagged: mobile money K 1,500.00 and card K 250.50. If you close like this, the owner is alerted.',
+    );
+    await fireEvent.changeText(screen.getByTestId('close-momo'), '1200');
+    expect(screen.getByTestId('close-undeclared-warning')).toHaveTextContent(/mobile money K 300\.00 and card K 250\.50/);
     await fireEvent.press(screen.getByTestId('close-use-tagged'));
+    expect(screen.queryByTestId('close-undeclared-warning')).toBeNull();
     expect(screen.getByTestId('close-momo').props.value).toBe('1500.00');
     expect(screen.getByTestId('close-card').props.value).toBe('250.50');
     expect(screen.getByTestId('close-expected')).toHaveTextContent(/K 11,049\.50/);

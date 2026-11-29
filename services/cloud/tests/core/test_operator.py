@@ -331,3 +331,45 @@ def test_shift_list_shows_tagged_payments_and_reprints(core_client, T, db):
     assert (row["tagged_mobile_money"], row["tagged_card"], row["tagged_cash"], row["tagged_tx_count"]) == (500, 200, 100, 3)
     assert (row["reprint_count"], row["reprint_failed"]) == (3, 2)
     db.execute("DELETE FROM fms.edge_commands WHERE id LIKE 'rp-test-%'")
+
+
+def test_closing_with_tagged_non_cash_not_declared_alerts_the_owner(core_client, T, db):
+    def close(sid, mm, card, cash):
+        body = {"cash_declared": cash, "mobile_money_declared": mm, "card_declared": card, "approval": BY_PASSWORD, "notes": "test"}
+        r = send(core_client, T["op"], "POST", f"/api/v1/shifts/{sid}/close", body)
+        assert r.status_code == 200, r.content
+        return r.json()
+
+    def tag_last(pay):
+        db.execute(
+            """UPDATE fms.pump_transactions SET payment_type = $1
+                WHERE id = (SELECT id FROM fms.pump_transactions WHERE pts_id = 'TEST-SHIFT' ORDER BY id DESC LIMIT 1)""",
+            [pay],
+        )
+
+    # K 2,600 tagged as mobile money and K 300 as card; only K 2,100 mobile money and K 300 card declared
+    sid = _open(core_client, T)
+    _sale(db, sid, 2600)
+    tag_last("mobile_money")
+    _sale(db, sid, 300)
+    tag_last("card")
+    done = close(sid, 2100, 300, 500)
+    aid = done["undeclared_alert_id"]
+    alert = db.one("SELECT station_id, code, severity, device_type, device_no, message, data FROM fms.alerts WHERE id = $1", [aid])
+    assert (alert["code"], alert["severity"], alert["device_type"], alert["device_no"]) == ("UndeclaredNonCash", "warning", "shift", sid)
+    assert "mobile money K 500.00 (tagged K 2,600.00, declared K 2,100.00)" in alert["message"]
+    assert "card" not in alert["data"]  # card was declared in full
+    assert alert["data"]["mobile_money"] == {"tagged": 2600, "declared": 2100, "missing": 500}
+    # the owner and managers are notified (email / SMS / push), although it is only a warning
+    job = db.one("SELECT kind, payload FROM fms.jobs WHERE dedupe_key = $1", [f"notify:alert:{aid}"])
+    assert job["kind"] == "notify" and job["payload"]["alert"]["code"] == "UndeclaredNonCash"
+    # it shows in the owner's alerts
+    alerts = get(core_client, T["owner"], f"/api/v1/alerts?station_id={ST['LUS']}&status=all").json()["items"]
+    assert any(a["id"] == aid for a in alerts)
+
+    # declared in full: no alert
+    sid2 = _open(core_client, T)
+    _sale(db, sid2, 400)
+    tag_last("card")
+    assert "undeclared_alert_id" not in close(sid2, 0, 400, 0)
+    assert db.scalar("SELECT count(*) FROM fms.alerts WHERE code = 'UndeclaredNonCash' AND device_no = $1", [sid2]) == 0
