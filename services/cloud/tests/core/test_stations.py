@@ -114,7 +114,15 @@ def test_sales_summary_groups(core_client, T):
             assert re.match(r"^\d{4}-\d{2}-\d{2}$", rows[0]["bucket"])
 
 
-def test_dashboard_overview(core_client, T):
+def test_dashboard_overview(core_client, T, db):
+    # The seeded sales are 1-120 minutes old: just after midnight (Lusaka) none is "today", so add one now.
+    db.execute(
+        """INSERT INTO fms.pump_transactions (station_id, pts_id, pts_transaction_no, pump_no, nozzle_no, pts_grade_id, product_code,
+                                               tank_no, ended_at, volume_l, price, amount)
+           VALUES ($1, 'TEST-CORE', 999001, 1, 1, 1, 'PETROL', 1, now(), 20, 31.85, 637)
+           ON CONFLICT DO NOTHING""",
+        [ST["LUS"]],
+    )
     b = get(core_client, T["owner"], "/api/v1/dashboard/overview").json()
     assert b["stations_total"] == 2
     assert b["stations_online"] == 1

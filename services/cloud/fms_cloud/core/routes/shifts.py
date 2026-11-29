@@ -427,9 +427,7 @@ def current_shift(request: HttpRequest, id: str):
     if sid:
         return {"shift": shift_detail(db, sid)}
     # No shift open: sales since the last one closed are not in any shift.
-    last = db.one(
-        "SELECT id, closed_at FROM fms.shifts WHERE station_id = $1 AND status = 'closed' ORDER BY closed_at DESC LIMIT 1", [id]
-    )
+    last = db.one("SELECT id, closed_at FROM fms.shifts WHERE station_id = $1 AND status = 'closed' ORDER BY closed_at DESC LIMIT 1", [id])
     since = {"last_shift_id": last["id"], "since": last["closed_at"], **_sales_between(db, id, last["closed_at"], None)} if last else None
     return {"shift": None, "since_last_shift": since}
 
@@ -508,9 +506,7 @@ def _alert_undeclared(c: Conn, detail: dict[str, Any], closed_by: str | None) ->
     if not missing:
         return None
     label = {"mobile_money": "mobile money", "card": "card"}
-    parts = [
-        f"{label[k]} K {v['missing']:,.2f} (tagged K {v['tagged']:,.2f}, declared K {v['declared']:,.2f})" for k, v in missing.items()
-    ]
+    parts = [f"{label[k]} K {v['missing']:,.2f} (tagged K {v['tagged']:,.2f}, declared K {v['declared']:,.2f})" for k, v in missing.items()]
     who = f" by {closed_by}" if closed_by else ""
     message = f"Shift closed{who} with tagged non-cash sales not declared: {'; '.join(parts)}."
     data = {"shift_id": detail["id"], "closed_by": closed_by, **missing}

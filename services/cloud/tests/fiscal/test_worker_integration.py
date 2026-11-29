@@ -85,7 +85,8 @@ def test_signs_direct_mode_sale_and_stores_receipt(app, cfg, vsdc, insert_tx, re
     # receipt archive written via the fiscal-printer file driver
     archive = os.path.join(cfg.zra.receipt_archive_dir, f"{r['invoice_no']}.txt")
     assert os.path.exists(archive)
-    text = open(archive, encoding="utf-8").read()
+    with open(archive, encoding="utf-8") as fh:
+        text = fh.read()
     assert re.search(r"Total VAT\s+0\.00", text), text
 
     # a duplicate job is a no-op (already signed) and does not hit the VSDC again
