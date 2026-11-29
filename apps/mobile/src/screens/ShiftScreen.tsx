@@ -1,5 +1,5 @@
 import { Stack, useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { ApiError, errorMessage } from '../api/client';
 import { useCloseShift, useCurrentShift, useOpenShift, usePumps, useShift, useShiftHistory } from '../api/queries';
@@ -7,7 +7,7 @@ import type { Pump, ShiftDetail, Station } from '../api/types';
 import { StationHeader, WithMyStation } from '../components/MyStation';
 import { ShiftSummary } from '../components/ShiftSummary';
 import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, OfflineBanner, Row, Screen, Section, T, useIsOnline } from '../components/ui';
-import { formatDateTime, formatZmw, productLabel } from '../lib/format';
+import { formatDateTime, formatTimeHHMM, formatZmw, productLabel } from '../lib/format';
 import { manualReadings, nozzleRefs, parseDecimal, type NozzleRef } from '../lib/shift';
 import { font, radius, space, TAP, useTheme } from '../theme';
 
@@ -64,24 +64,29 @@ function Toggle({ label, value, onChange, testID }: { label: string; value: bool
   );
 }
 
-/** Manual totaliser entry ("from the pump display") per pump/nozzle. */
-function useReadingsEntry(pumps: Pump[] | undefined) {
-  const [refs, setRefs] = useState<NozzleRef[] | null>(null);
-  const [values, setValues] = useState<Record<string, string>>({});
+/**
+ * Manual totaliser entry ("from the pump display") per pump/nozzle.
+ *
+ * Each field shows the nozzle's current totaliser, i.e. what its pump display reads: the value
+ * reported with its latest sale. Fields follow the live pump data (refetched when the editor
+ * opens, then every 30 s) until the operator types in one; typed fields keep the typed value.
+ */
+function useReadingsEntry(pumps: Pump[] | undefined, refresh?: () => void) {
+  const [enabled, setEnabledState] = useState(false);
+  const [edits, setEdits] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const enabled = refs !== null;
+  const refs: NozzleRef[] | null = useMemo(() => (enabled ? nozzleRefs(pumps ?? [], productLabel) : null), [enabled, pumps]);
+  const values: Record<string, string> = useMemo(
+    () => Object.fromEntries((refs ?? []).map((r) => [r.key, edits[r.key] ?? r.initial])),
+    [refs, edits],
+  );
   const setEnabled = (on: boolean) => {
-    if (!on) {
-      setRefs(null);
-      setErrors({});
-      return;
-    }
-    // Snapshot the latest totalisers so the auto-refresh doesn't change the prefill under the user.
-    const r = nozzleRefs(pumps ?? [], productLabel);
-    setRefs(r);
-    setValues(Object.fromEntries(r.map((x) => [x.key, x.initial])));
+    setEnabledState(on);
+    setEdits({});
     setErrors({});
+    if (on) refresh?.(); // show the totalisers as they are now, not the cached copy
   };
+  const edit = (key: string, v: string) => setEdits((cur) => ({ ...cur, [key]: v }));
   /** Readings to send (undefined = all automatic), or null when some input is invalid. */
   const collect = () => {
     if (!refs) return undefined;
@@ -90,7 +95,7 @@ function useReadingsEntry(pumps: Pump[] | undefined) {
     if (Object.keys(res.errors).length) return null;
     return res.readings.length ? res.readings : undefined;
   };
-  return { refs, values, setValues, errors, enabled, setEnabled, collect };
+  return { refs, values, edit, edited: (key: string) => key in edits, errors, enabled, setEnabled, collect };
 }
 
 function ReadingsEditor({ entry, phase }: { entry: ReturnType<typeof useReadingsEntry>; phase: 'open' | 'close' }) {
@@ -99,31 +104,49 @@ function ReadingsEditor({ entry, phase }: { entry: ReturnType<typeof useReadings
   return (
     <View style={{ gap: space.md }}>
       <T variant="muted">
-        Prefilled with the latest totaliser from each nozzle&apos;s last sale. Change only the nozzles whose pump display
-        differs; the rest are read automatically.
+        Each nozzle shows its current totaliser, as on the pump display, and updates as sales come in. Change only a
+        nozzle whose pump display shows something different; the others are recorded as shown.
       </T>
       {entry.refs.map((r) => (
-        <Field
-          key={r.key}
-          testID={`${phase}-reading-${r.key}`}
-          label={`${r.label} (litres)`}
-          keyboardType="decimal-pad"
-          inputMode="decimal"
-          value={entry.values[r.key] ?? ''}
-          placeholder="Totaliser litres"
-          error={entry.errors[r.key]}
-          onChangeText={(v) => entry.setValues((cur) => ({ ...cur, [r.key]: v }))}
-        />
+        <View key={r.key} style={{ gap: 2 }}>
+          <Field
+            testID={`${phase}-reading-${r.key}`}
+            label={`${r.label} (litres)`}
+            keyboardType="decimal-pad"
+            inputMode="decimal"
+            value={entry.values[r.key] ?? ''}
+            placeholder="Totaliser litres"
+            error={entry.errors[r.key]}
+            onChangeText={(v) => entry.edit(r.key, v)}
+          />
+          <T variant="small" testID={`${phase}-reading-${r.key}-asof`}>
+            {entry.edited(r.key)
+              ? 'Entered by you'
+              : r.asOf
+                ? `Pump display as at ${formatTimeHHMM(r.asOf)}`
+                : 'No sale reported yet'}
+          </T>
+        </View>
       ))}
     </View>
   );
 }
 
-function OpenShiftForm({ station, pumps, onConflict }: { station: Station; pumps: Pump[] | undefined; onConflict: () => void }) {
+function OpenShiftForm({
+  station,
+  pumps,
+  refreshPumps,
+  onConflict,
+}: {
+  station: Station;
+  pumps: Pump[] | undefined;
+  refreshPumps?: () => void;
+  onConflict: () => void;
+}) {
   const t = useTheme();
   const online = useIsOnline();
   const open = useOpenShift(station.id);
-  const entry = useReadingsEntry(pumps);
+  const entry = useReadingsEntry(pumps, refreshPumps);
   const [notes, setNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -174,19 +197,21 @@ function CloseShiftForm({
   station,
   shift,
   pumps,
+  refreshPumps,
   onClosed,
   onConflict,
 }: {
   station: Station;
   shift: ShiftDetail;
   pumps: Pump[] | undefined;
+  refreshPumps?: () => void;
   onClosed: (s: ShiftDetail) => void;
   onConflict: () => void;
 }) {
   const t = useTheme();
   const online = useIsOnline();
   const close = useCloseShift(station.id);
-  const entry = useReadingsEntry(pumps);
+  const entry = useReadingsEntry(pumps, refreshPumps);
   const [cash, setCash] = useState('');
   const [cashError, setCashError] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
@@ -357,12 +382,13 @@ function ShiftView({ station }: { station: Station }) {
               station={station}
               shift={shift}
               pumps={pumps.data}
+              refreshPumps={() => pumps.refetch()}
               onClosed={setLastClosed}
               onConflict={refetch}
             />
           </>
         ) : (
-          <OpenShiftForm station={station} pumps={pumps.data} onConflict={refetch} />
+          <OpenShiftForm station={station} pumps={pumps.data} refreshPumps={() => pumps.refetch()} onConflict={refetch} />
         )
       ) : null}
 
