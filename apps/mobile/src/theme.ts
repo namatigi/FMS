@@ -37,7 +37,7 @@ const light: Palette = {
   danger: '#B3261E',
   info: '#0B5CAD',
   water: '#1E6FD9',
-  fuel: { PETROL: '#D97706', DIESEL: '#1F7A4D', KEROSENE: '#7C3AED', JETA1: '#0E7490', LPG: '#BE185D' },
+  fuel: { PETROL: '#DC2626', DIESEL: '#FFD100', KEROSENE: '#8B5A2B', JETA1: '#111111', LPG: '#DB2777' },
   bannerBg: '#3D2A00',
   bannerText: '#FFE08A',
 };
@@ -57,7 +57,7 @@ const dark: Palette = {
   danger: '#FF6B6B',
   info: '#5AA9FF',
   water: '#60A5FA',
-  fuel: { PETROL: '#F59E0B', DIESEL: '#34D399', KEROSENE: '#A78BFA', JETA1: '#22D3EE', LPG: '#F472B6' },
+  fuel: { PETROL: '#DC2626', DIESEL: '#FFD100', KEROSENE: '#8B5A2B', JETA1: '#111111', LPG: '#DB2777' },
   bannerBg: '#FFE08A',
   bannerText: '#2B1D00',
 };
@@ -70,6 +70,15 @@ export function useTheme(): Palette {
   const scheme = settings.theme === 'system' ? (system === 'dark' ? 'dark' : 'light') : settings.theme;
   return scheme === 'dark' ? dark : light;
 }
+
+/**
+ * Product colours, matching the markings at the station (same values as the web portal):
+ * petrol red (FMS convention); API RP 1637 (4th ed., 2020) diesel yellow, kerosene brown;
+ * EI/IP 1542 Jet A-1 black. LPG is in neither standard and keeps a distinct colour. They are the
+ * same in light and dark themes, so every product swatch, bar and fill also gets a FUEL_OUTLINE
+ * edge to stay visible.
+ */
+export const FUEL_OUTLINE = '#64748B';
 
 export function fuelColor(p: Palette, code: string | null | undefined): string {
   return (code && p.fuel[code]) || p.primary;
