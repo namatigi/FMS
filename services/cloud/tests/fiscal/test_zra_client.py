@@ -185,6 +185,24 @@ def test_signs_a_sale(client, mock):
     assert sig["signed_at"].endswith("+02:00")
 
 
+def test_serves_a_verification_page_at_the_receipt_qr_link(client, mock):
+    sig = client.sign_sale(sale("CEN-0001-P1-1-20261127101531"))
+    ok = httpx.get(sig["qr_url"])
+    assert ok.status_code == 200
+    assert ok.headers["content-type"].startswith("text/html")
+    assert 'data-status="valid"' in ok.text
+    assert "CEN-0001-P1-1-20261127101531" in ok.text
+
+    forged = httpx.get(sig["qr_url"].replace(sig["signature"], "0000-0000-0000-0000"))
+    assert forged.status_code == 404
+    assert 'data-status="mismatch"' in forged.text
+
+    unknown = httpx.get(f"{mock.url}/qr", params={"sdcId": "SDC0X", "rcptNo": "999", "sign": "<b>"})
+    assert unknown.status_code == 404
+    assert 'data-status="unknown"' in unknown.text
+    assert "&lt;b&gt;" in unknown.text  # query values are escaped
+
+
 def test_is_idempotent_on_invoice_no(client, mock):
     a = client.sign_sale(sale("INV-IDEMP"))
     b = client.sign_sale(sale("INV-IDEMP"))
