@@ -44,12 +44,13 @@ function shiftsFor(stationId: string) {
     opened_at: at(o), closed_at: c == null ? null : at(c), opened_by_name: 'Shift Supervisor', closed_by_name: c == null ? null : 'Shift Supervisor',
     cash_declared: null, mobile_money_declared: null, card_declared: null, close_approval: null, notes: null, has_notes: false,
     previous_shift_id: null, recorded_amount: 0, tx_count: 0, gap_tx_count: 0, gap_amount: 0, gap_volume_l: 0,
-    cash_difference: null, cash_note_threshold: 50, ...extra,
+    cash_difference: null, cash_note_threshold: 50,
+    tagged_cash: 0, tagged_mobile_money: 0, tagged_card: 0, tagged_tx_count: 0, reprint_count: 0, reprint_failed: 0, ...extra,
   });
   return [
     row(4, 18, null, { previous_shift_id: 3, recorded_amount: 2140.5, tx_count: 6 }),
-    row(3, 12, 18, { previous_shift_id: 2, recorded_amount: 15820, tx_count: 41, cash_declared: 9820, mobile_money_declared: 4500, card_declared: 1500, close_approval: 'biometric', cash_difference: 0 }),
-    row(2, 7, 12, { recorded_amount: 12455.25, tx_count: 33, cash_declared: 10155.25, mobile_money_declared: 2100, close_approval: 'password', notes: 'K 200 float paid to the bank', has_notes: true, cash_difference: -200, gap_tx_count: 4, gap_amount: 1310.4, gap_volume_l: 41.1 }),
+    row(3, 12, 18, { previous_shift_id: 2, recorded_amount: 15820, tx_count: 41, cash_declared: 9820, mobile_money_declared: 4500, card_declared: 1500, close_approval: 'biometric', cash_difference: 0, tagged_mobile_money: 4500, tagged_card: 1500, tagged_tx_count: 14, reprint_count: 2 }),
+    row(2, 7, 12, { recorded_amount: 12455.25, tx_count: 33, cash_declared: 10155.25, mobile_money_declared: 2100, close_approval: 'password', notes: 'K 200 float paid to the bank', has_notes: true, cash_difference: -200, gap_tx_count: 4, gap_amount: 1310.4, gap_volume_l: 41.1, tagged_mobile_money: 2600, tagged_cash: 300, tagged_tx_count: 9, reprint_count: 1, reprint_failed: 1 }),
     row(1, 0, 6.5, { recorded_amount: 3210, tx_count: 9, cash_declared: 3210, cash_difference: 0 }),
   ];
 }

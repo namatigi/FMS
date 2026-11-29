@@ -24,12 +24,34 @@ export function hasGap(r: ShiftRow): boolean {
   return !r.previous_shift_id && num(r.gap_tx_count) > 0;
 }
 
+/**
+ * Non-cash sales tagged by staff but missing from the declaration: a closed shift whose declared mobile
+ * money or card is below what was tagged (by more than K 0.50). Null when nothing is missing.
+ */
+export function undeclaredTagged(r: ShiftRow): { mobile_money: number; card: number } | null {
+  if (r.status !== 'closed') return null;
+  const mm = num(r.tagged_mobile_money) - num(r.mobile_money_declared);
+  const cd = num(r.tagged_card) - num(r.card_declared);
+  const out = { mobile_money: mm > 0.5 ? mm : 0, card: cd > 0.5 ? cd : 0 };
+  return out.mobile_money || out.card ? out : null;
+}
+
 /** A shift an owner should look at: difference above the note threshold, sales with no shift open before it,
- * or closed without an approval on record. */
+ * closed without an approval on record, or tagged mobile money / card that was not declared. */
 export function needsAttention(r: ShiftRow): boolean {
   const d = numOrNull(r.cash_difference);
   const limit = numOrNull(r.cash_note_threshold) ?? DEFAULT_THRESHOLD;
-  return (d !== null && Math.abs(d) > limit) || hasGap(r) || (r.status === 'closed' && !r.close_approval);
+  return (d !== null && Math.abs(d) > limit) || hasGap(r) || (r.status === 'closed' && !r.close_approval) || !!undeclaredTagged(r);
+}
+
+/** "MoMo K 500.00 · Card K 200.00 · Cash K 100.00" for the sales staff tagged, or null. */
+export function taggedText(r: ShiftRow): string | null {
+  const parts = [
+    num(r.tagged_mobile_money) ? `MoMo ${formatZMW(r.tagged_mobile_money)}` : null,
+    num(r.tagged_card) ? `Card ${formatZMW(r.tagged_card)}` : null,
+    num(r.tagged_cash) ? `Cash ${formatZMW(r.tagged_cash)}` : null,
+  ].filter(Boolean);
+  return parts.length ? parts.join(' · ') : null;
 }
 
 function approvalText(a: ShiftRow['close_approval']): string {
@@ -54,9 +76,15 @@ export default function ShiftsTab({ stationId }: { stationId: string }) {
           cash: r.cash_declared,
           mobile_money: r.mobile_money_declared,
           card: r.card_declared,
+          tagged_mobile_money: r.tagged_mobile_money ?? 0,
+          tagged_card: r.tagged_card ?? 0,
+          tagged_cash: r.tagged_cash ?? 0,
+          tagged_sales: r.tagged_tx_count ?? 0,
           difference: r.cash_difference,
           sales_with_no_shift_before: r.previous_shift_id ? 0 : r.gap_amount,
           approval: r.close_approval,
+          reprints: r.reprint_count ?? 0,
+          reprints_failed: r.reprint_failed ?? 0,
           notes: r.notes,
         })),
       ),
@@ -66,7 +94,7 @@ export default function ShiftsTab({ stationId }: { stationId: string }) {
   return (
     <Card
       title="Shifts"
-      subtitle="Takings declared at close (cash, mobile money and card) against recorded sales. Highlighted: a difference above the note threshold, sales made with no shift open, or no approval on record."
+      subtitle="Takings declared at close (cash, mobile money and card) against recorded sales. Also how staff tagged the sales. Highlighted: a difference above the note threshold, sales made with no shift open, no approval on record, or tagged mobile money or card that was not declared."
       actions={
         <button type="button" className="btn btn-sm" disabled={!q.data?.length} onClick={() => q.data && exportCsv(q.data)}>
           Export CSV
@@ -83,6 +111,11 @@ export default function ShiftsTab({ stationId }: { stationId: string }) {
           const short = closed.filter((r) => num(r.cash_difference) < -0.005).reduce((a, r) => a + num(r.cash_difference), 0);
           const gaps = rows.filter(hasGap);
           const attention = rows.filter(needsAttention);
+          const taggedNonCash = rows.reduce((a, r) => a + num(r.tagged_mobile_money) + num(r.tagged_card), 0);
+          const taggedSales = rows.reduce((a, r) => a + num(r.tagged_tx_count), 0);
+          const undeclared = rows.map(undeclaredTagged).filter((u): u is { mobile_money: number; card: number } => !!u);
+          const reprints = rows.reduce((a, r) => a + num(r.reprint_count), 0);
+          const reprintsFailed = rows.reduce((a, r) => a + num(r.reprint_failed), 0);
           return (
             <>
               <div className="kpi-grid" aria-label="Shift totals">
@@ -99,6 +132,22 @@ export default function ShiftsTab({ stationId }: { stationId: string }) {
                   value={formatZMW(gaps.reduce((a, r) => a + num(r.gap_amount), 0))}
                   sub={`${formatLitres(gaps.reduce((a, r) => a + num(r.gap_volume_l), 0))} before ${gaps.length} ${gaps.length === 1 ? 'shift' : 'shifts'}`}
                   tone={gaps.length ? 'warn' : 'good'}
+                />
+                <Kpi
+                  label="Tagged mobile money and card"
+                  value={formatZMW(taggedNonCash)}
+                  sub={
+                    undeclared.length
+                      ? `${formatZMW(undeclared.reduce((a, u) => a + u.mobile_money + u.card, 0))} not declared in ${undeclared.length} ${undeclared.length === 1 ? 'shift' : 'shifts'}`
+                      : `${formatNumber(taggedSales)} ${taggedSales === 1 ? 'sale' : 'sales'} tagged`
+                  }
+                  tone={undeclared.length ? 'bad' : 'info'}
+                />
+                <Kpi
+                  label="Receipts reprinted"
+                  value={formatNumber(reprints)}
+                  sub={reprintsFailed ? `${formatNumber(reprintsFailed)} failed or expired` : 'At the station printer'}
+                  tone={reprintsFailed ? 'warn' : undefined}
                 />
                 <Kpi label="Need attention" value={formatNumber(attention.length)} tone={attention.length ? 'bad' : 'good'} />
               </div>
@@ -125,6 +174,27 @@ export default function ShiftsTab({ stationId }: { stationId: string }) {
                   { key: 'mobile_money_declared', header: 'Mobile money', align: 'right', render: (r) => formatZMW(r.mobile_money_declared ?? (r.status === 'closed' ? 0 : null)) },
                   { key: 'card_declared', header: 'Card', align: 'right', render: (r) => formatZMW(r.card_declared ?? (r.status === 'closed' ? 0 : null)) },
                   {
+                    key: 'tagged_mobile_money',
+                    header: 'Tagged by staff',
+                    sortValue: (r: ShiftRow) => num(r.tagged_mobile_money) + num(r.tagged_card),
+                    render: (r) => {
+                      const text = taggedText(r);
+                      const missing = undeclaredTagged(r);
+                      if (!text) return '—';
+                      return (
+                        <span title={`${formatNumber(r.tagged_tx_count)} of ${formatNumber(r.tx_count)} sales tagged`}>
+                          {text}
+                          {missing ? (
+                            <span className="text-bad small" style={{ display: 'block' }}>
+                              Not declared:{missing.mobile_money ? ` MoMo ${formatZMW(missing.mobile_money)}` : ''}
+                              {missing.card ? ` Card ${formatZMW(missing.card)}` : ''}
+                            </span>
+                          ) : null}
+                        </span>
+                      );
+                    },
+                  },
+                  {
                     key: 'cash_difference',
                     header: 'Result',
                     align: 'right',
@@ -145,6 +215,20 @@ export default function ShiftsTab({ stationId }: { stationId: string }) {
                       ) : hasGap(r) ? (
                         <span className="text-warn" title={formatLitres(r.gap_volume_l, 2)}>
                           {formatZMW(r.gap_amount)} · {formatNumber(r.gap_tx_count)} {num(r.gap_tx_count) === 1 ? 'sale' : 'sales'}
+                        </span>
+                      ) : (
+                        '—'
+                      ),
+                  },
+                  {
+                    key: 'reprint_count',
+                    header: 'Reprints',
+                    align: 'right',
+                    render: (r) =>
+                      num(r.reprint_count) ? (
+                        <span className={num(r.reprint_failed) ? 'text-warn' : undefined}>
+                          {formatNumber(r.reprint_count)}
+                          {num(r.reprint_failed) ? ` (${formatNumber(r.reprint_failed)} failed)` : ''}
                         </span>
                       ) : (
                         '—'
