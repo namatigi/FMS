@@ -187,33 +187,41 @@ export function PumpCard({ pump, testID }: { pump: Pump; testID?: string }) {
   const st = pumpStatusStyle(t, pump.status);
   return (
     <Card testID={testID} accessibilityLabel={`Pump ${pump.pump_no}, ${st.label.toLowerCase()}`}>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <T variant="h2">
-          Pump {pump.pump_no}
-          {tanks.length ? ` · Tank${tanks.length > 1 ? 's' : ''} ${tanks.join(', ')}` : ''}
-        </T>
-        <Badge label={st.label} color={st.color} testID={testID ? `${testID}-status` : undefined} />
-      </Row>
-      {!pump.configured ? <Badge label="NOT CONFIGURED" color={t.warning} /> : null}
-      <Row gap={space.lg} style={{ alignItems: 'flex-start' }}>
-        <PumpIllustration pump={pump} />
-        <View style={{ flex: 1, gap: space.sm }}>
-          {nozzles.map((n) => (
-            <View key={n.nozzle_no} testID={testID ? `${testID}-nozzle-${n.nozzle_no}` : undefined} style={{ gap: 2 }}>
-              <Row>
-                <View style={{ width: 10, height: 10, borderRadius: 5, borderWidth: 1, borderColor: FUEL_OUTLINE, backgroundColor: fuelColor(t, n.product_code ?? undefined) }} />
-                <T style={{ fontWeight: '700', flex: 1 }}>
-                  Nozzle {n.nozzle_no} · {n.grade_name ?? (n.product_code ? productLabel(n.product_code) : '—')}
-                  {n.tank_no != null ? ` · Tank ${n.tank_no}` : ''}
-                </T>
-              </Row>
-              <KV k="Volume totalizer" v={n.total_volume_l == null ? '—' : `${formatNumber(n.total_volume_l, 2)} L`} />
-              <KV k="Amount totalizer" v={formatZmw(n.total_amount)} />
-              <KV k="Today" v={formatLitres(n.today_volume_l)} />
-            </View>
-          ))}
+      {/* Drawing beside the title; the nozzle figures below get the card's full width so the
+          totalizers (e.g. "K 19,548,466.21") fit on one line at phone width. */}
+      <Row gap={space.md} style={{ alignItems: 'center' }}>
+        <PumpIllustration pump={pump} width={44} />
+        <View style={{ flex: 1, gap: space.xs }}>
+          <T variant="h2">
+            Pump {pump.pump_no}
+            {tanks.length ? ` · Tank${tanks.length > 1 ? 's' : ''} ${tanks.join(', ')}` : ''}
+          </T>
+          <Row style={{ flexWrap: 'wrap' }}>
+            <Badge label={st.label} color={st.color} testID={testID ? `${testID}-status` : undefined} />
+            {!pump.configured ? <Badge label="NOT CONFIGURED" color={t.warning} /> : null}
+          </Row>
         </View>
       </Row>
+      <View style={{ gap: space.sm }}>
+        {nozzles.map((n) => (
+          <View
+            key={n.nozzle_no}
+            testID={testID ? `${testID}-nozzle-${n.nozzle_no}` : undefined}
+            style={{ gap: 2, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: t.border }}
+          >
+            <Row>
+              <View style={{ width: 10, height: 10, borderRadius: 5, borderWidth: 1, borderColor: FUEL_OUTLINE, backgroundColor: fuelColor(t, n.product_code ?? undefined) }} />
+              <T style={{ fontWeight: '700', flex: 1 }}>
+                Nozzle {n.nozzle_no} · {n.grade_name ?? (n.product_code ? productLabel(n.product_code) : '—')}
+                {n.tank_no != null ? ` · Tank ${n.tank_no}` : ''}
+              </T>
+            </Row>
+            <KV k="Volume totalizer" v={n.total_volume_l == null ? '—' : `${formatNumber(n.total_volume_l, 2)} L`} />
+            <KV k="Amount totalizer" v={formatZmw(n.total_amount)} />
+            <KV k="Today" v={formatLitres(n.today_volume_l)} />
+          </View>
+        ))}
+      </View>
       <T variant="muted">
         Today {formatLitres(pump.today_volume_l)} · {formatZmw(pump.today_amount)} · {formatNumber(pump.today_tx)} tx · last sale{' '}
         {formatRelative(pump.last_sale_at)}
