@@ -80,7 +80,9 @@ export class ApiClient {
   }
 
   private get fetchFn(): typeof fetch {
-    return this.opts.fetchImpl ?? fetch;
+    // Never call the global fetch as a method of this client: browsers (Expo web) throw
+    // "Illegal invocation" when window.fetch runs with another `this`.
+    return this.opts.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
   }
 
   private now(): number {

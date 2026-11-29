@@ -159,6 +159,23 @@ describe('ApiClient', () => {
     expect(errorMessage(locked)).toMatch(/locked/);
   });
 
+  it('calls the global fetch without the client as `this` (browsers reject that on Expo web)', async () => {
+    const original = globalThis.fetch;
+    let seenThis: unknown = 'not called';
+    globalThis.fetch = function (this: unknown) {
+      seenThis = this;
+      if (this instanceof ApiClient) throw new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation");
+      return Promise.resolve(new Response(JSON.stringify(auth(1)), { status: 200 }));
+    } as typeof fetch;
+    try {
+      const api = new ApiClient({ getBaseUrl: () => 'http://api.test', refreshStore: memoryStore() });
+      await expect(api.login('owner@zambezi.local', 'pw')).resolves.toBeTruthy();
+      expect(seenThis).not.toBeInstanceOf(ApiClient);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
   it('builds query strings', () => {
     expect(buildQuery({ a: 1, b: 'x y', c: undefined, d: null })).toBe('?a=1&b=x%20y');
     expect(buildQuery({})).toBe('');
