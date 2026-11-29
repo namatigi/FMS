@@ -48,6 +48,12 @@ def test_alerts_and_fiscal_receipts_are_scoped(core_client, T):
     assert all(a["station_id"] == ST["COP"] for a in cop)
     fr = get(core_client, T["zra"], "/api/v1/fiscal/receipts").json()
     assert len(fr["items"]) >= 5
+    # the receipt card needs the issuer header and the sale line, as on the printed legal receipt
+    r0 = fr["items"][0]
+    for k in ("company_name", "company_tpin", "station_address", "station_town", "station_district",
+              "nozzle_no", "unit_price", "sale_lines", "payment_type"):
+        assert k in r0, k
+    assert r0["company_name"] and r0["company_tpin"]
     own = get(core_client, T["owner"], f"/api/v1/fiscal/receipts?station_id={ST['LUS']}").json()
     assert len(own["items"]) >= 5
 

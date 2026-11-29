@@ -83,7 +83,7 @@ def build_sale(ctx: HandlerContext, t: dict[str, Any], invoice_no: str) -> dict[
                 "qty": js_number(t["volume_l"]),
                 "unit_price": js_number(t["price"]),
                 "total": js_number(t["amount"]),
-                "vat_category": coalesce(t["zra_vat_cat_cd"], "A"),
+                "vat_category": coalesce(t["zra_vat_cat_cd"], "D"),
             }
         ],
     }

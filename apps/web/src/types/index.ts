@@ -295,6 +295,7 @@ export interface FiscalReceipt {
   zra_rcpt_no: string | null;
   zra_sdc_id: string | null;
   zra_mrc_no: string | null;
+  zra_signature?: string | null;
   zra_qr_url: string | null;
   zra_signed_at: string | null;
   attempts: number;
@@ -302,6 +303,26 @@ export interface FiscalReceipt {
   amount?: number;
   volume_l?: number;
   product_code?: string;
+  /** Receipt header and sale line, for the legal-receipt view. */
+  nozzle_no?: number | null;
+  unit_price?: number | null;
+  company_name?: string | null;
+  company_tpin?: string | null;
+  station_address?: string | null;
+  station_town?: string | null;
+  station_district?: string | null;
+  sale_lines?: FiscalSaleLine[] | null;
+  payment_type?: string | null;
+}
+
+/** A line of the sale as sent to the ZRA VSDC (tax-inclusive). */
+export interface FiscalSaleLine {
+  item_name: string;
+  item_code?: string;
+  qty: number;
+  unit_price: number;
+  total: number;
+  vat_category: string;
 }
 
 // ---- Regulator ----

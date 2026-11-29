@@ -75,7 +75,9 @@ test('success: signed by fake VSDC, printed, every state change in outbox', asyn
   assert.equal(doc.lines[0].item_code, 'ZM1NTLTR0000001');
   assert.equal(doc.lines[0].qty, 20.5);
   assert.equal(doc.total, 652.93);
-  assert.equal(doc.vat_total, Math.round((652.93 * 16) / 116 * 100) / 100);
+  // no tax at the station: tax-inclusive price, fuel sent as VAT category D (exempt, 0%)
+  assert.equal(doc.lines[0].vat_category, 'D');
+  assert.equal(doc.vat_total, 0);
   assert.deepEqual(await fiscalOutboxStatuses(), ['pending', 'signed', 'printed']);
 });
 

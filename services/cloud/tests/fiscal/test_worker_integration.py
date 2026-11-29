@@ -79,8 +79,14 @@ def test_signs_direct_mode_sale_and_stores_receipt(app, cfg, vsdc, insert_tx, re
     assert req_json["tpin"] == "1000000001"
     assert req_json["branch_id"] == "001"
 
+    # no tax at the station: fuel goes to ZRA as VAT category D (exempt, 0%), price tax-inclusive
+    assert [ln["vat_category"] for ln in req_json["lines"]] == ["D"]
+
     # receipt archive written via the fiscal-printer file driver
-    assert os.path.exists(os.path.join(cfg.zra.receipt_archive_dir, f"{r['invoice_no']}.txt"))
+    archive = os.path.join(cfg.zra.receipt_archive_dir, f"{r['invoice_no']}.txt")
+    assert os.path.exists(archive)
+    text = open(archive, encoding="utf-8").read()
+    assert re.search(r"Total VAT\s+0\.00", text), text
 
     # a duplicate job is a no-op (already signed) and does not hit the VSDC again
     app.deps.queue.enqueue(kind="fiscalise", payload=tx["payload"])
