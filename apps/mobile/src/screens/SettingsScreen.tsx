@@ -5,6 +5,7 @@ import { useMe } from '../api/queries';
 import { biometricAvailable, biometricPrompt, useAuth } from '../auth/AuthProvider';
 import { Button, Card, Field, KV, Row, Screen, Section, T } from '../components/ui';
 import { API_ENVIRONMENTS, APP_VERSION, DEFAULT_API_URL } from '../config';
+import { deviceDiffersFromStationTime, STATION_TIME_ZONE_LABEL } from '../lib/format';
 import { syncNotificationPrefs, unregisterPush } from '../notifications/push';
 import { useSettings, type NotificationPrefs } from '../settings/SettingsProvider';
 import { font, radius, space, TAP, useTheme } from '../theme';
@@ -148,6 +149,10 @@ export default function SettingsScreen() {
             </Pressable>
           ))}
         </Row>
+        <T variant="small" testID="settings-station-time">
+          Times are shown in Zambia time ({STATION_TIME_ZONE_LABEL}, UTC+2), as at the stations
+          {deviceDiffersFromStationTime() ? ', not this phone’s time zone.' : '.'}
+        </T>
       </Section>
 
       {__DEV__ ? (

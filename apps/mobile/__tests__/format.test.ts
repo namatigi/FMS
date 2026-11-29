@@ -3,6 +3,7 @@ import {
   formatLitres,
   formatNumber,
   formatRelative,
+  formatDateTime,
   formatTimeHHMM,
   formatZmw,
   formatZmwCompact,
@@ -57,11 +58,18 @@ describe('numbers & litres', () => {
 });
 
 describe('time', () => {
-  it('HH:MM in device time', () => {
-    const d = new Date(2026, 10, 27, 9, 5);
+  it('HH:MM in station time (Zambia, UTC+2) whatever the device time zone', () => {
+    const d = new Date('2026-11-27T07:05:00Z');
     expect(formatTimeHHMM(d)).toBe('09:05');
+    expect(formatTimeHHMM('2026-11-29T04:02:22Z')).toBe('06:02');
     expect(offlineMessage(d.getTime())).toBe('Offline — showing data from 09:05');
     expect(offlineMessage(undefined)).toBe('Offline — no cached data yet');
+  });
+  it('dates roll over at station midnight, not device midnight', () => {
+    // 23:30 UTC on the 28th is already 01:30 on the 29th in Lusaka
+    expect(formatDateTime('2026-11-28T23:30:00Z')).toBe('29 Nov 01:30');
+    expect(formatDateTime('2026-11-29T08:41:00+02:00')).toBe('29 Nov 08:41');
+    expect(formatDateTime(null)).toBe('—');
   });
   it('relative', () => {
     const now = new Date('2026-11-27T12:00:00Z');
