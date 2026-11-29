@@ -6,6 +6,7 @@ import {
   alarmsToAlerts,
   type AlertRecord,
   type FiscalReceiptRecord,
+  type FiscalSaleRequest,
   type PumpTransactionRecord,
   type TelemetryRecord,
 } from '@fms/shared';
@@ -55,6 +56,7 @@ export interface FiscalRowForRecord {
   printed_at: Date | string | null;
   attempts: number;
   last_error: string | null;
+  request?: FiscalSaleRequest | null;
   pump_no: number;
   pts_transaction_no: number;
   ended_at: Date | string;
@@ -80,12 +82,13 @@ export function toFiscalRecord(r: FiscalRowForRecord): FiscalReceiptRecord {
     printed_at: iso(r.printed_at),
     attempts: r.attempts,
     last_error: r.last_error,
+    request: r.zra_signature ? r.request ?? null : null,
   };
 }
 
 export const FISCAL_RECORD_SQL = `
   SELECT f.invoice_no, f.status, f.zra_rcpt_no, f.zra_tot_rcpt_no, f.zra_internal_data, f.zra_signature,
-         f.zra_sdc_id, f.zra_mrc_no, f.zra_qr_url, f.zra_signed_at, f.printed_at, f.attempts, f.last_error,
+         f.zra_sdc_id, f.zra_mrc_no, f.zra_qr_url, f.zra_signed_at, f.printed_at, f.attempts, f.last_error, f.request,
          t.pump_no, t.pts_transaction_no, t.ended_at
     FROM edge.fiscal_receipts f JOIN edge.transactions t ON t.id = f.transaction_id
    WHERE f.id = $1`;
@@ -94,6 +97,25 @@ export const FISCAL_RECORD_SQL = `
 export async function outboxFiscalReceipt(c: PoolClient, receiptId: number): Promise<void> {
   const r = await c.query<FiscalRowForRecord>(FISCAL_RECORD_SQL, [receiptId]);
   if (r.rows[0]) await enqueueOutbox(c, { kind: 'fiscal_receipt', data: toFiscalRecord(r.rows[0]) });
+}
+
+/**
+ * "Next sale paid by" (cloud migration 012): the first sale stored that ended on the pump within the
+ * intent's window takes its payment type, before the fiscal pipeline signs it. PTS-2 uploads sales in
+ * the order they ended, so this is the next sale to end on the pump. Window: set up to 30 s after the
+ * sale ended (tapped just after hang-up), and not expired when it ended.
+ */
+async function applyPaymentIntent(c: PoolClient, transactionId: number, t: PumpTransactionRecord): Promise<void> {
+  const r = await c.query<{ payment_type: string }>(
+    `UPDATE edge.pump_payment_intents pi SET consumed_at = now(), transaction_id = $3
+      WHERE pi.id = (SELECT id FROM edge.pump_payment_intents
+                      WHERE pump_no = $1 AND consumed_at IS NULL AND cancelled_at IS NULL
+                        AND $2::timestamptz >= set_at - interval '30 seconds' AND $2::timestamptz < expires_at
+                      ORDER BY set_at DESC LIMIT 1 FOR UPDATE SKIP LOCKED)
+    RETURNING pi.payment_type`,
+    [t.pump_no, t.ended_at, transactionId],
+  );
+  if (r.rows[0]) await c.query(`UPDATE edge.transactions SET payment_type = $2 WHERE id = $1`, [transactionId, r.rows[0].payment_type]);
 }
 
 async function persistPumpTransaction(c: PoolClient, t: PumpTransactionRecord, ctx: PersistContext): Promise<PersistResult> {
@@ -128,6 +150,7 @@ async function persistPumpTransaction(c: PoolClient, t: PumpTransactionRecord, c
   }
 
   if (exempt) return { inserted: true, transactionId };
+  await applyPaymentIntent(c, transactionId, t);
   const inv = invoiceNo(ctx.stationCode, t.pump_no, t.pts_transaction_no, t.ended_at);
   const fr = await c.query<{ id: number }>(
     `INSERT INTO edge.fiscal_receipts (transaction_id, invoice_no, status) VALUES ($1, $2, 'pending')

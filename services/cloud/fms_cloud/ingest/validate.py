@@ -236,6 +236,8 @@ def validate_record(inp: Any) -> dict[str, Any]:
             "printed_at": _opt_iso(d, "printed_at"),
             "attempts": _dflt(_opt_int(d, "attempts"), 0),
             "last_error": _opt_str(d, "last_error"),
+            # the sale as signed (lines, payment type); newer gateways only
+            "request": d["request"] if isinstance(_get(d, "request"), dict) and isinstance(d["request"].get("lines"), list) else None,
         }
     elif kind == "heartbeat":
         co = d.get("controllers_online")

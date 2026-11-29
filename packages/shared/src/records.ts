@@ -7,6 +7,8 @@
  * All timestamps are ISO-8601 strings WITH offset (e.g. 2026-11-27T10:15:30+02:00).
  */
 
+import type { FiscalSaleRequest } from './fiscal.js';
+
 export interface PumpTransactionRecord {
   pts_id: string;
   pts_transaction_no: number;
@@ -102,6 +104,11 @@ export interface FiscalReceiptRecord {
   printed_at: string | null;
   attempts: number;
   last_error: string | null;
+  /**
+   * The sale as signed by ZRA (lines, payment type), once signed; optional so older gateways still
+   * validate. Lets the cloud show the receipt as printed, e.g. the payment line.
+   */
+  request?: FiscalSaleRequest | null;
 }
 
 export interface GatewayHeartbeatRecord {
@@ -179,4 +186,14 @@ export type EdgeCommand =
   | { id: string; type: 'refiscalise'; pump_no: number; pts_transaction_no: number; tx_ended_at: string }
   | { id: string; type: 'reload_config' }
   /** Reprint a signed receipt on the station printer (portal / mobile); expires after 15 minutes. */
-  | { id: string; type: 'reprint'; pump_no: number; pts_transaction_no: number; tx_ended_at: string; invoice_no: string };
+  | { id: string; type: 'reprint'; pump_no: number; pts_transaction_no: number; tx_ended_at: string; invoice_no: string }
+  /** How the next sale ending on a pump is paid (null cancels); applied when the gateway signs it. */
+  | {
+      id: string;
+      type: 'next_payment';
+      pump_no: number;
+      payment_type: 'cash' | 'card' | 'mobile_money' | null;
+      intent_id: number | null;
+      set_at: string;
+      expires_at: string | null;
+    };

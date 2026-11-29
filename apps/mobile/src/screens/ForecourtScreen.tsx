@@ -5,6 +5,7 @@ import { useCurrentShift, useMyStation, usePumps, useTanks, useTodayTransactions
 import type { Station } from '../api/types';
 import { PumpCard, TankCard } from '../components/charts';
 import { StationHeader, WithMyStation } from '../components/MyStation';
+import { NextPaymentPicker } from '../components/NextPayment';
 import { Badge, Card, Empty, Loading, OfflineBanner, Row, Screen, Section, T } from '../components/ui';
 import { formatDateTime } from '../lib/format';
 import { RecentTransactions } from './StationDetailScreen';
@@ -63,7 +64,7 @@ function Forecourt({ station }: { station: Station }) {
         {[...(pumps.data ?? [])]
           .sort((a, b) => a.pump_no - b.pump_no)
           .map((p) => (
-            <PumpCard key={p.pump_no} pump={p} testID={`pump-${p.pump_no}`} />
+            <PumpCard key={p.pump_no} pump={p} testID={`pump-${p.pump_no}`} action={<NextPaymentPicker stationId={station.id} pump={p} />} />
           ))}
       </Section>
 

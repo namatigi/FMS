@@ -157,6 +157,16 @@ export interface Pump {
   today_amount: number;
   today_tx: number;
   nozzles: PumpNozzle[];
+  /** "Next sale paid by" set by station staff; the next sale ending on the pump takes it. */
+  next_payment?: NextPayment | null;
+}
+
+export interface NextPayment {
+  id: number;
+  pump_no: number;
+  payment_type: PaymentType;
+  set_at: string;
+  expires_at: string;
 }
 
 export interface StationDetail extends Station {

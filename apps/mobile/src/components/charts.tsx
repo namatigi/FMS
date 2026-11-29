@@ -180,7 +180,7 @@ export function pumpStatusStyle(t: ReturnType<typeof useTheme>, status?: string)
 }
 
 /** Pump card: drawing, tanks it draws from, and each nozzle's volume and amount totalizers. */
-export function PumpCard({ pump, testID }: { pump: Pump; testID?: string }) {
+export function PumpCard({ pump, testID, action }: { pump: Pump; testID?: string; action?: React.ReactNode }) {
   const t = useTheme();
   const nozzles = [...pump.nozzles].sort((a, b) => a.nozzle_no - b.nozzle_no);
   const tanks = [...new Set(nozzles.map((n) => n.tank_no).filter((x): x is number => x != null))].sort((a, b) => a - b);
@@ -202,6 +202,8 @@ export function PumpCard({ pump, testID }: { pump: Pump; testID?: string }) {
           </Row>
         </View>
       </Row>
+      {/* e.g. "Next sale paid by" on the forecourt, right under the title where staff look while fuelling */}
+      {action}
       <View style={{ gap: space.sm }}>
         {nozzles.map((n) => (
           <View

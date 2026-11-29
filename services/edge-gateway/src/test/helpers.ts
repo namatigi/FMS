@@ -38,7 +38,7 @@ export async function ensureTestDb(): Promise<void> {
 
 export async function truncateAll(pool: pg.Pool): Promise<void> {
   await pool.query(`TRUNCATE edge.fiscal_receipts, edge.transactions, edge.tank_measurements, edge.tank_latest, edge.deliveries,
-    edge.alerts, edge.outbox, edge.commands_applied, edge.controllers RESTART IDENTITY CASCADE`);
+    edge.alerts, edge.outbox, edge.commands_applied, edge.controllers, edge.pump_payment_intents RESTART IDENTITY CASCADE`);
 }
 
 export function testConfig(env: Record<string, string> = {}): GatewayConfig {

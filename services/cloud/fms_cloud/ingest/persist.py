@@ -198,6 +198,7 @@ class Persister:
         for dup in dups:
             self.outcome[dup.key] = "duplicate"
 
+        self._apply_payment_intents(fresh)
         for i in fresh:
             t = i.rec["data"]
             self._add_rollup(i.station, t["ended_at"])
@@ -216,6 +217,36 @@ class Persister:
                     }
                 )
         self._totaliser_check(fresh)
+
+    def _apply_payment_intents(self, fresh: list[PersistItem]) -> None:
+        """Give a new sale the "next sale paid by" its attendant set on the pump (migration 012).
+
+        Sales are taken in the order they ended, so the first sale ending on the pump takes the
+        intent. Runs before the fiscalise job is queued, so the sale is signed with it. An intent
+        applies to a sale ending from 30 s before it was set up to its expiry; at edge stations the
+        gateway applies its own copy when it signs, and this keeps the cloud's sale record in step.
+        """
+        for i in sorted(fresh, key=lambda x: str(x.rec["data"]["ended_at"])):
+            t = i.rec["data"]
+            row = self.c.one(
+                """UPDATE fms.pump_payment_intents pi
+                      SET consumed_at = now(), pts_transaction_no = $3, tx_ended_at = $4::timestamptz
+                    WHERE pi.id = (SELECT id FROM fms.pump_payment_intents
+                                    WHERE station_id = $1 AND pump_no = $2 AND consumed_at IS NULL AND cancelled_at IS NULL
+                                      AND $4::timestamptz >= created_at - interval '30 seconds' AND $4::timestamptz < expires_at
+                                    ORDER BY created_at DESC LIMIT 1
+                                    FOR UPDATE SKIP LOCKED)
+                RETURNING pi.payment_type, pi.created_by""",
+                [i.station.id, t["pump_no"], t["pts_transaction_no"], t["ended_at"]],
+            )
+            if not row:
+                continue
+            self.c.execute(
+                """UPDATE fms.pump_transactions
+                      SET payment_type = $5, payment_tagged_by = $6, payment_tagged_at = now()
+                    WHERE station_id = $1 AND pump_no = $2 AND pts_transaction_no = $3 AND ended_at = $4::timestamptz""",
+                [i.station.id, t["pump_no"], t["pts_transaction_no"], t["ended_at"], row["payment_type"], row["created_by"]],
+            )
 
     def _totaliser_check(self, fresh: list[PersistItem]) -> None:
         """Totaliser continuity: unaccounted = (total_now - total_prev) - volume.
@@ -704,15 +735,17 @@ class Persister:
             """INSERT INTO fms.fiscal_receipts AS f
          (station_id, pump_no, pts_transaction_no, tx_ended_at, invoice_no, status, fiscalised_by, zra_rcpt_no,
           zra_tot_rcpt_no, zra_internal_data, zra_signature, zra_sdc_id, zra_mrc_no, zra_qr_url, zra_signed_at,
-          printed_at, attempts, last_error)
+          printed_at, attempts, last_error, request)
        SELECT r.station_id, r.pump_no, r.pts_transaction_no, r.tx_ended_at, r.invoice_no, r.status, 'edge', r.zra_rcpt_no,
               r.zra_tot_rcpt_no, r.zra_internal_data, r.zra_signature, r.zra_sdc_id, r.zra_mrc_no, r.zra_qr_url,
-              r.zra_signed_at, r.printed_at, r.attempts, r.last_error
+              r.zra_signed_at, r.printed_at, r.attempts, r.last_error,
+              -- stored like the cloud's own receipts: {"sale": FiscalSaleRequest}
+              CASE WHEN r.request IS NULL THEN NULL ELSE jsonb_build_object('sale', r.request) END
          FROM json_to_recordset($1::json) AS r(
               station_id uuid, pump_no int, pts_transaction_no int, tx_ended_at timestamptz, invoice_no text, status text,
               zra_rcpt_no text, zra_tot_rcpt_no text, zra_internal_data text, zra_signature text, zra_sdc_id text,
               zra_mrc_no text, zra_qr_url text, zra_signed_at timestamptz, printed_at timestamptz, attempts int,
-              last_error text)
+              last_error text, request jsonb)
         ORDER BY r.station_id, r.pump_no, r.pts_transaction_no, r.tx_ended_at
        ON CONFLICT (station_id, pump_no, pts_transaction_no, tx_ended_at) DO UPDATE SET
               invoice_no = EXCLUDED.invoice_no, status = EXCLUDED.status,
@@ -726,7 +759,8 @@ class Persister:
               zra_signed_at = coalesce(EXCLUDED.zra_signed_at, f.zra_signed_at),
               printed_at = coalesce(EXCLUDED.printed_at, f.printed_at),
               attempts = greatest(EXCLUDED.attempts, f.attempts),
-              last_error = EXCLUDED.last_error
+              last_error = EXCLUDED.last_error,
+              request = coalesce(EXCLUDED.request, f.request)
         -- never regress a signed/printed receipt because an older outbox entry was resent
         WHERE NOT (f.status IN ('signed','printed') AND EXCLUDED.status IN ('pending','failed'))
           AND NOT (f.status = 'printed' AND EXCLUDED.status = 'signed')
