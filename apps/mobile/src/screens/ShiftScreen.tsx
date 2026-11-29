@@ -1,13 +1,14 @@
 import { Stack, useRouter } from 'expo-router';
-import React, { useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { ApiError, errorMessage } from '../api/client';
 import { useCloseShift, useCurrentShift, useOpenShift, usePumps, useShift, useShiftHistory } from '../api/queries';
-import type { Pump, ShiftDetail, Station } from '../api/types';
+import type { Pump, ShiftApproval, ShiftDetail, Station } from '../api/types';
+import { biometricAvailable, biometricPrompt } from '../auth/biometrics';
 import { StationHeader, WithMyStation } from '../components/MyStation';
-import { ShiftSummary } from '../components/ShiftSummary';
+import { cashDiffStyle, ShiftSummary } from '../components/ShiftSummary';
 import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, OfflineBanner, Row, Screen, Section, T, useIsOnline } from '../components/ui';
-import { formatDateTime, formatTimeHHMM, formatZmw, productLabel } from '../lib/format';
+import { formatDateTime, formatNumber, formatTimeHHMM, formatZmw, productLabel, toNum } from '../lib/format';
 import { manualReadings, nozzleRefs, parseDecimal, type NozzleRef } from '../lib/shift';
 import { font, radius, space, TAP, useTheme } from '../theme';
 
@@ -193,6 +194,17 @@ function OpenShiftForm({
   );
 }
 
+/** Message for a failed approval (wrong/missing password, lockout). */
+function approvalErrorMessage(e: unknown): string | null {
+  if (e instanceof ApiError) {
+    if (e.code === 'approval_failed') return 'That password is not correct. Try again.';
+    if (e.code === 'approval_required') return 'Enter your password to approve.';
+    if (e.code === 'account_locked') return 'Too many wrong passwords. Try again in 15 minutes.';
+  }
+  return null;
+}
+
+/** The close form shown in the bottom sheet: cash vs expected, optional readings and notes, then approval. */
 function CloseShiftForm({
   station,
   shift,
@@ -200,6 +212,7 @@ function CloseShiftForm({
   refreshPumps,
   onClosed,
   onConflict,
+  onCancel,
 }: {
   station: Station;
   shift: ShiftDetail;
@@ -207,6 +220,7 @@ function CloseShiftForm({
   refreshPumps?: () => void;
   onClosed: (s: ShiftDetail) => void;
   onConflict: () => void;
+  onCancel: () => void;
 }) {
   const t = useTheme();
   const online = useIsOnline();
@@ -217,26 +231,48 @@ function CloseShiftForm({
   const [notes, setNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{ cash: number; readings: ReturnType<typeof entry.collect> } | null>(null);
+  const [password, setPassword] = useState('');
+  const [approvalError, setApprovalError] = useState<string | null>(null);
+  const [bioReady, setBioReady] = useState(false);
+
+  // Sales so far = what the drawer should hold (payment types aren't recorded yet, so all sales count as cash).
+  const expected = toNum(shift.summary.totals.recorded_amount) ?? 0;
+  const typed = parseDecimal(cash);
+  const typedOk = typed !== null && !Number.isNaN(typed);
+  const diff = cashDiffStyle(t, typedOk ? Math.round((typed - expected) * 100) / 100 : null);
+
+  useEffect(() => {
+    let live = true;
+    biometricAvailable().then((ok) => {
+      if (live) setBioReady(ok);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   const review = () => {
     setError(null);
-    const n = parseDecimal(cash);
-    if (n === null || Number.isNaN(n)) {
-      setCashError(n === null ? 'Enter the cash counted' : 'Enter an amount in Kwacha, e.g. 12500.50');
+    if (!typedOk) {
+      setCashError(typed === null ? 'Enter the cash counted' : 'Enter an amount in Kwacha, e.g. 12500.50');
       return;
     }
     setCashError(null);
     const readings = entry.collect();
     if (readings === null) return setError('Fix the highlighted readings.');
-    setConfirm({ cash: n, readings });
+    setApprovalError(null);
+    setPassword('');
+    setConfirm({ cash: typed, readings });
   };
 
-  const doClose = () => {
+  const submit = (approval: ShiftApproval) => {
     if (!confirm) return;
+    setApprovalError(null);
     close.mutate(
       {
         shiftId: shift.id,
         body: {
+          approval,
           cash_declared: confirm.cash,
           ...(confirm.readings ? { readings: confirm.readings } : {}),
           ...(notes.trim() ? { notes: notes.trim() } : {}),
@@ -245,9 +281,17 @@ function CloseShiftForm({
       {
         onSuccess: (s) => {
           setConfirm(null);
+          setPassword('');
           onClosed(s);
         },
         onError: (e) => {
+          const msg = approvalErrorMessage(e);
+          if (msg) {
+            // Stay on the approval step so the operator can try again.
+            setPassword('');
+            setApprovalError(msg);
+            return;
+          }
           setConfirm(null);
           setError(shiftErrorMessage(e));
           if (e instanceof ApiError && e.status === 409) onConflict();
@@ -256,9 +300,41 @@ function CloseShiftForm({
     );
   };
 
+  const approveWithBiometrics = async () => {
+    setApprovalError(null);
+    if (await biometricPrompt('Approve closing the shift')) submit({ method: 'biometric' });
+    else setApprovalError('Fingerprint or face not recognised. Use your password instead.');
+  };
+
+  const approveWithPassword = () => {
+    if (!password) return setApprovalError('Enter your password to approve.');
+    submit({ method: 'password', password });
+  };
+
   return (
-    <Card testID="close-shift-form">
-      <T variant="h2">Close shift</T>
+    <View testID="close-shift-form" style={{ gap: space.md }}>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <T variant="h2">Close shift</T>
+        <Pressable testID="close-sheet-cancel" accessibilityRole="button" onPress={onCancel} style={{ minHeight: TAP, justifyContent: 'center' }}>
+          <T color={t.primary} style={{ fontWeight: '700' }}>
+            Cancel
+          </T>
+        </Pressable>
+      </Row>
+
+      <View
+        testID="close-expected"
+        style={{ gap: 2, padding: space.md, borderRadius: radius.md, backgroundColor: t.bg, borderWidth: 1, borderColor: t.border }}
+      >
+        <Row style={{ justifyContent: 'space-between' }}>
+          <T variant="muted">Expected cash</T>
+          <T style={{ fontWeight: '800' }}>{formatZmw(expected)}</T>
+        </Row>
+        <T variant="small">
+          Sales recorded so far ({formatNumber(shift.summary.totals.tx_count)} sales). All sales count as cash.
+        </T>
+      </View>
+
       <Field
         testID="close-cash"
         label="Cash counted (K)"
@@ -269,9 +345,18 @@ function CloseShiftForm({
           setCash(v);
           setConfirm(null);
         }}
-        placeholder="0.00"
+        placeholder="Type the amount counted"
         error={cashError}
       />
+      {typedOk ? (
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }} testID="close-cash-diff">
+          <T variant="muted">Difference</T>
+          <T style={{ fontWeight: '800' }} color={diff.color}>
+            {diff.label}
+          </T>
+        </View>
+      ) : null}
+
       <Toggle
         testID="close-manual-toggle"
         label="Enter closing readings from the pump display"
@@ -283,7 +368,12 @@ function CloseShiftForm({
       />
       <ReadingsEditor entry={entry} phase="close" />
       <Field testID="close-notes" label="Notes (optional)" value={notes} onChangeText={setNotes} multiline />
-      {error ? <T color={t.danger} style={{ fontWeight: '700' }} testID="close-shift-error">{error}</T> : null}
+      {error ? (
+        <T color={t.danger} style={{ fontWeight: '700' }} testID="close-shift-error">
+          {error}
+        </T>
+      ) : null}
+
       {confirm ? (
         <View
           testID="close-confirm"
@@ -295,14 +385,109 @@ function CloseShiftForm({
             {confirm.readings ? ` and ${confirm.readings.length} manual reading${confirm.readings.length > 1 ? 's' : ''}` : ''}? This
             can&apos;t be undone.
           </T>
-          <Button testID="close-confirm-button" title="Yes, close shift" variant="danger" onPress={doClose} loading={close.isPending} disabled={!online} />
-          <Button testID="close-cancel-button" title="Cancel" variant="secondary" onPress={() => setConfirm(null)} />
+          <T variant="muted">{bioReady ? 'Approve with your fingerprint or face, or with your password.' : 'Approve with your password.'}</T>
+          {bioReady ? (
+            <Button
+              testID="close-approve-biometric"
+              title="Approve with fingerprint or face"
+              variant="danger"
+              onPress={approveWithBiometrics}
+              loading={close.isPending}
+              disabled={!online}
+            />
+          ) : null}
+          <Field
+            testID="close-password"
+            label={bioReady ? 'Or your password' : 'Your password'}
+            secureTextEntry
+            autoCapitalize="none"
+            autoComplete="current-password"
+            textContentType="password"
+            value={password}
+            onChangeText={(v) => {
+              setPassword(v);
+              setApprovalError(null);
+            }}
+            onSubmitEditing={approveWithPassword}
+            error={approvalError}
+          />
+          <Button
+            testID="close-approve-password"
+            title="Approve and close shift"
+            variant={bioReady ? 'secondary' : 'danger'}
+            onPress={approveWithPassword}
+            loading={close.isPending}
+            disabled={!online}
+          />
+          <Button testID="close-cancel-button" title="Back" variant="secondary" onPress={() => setConfirm(null)} />
         </View>
       ) : (
-        <Button testID="close-shift-button" title="Close shift" onPress={review} disabled={!online} />
+        <Button testID="close-shift-button" title="Review and close" onPress={review} disabled={!online} />
       )}
       {!online ? <T variant="muted">You are offline. Connect to close the shift.</T> : null}
-    </Card>
+    </View>
+  );
+}
+
+/** Pinned under the open shift: expected cash and the button that opens the close sheet. */
+function CloseShiftBar({ shift, onPress }: { shift: ShiftDetail; onPress: () => void }) {
+  const t = useTheme();
+  const online = useIsOnline();
+  return (
+    <View
+      testID="close-shift-bar"
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: space.md,
+        paddingHorizontal: space.lg,
+        paddingVertical: space.sm,
+        borderTopWidth: 1,
+        borderTopColor: t.border,
+        backgroundColor: t.surface,
+      }}
+    >
+      <View style={{ flex: 1 }}>
+        <T variant="small">Expected cash</T>
+        <T style={{ fontWeight: '800' }} numberOfLines={1}>
+          {formatZmw(shift.summary.totals.recorded_amount)}
+        </T>
+      </View>
+      <View style={{ flex: 1 }}>
+        <Button testID="close-shift-open" title="Close shift" onPress={onPress} disabled={!online} />
+      </View>
+    </View>
+  );
+}
+
+/** Bottom sheet holding the close form. */
+function CloseShiftSheet({ visible, onDismiss, children }: { visible: boolean; onDismiss: () => void; children: React.ReactNode }) {
+  const t = useTheme();
+  const { height } = useWindowDimensions();
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onDismiss}>
+      <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.55)' }}>
+        <Pressable style={{ flex: 1 }} onPress={onDismiss} accessibilityLabel="Close the sheet" testID="close-sheet-backdrop" />
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <View
+            testID="close-sheet"
+            style={{
+              maxHeight: height * 0.9,
+              backgroundColor: t.surface,
+              borderTopLeftRadius: radius.lg,
+              borderTopRightRadius: radius.lg,
+              borderTopWidth: 1,
+              borderColor: t.border,
+            }}
+          >
+            <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: t.border, marginTop: space.sm }} />
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingBottom: space.xl }}>
+              {children}
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
+      </View>
+    </Modal>
   );
 }
 
@@ -345,6 +530,7 @@ function ShiftView({ station }: { station: Station }) {
   const current = useCurrentShift(station.id);
   const pumps = usePumps(station.id);
   const [lastClosed, setLastClosed] = useState<ShiftDetail | null>(null);
+  const [closing, setClosing] = useState(false);
   const shift = current.data ?? null;
   const refetch = () => {
     current.refetch();
@@ -352,48 +538,64 @@ function ShiftView({ station }: { station: Station }) {
   };
 
   return (
-    <Screen refreshing={current.isRefetching} onRefresh={refetch}>
-      <OfflineBanner updatedAt={current.dataUpdatedAt || undefined} failed={current.isError && current.data !== undefined} />
-      <StationHeader station={station} />
+    <View style={{ flex: 1, backgroundColor: t.bg }}>
+      <Screen refreshing={current.isRefetching} onRefresh={refetch}>
+        <OfflineBanner updatedAt={current.dataUpdatedAt || undefined} failed={current.isError && current.data !== undefined} />
+        <StationHeader station={station} />
 
-      {lastClosed ? (
-        <View testID="closed-shift-result" style={{ gap: space.md }}>
-          <Card style={{ borderWidth: 2, borderColor: t.success }}>
-            <T variant="title">Shift closed</T>
-            <T variant="muted">Check the cash difference and unrecorded litres below.</T>
-          </Card>
-          <ShiftSummary shift={lastClosed} testID="closed-shift-summary" />
-          <Button testID="dismiss-closed" title="Done" variant="secondary" onPress={() => setLastClosed(null)} />
-        </View>
-      ) : null}
+        {lastClosed ? (
+          <View testID="closed-shift-result" style={{ gap: space.md }}>
+            <Card style={{ borderWidth: 2, borderColor: t.success }}>
+              <T variant="title">Shift closed</T>
+              <T variant="muted">Check the cash difference and unrecorded litres below.</T>
+            </Card>
+            <ShiftSummary shift={lastClosed} testID="closed-shift-summary" />
+            <Button testID="dismiss-closed" title="Done" variant="secondary" onPress={() => setLastClosed(null)} />
+          </View>
+        ) : null}
 
-      {current.isPending ? <Loading label="Loading shift…" /> : null}
-      {current.isError && current.data === undefined ? <ErrorBox error={current.error} onRetry={refetch} /> : null}
+        {current.isPending ? <Loading label="Loading shift…" /> : null}
+        {current.isError && current.data === undefined ? <ErrorBox error={current.error} onRetry={refetch} /> : null}
 
-      {current.isSuccess || current.data !== undefined ? (
-        shift ? (
-          <>
-            <Section title="Current shift">
-              <ShiftSummary shift={shift} testID="open-shift-summary" />
-              <T variant="small">Meter litres update with each sale while the shift is open.</T>
-            </Section>
+        {current.isSuccess || current.data !== undefined ? (
+          shift ? (
+            <>
+              <Section title="Current shift">
+                <ShiftSummary shift={shift} testID="open-shift-summary" />
+                <T variant="small">Meter litres update with each sale while the shift is open.</T>
+              </Section>
+            </>
+          ) : (
+            <OpenShiftForm station={station} pumps={pumps.data} refreshPumps={() => pumps.refetch()} onConflict={refetch} />
+          )
+        ) : null}
+
+        <ShiftHistory stationId={station.id} currentId={shift?.id} />
+      </Screen>
+      {shift ? (
+        <>
+          <CloseShiftBar shift={shift} onPress={() => setClosing(true)} />
+          <CloseShiftSheet visible={closing} onDismiss={() => setClosing(false)}>
             <CloseShiftForm
               key={String(shift.id)}
               station={station}
               shift={shift}
               pumps={pumps.data}
               refreshPumps={() => pumps.refetch()}
-              onClosed={setLastClosed}
-              onConflict={refetch}
+              onClosed={(s) => {
+                setClosing(false);
+                setLastClosed(s);
+              }}
+              onConflict={() => {
+                setClosing(false);
+                refetch();
+              }}
+              onCancel={() => setClosing(false)}
             />
-          </>
-        ) : (
-          <OpenShiftForm station={station} pumps={pumps.data} refreshPumps={() => pumps.refetch()} onConflict={refetch} />
-        )
+          </CloseShiftSheet>
+        </>
       ) : null}
-
-      <ShiftHistory stationId={station.id} currentId={shift?.id} />
-    </Screen>
+    </View>
   );
 }
 

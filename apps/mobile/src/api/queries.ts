@@ -16,6 +16,7 @@ import type {
   SalesSummaryRow,
   ShiftDetail,
   ShiftListItem,
+  ShiftApproval,
   ShiftReadingInput,
   Station,
   StationDetail,
@@ -307,6 +308,7 @@ export interface OpenShiftBody {
 }
 
 export interface CloseShiftBody {
+  approval: ShiftApproval;
   readings?: ShiftReadingInput[];
   cash_declared?: number;
   notes?: string;

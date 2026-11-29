@@ -1,10 +1,10 @@
-import * as LocalAuthentication from 'expo-local-authentication';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiProvider } from '../api/ApiContext';
 import { ApiClient, ApiError } from '../api/client';
 import type { AuthResponse, User } from '../api/types';
 import { DEFAULT_ANALYTICS_URL, DEFAULT_API_URL } from '../config';
 import { useSettings } from '../settings/SettingsProvider';
+import { biometricAvailable, biometricPrompt } from './biometrics';
 import { KEYS, secureRefreshStore, secureStorage } from './secureStorage';
 
 export type AuthStatus = 'loading' | 'signedOut' | 'locked' | 'signedIn';
@@ -24,26 +24,7 @@ interface AuthCtx {
 
 const Ctx = createContext<AuthCtx | null>(null);
 
-export async function biometricAvailable(): Promise<boolean> {
-  try {
-    return (await LocalAuthentication.hasHardwareAsync()) && (await LocalAuthentication.isEnrolledAsync());
-  } catch {
-    return false;
-  }
-}
-
-export async function biometricPrompt(reason: string): Promise<boolean> {
-  try {
-    const r = await LocalAuthentication.authenticateAsync({
-      promptMessage: reason,
-      cancelLabel: 'Cancel',
-      disableDeviceFallback: false,
-    });
-    return r.success;
-  } catch {
-    return false;
-  }
-}
+export { biometricAvailable, biometricPrompt };
 
 export function AuthProvider({ children, onSignedOut }: { children: React.ReactNode; onSignedOut?: () => void }) {
   const { settings, loaded } = useSettings();

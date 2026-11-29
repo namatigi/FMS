@@ -1,10 +1,11 @@
 """Station operator role and shifts (migration 006_station_operator.sql, routes/shifts.py)."""
 
 import pytest
-from conftest import ST
+from conftest import PASSWORD, ST
 from helpers import get, seed_telemetry, send, token_for
 
 OPERATOR = "attendant@zambezi.local"
+BY_PASSWORD = {"method": "password", "password": PASSWORD}
 
 
 @pytest.fixture(scope="module")
@@ -71,7 +72,7 @@ def test_shift_open_close_with_meter_vs_recorded(core_client, T, db):
     )
     # close: the meter moved 60 L, so 10 L left the nozzle without a recorded sale; cash short by K 92.50
     close = [{"pump_no": 1, "nozzle_no": 1, "total_volume_l": 1060.0, "total_amount": 33761.0}]
-    r = send(core_client, T["op"], "POST", f"/api/v1/shifts/{shift['id']}/close", {"readings": close, "cash_declared": 1500})
+    r = send(core_client, T["op"], "POST", f"/api/v1/shifts/{shift['id']}/close", {"readings": close, "cash_declared": 1500, "approval": BY_PASSWORD})
     assert r.status_code == 200, r.content
     done = r.json()
     assert done["status"] == "closed" and done["closed_by"]["name"] == "Cairo Road Shift Supervisor"
@@ -81,7 +82,7 @@ def test_shift_open_close_with_meter_vs_recorded(core_client, T, db):
     assert done["summary"]["cash_difference"] == -92.5
 
     # closed shifts can't close again; history and detail are readable, current is empty
-    assert send(core_client, T["op"], "POST", f"/api/v1/shifts/{shift['id']}/close", {}).json()["error"]["code"] == "shift_not_open"
+    assert send(core_client, T["op"], "POST", f"/api/v1/shifts/{shift['id']}/close", {"approval": BY_PASSWORD}).json()["error"]["code"] == "shift_not_open"
     assert get(core_client, T["op"], f"/api/v1/shifts/{shift['id']}").json()["status"] == "closed"
     hist = get(core_client, T["op"], f"/api/v1/stations/{ST['LUS']}/shifts").json()
     assert hist[0]["id"] == shift["id"] and hist[0]["closed_by_name"] == "Cairo Road Shift Supervisor"
@@ -117,3 +118,45 @@ def test_admin_operator_needs_exactly_one_station(core_client, T):
     uid = r.json()["id"]
     # renaming keeps the station without resending it
     assert send(core_client, T["admin"], "PATCH", f"/api/v1/admin/users/{uid}", {"full_name": "Op 2"}).status_code == 200
+
+
+def _open(core_client, T):
+    r = send(core_client, T["op"], "POST", f"/api/v1/stations/{ST['LUS']}/shifts", {})
+    assert r.status_code in (200, 201), r.content
+    return r.json()["id"]
+
+
+def test_close_needs_approval(core_client, T, db):
+    db.execute("DELETE FROM fms.login_attempts WHERE email = $1", [OPERATOR])
+    sid = _open(core_client, T)
+    url = f"/api/v1/shifts/{sid}/close"
+    # no approval at all: rejected by validation, shift stays open
+    assert send(core_client, T["op"], "POST", url, {"cash_declared": 0}).status_code in (400, 422)
+    # password method without a password
+    r = send(core_client, T["op"], "POST", url, {"cash_declared": 0, "approval": {"method": "password"}})
+    assert r.status_code == 400 and r.json()["error"]["code"] == "approval_required"
+    # wrong password: rejected, counted as a failed sign-in, audited
+    r = send(core_client, T["op"], "POST", url, {"cash_declared": 0, "approval": {"method": "password", "password": "wrong-pass"}})
+    assert r.status_code == 400 and r.json()["error"]["code"] == "approval_failed"
+    assert db.scalar("SELECT count(*)::int FROM fms.login_attempts WHERE email = $1 AND reason = 'bad_password'", [OPERATOR]) == 1
+    assert db.scalar("SELECT status FROM fms.shifts WHERE id = $1", [sid]) == "open"
+    # biometric approval (verified on the device) closes it, and the audit log records the method
+    r = send(core_client, T["op"], "POST", url, {"cash_declared": 0, "approval": {"method": "biometric"}})
+    assert r.status_code == 200, r.content
+    assert db.scalar(
+        "SELECT details->>'approval' FROM fms.audit_log WHERE action = 'shift.close' AND entity_id = $1", [str(sid)]
+    ) == "biometric"
+    db.execute("DELETE FROM fms.login_attempts WHERE email = $1", [OPERATOR])
+
+
+def test_close_locked_after_repeated_wrong_passwords(core_client, T, db):
+    db.execute("DELETE FROM fms.login_attempts WHERE email = $1", [OPERATOR])
+    sid = _open(core_client, T)
+    url = f"/api/v1/shifts/{sid}/close"
+    bad = {"cash_declared": 0, "approval": {"method": "password", "password": "wrong-pass"}}
+    for _ in range(5):
+        assert send(core_client, T["op"], "POST", url, bad).json()["error"]["code"] == "approval_failed"
+    # locked now, even with the right password
+    r = send(core_client, T["op"], "POST", url, {"cash_declared": 0, "approval": BY_PASSWORD})
+    assert r.status_code == 429 and r.json()["error"]["code"] == "account_locked"
+    db.execute("DELETE FROM fms.login_attempts WHERE email = $1", [OPERATOR])
