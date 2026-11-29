@@ -13,7 +13,13 @@ the theft pattern TotalizerMismatch also flags). Sales amount vs cash declared g
 cash difference; payment types are not recorded yet, so every sale counts as cash.
 
 Closing needs the operator's approval: their own password (checked here, with the same
-failure lockout as sign-in) or biometrics (checked on the device; recorded in the audit log).
+failure lockout as sign-in) or biometrics (checked on the device). The method is stored on the
+shift. A cash difference above SHIFT_CASH_NOTE_THRESHOLD needs a note explaining it.
+
+"Close and hand over" closes the shift and opens the next one in the same transaction, the
+next shift's opening totalisers being this one's closing ones, so no fuel falls between them.
+Otherwise sales made while no shift was open are reported: on the next shift (gap_before) and,
+while no shift is open, on GET /stations/{id}/shifts/current (since_last_shift).
 """
 
 from __future__ import annotations
@@ -30,6 +36,7 @@ from ...common.errors import HttpError, not_found
 from ...common.sqlutil import Params, round_
 from ..audit import audit
 from ..auth import client_ip, require_user
+from ..config import config
 from ..scope import assert_station_in_scope, station_id_scope
 from .auth import LOCK_WINDOW_MIN, MAX_FAILURES
 from .stations import CoerceInt, JsonInt, JsonNum, path_int, station_pumps
@@ -63,6 +70,8 @@ class CloseBody(Schema):
     readings: list[Reading] | None = Field(None, max_length=200)
     cash_declared: JsonNum | None = Field(None, ge=0, le=1e12)
     notes: str | None = Field(None, max_length=2000)
+    # Open the next shift straight away, starting from this shift's closing totalisers.
+    handover: bool = False
 
 
 class ShiftsQuery(Schema):
@@ -101,7 +110,8 @@ def _user_ref(u_id: str | None, name: str | None) -> dict[str, Any] | None:
 def shift_detail(db: Conn, shift_id: int) -> dict[str, Any] | None:
     s = db.one(
         """SELECT s.id, s.station_id, s.status, s.opened_at, s.opened_by, ou.full_name AS opened_by_name,
-                  s.closed_at, s.closed_by, cu.full_name AS closed_by_name, s.cash_declared, s.notes
+                  s.closed_at, s.closed_by, cu.full_name AS closed_by_name, s.cash_declared, s.notes,
+                  s.previous_shift_id, s.close_approval
              FROM fms.shifts s
              LEFT JOIN fms.users ou ON ou.id = s.opened_by
              LEFT JOIN fms.users cu ON cu.id = s.closed_by
@@ -176,8 +186,62 @@ def shift_detail(db: Conn, shift_id: int) -> dict[str, Any] | None:
         "closed_by": _user_ref(s["closed_by"], s["closed_by_name"]),
         "cash_declared": s["cash_declared"],
         "notes": s["notes"],
+        "previous_shift_id": s["previous_shift_id"],
+        "close_approval": s["close_approval"],
         "readings": {"open": [strip(r) for r in opening.values()], "close": [strip(r) for r in closing.values()]},
-        "summary": {"nozzles": nozzles, "totals": totals, "cash_difference": cash_diff},
+        "summary": {
+            "nozzles": nozzles,
+            "totals": totals,
+            "cash_difference": cash_diff,
+            "cash_note_threshold": config().shift_cash_note_threshold,
+        },
+        "gap_before": _gap_before(db, s, opening),
+    }
+
+
+def _sales_between(db: Conn, station_id: str, since: Any, until: Any | None) -> dict[str, Any]:
+    """Recorded sales with since < ended_at <= until (now when until is None)."""
+    row = db.one(
+        f"""SELECT count(*)::int AS tx_count, coalesce(sum(volume_l), 0) AS volume_l, coalesce(sum(amount), 0) AS amount
+              FROM fms.pump_transactions
+             WHERE station_id = $1 AND ended_at > $2 AND ended_at <= {"$3" if until is not None else "now()"}""",
+        [station_id, since] + ([until] if until is not None else []),
+    )
+    return {"tx_count": row["tx_count"], "volume_l": round_(row["volume_l"]), "amount": round_(row["amount"], 2)}
+
+
+def _gap_before(db: Conn, s: dict[str, Any], opening: dict[tuple[int, int], dict[str, Any]]) -> dict[str, Any] | None:
+    """Fuel that left the pumps between the previous shift's close and this shift's open (no shift open).
+
+    meter_volume_l compares this shift's opening totalisers with the previous closing ones, so it also
+    counts fuel dispensed without a recorded sale. None when there is no earlier closed shift.
+    """
+    prev = db.one(
+        """SELECT id, closed_at FROM fms.shifts
+            WHERE station_id = $1 AND status = 'closed' AND id <> $2 AND closed_at <= $3
+            ORDER BY closed_at DESC LIMIT 1""",
+        [s["station_id"], s["id"], s["opened_at"]],
+    )
+    if not prev:
+        return None
+    closing = {
+        (r["pump_no"], r["nozzle_no"]): r["total_volume_l"]
+        for r in db.query(
+            "SELECT pump_no, nozzle_no, total_volume_l FROM fms.shift_readings WHERE shift_id = $1 AND kind = 'close'", [prev["id"]]
+        )
+    }
+    meter = sum(
+        (o["total_volume_l"] - closing[k])
+        for k, o in opening.items()
+        if k in closing and o["total_volume_l"] is not None and closing[k] is not None
+    )
+    sales = _sales_between(db, s["station_id"], prev["closed_at"], s["opened_at"])
+    return {
+        "previous_shift_id": prev["id"],
+        "since": prev["closed_at"],
+        "handed_over": s["previous_shift_id"] == prev["id"],
+        "meter_volume_l": round_(meter),
+        **sales,
     }
 
 
@@ -213,7 +277,14 @@ def current_shift(request: HttpRequest, id: str):
     db = ro()
     assert_station_in_scope(db, pr, id)
     sid = db.scalar("SELECT id FROM fms.shifts WHERE station_id = $1 AND status = 'open'", [id])
-    return {"shift": shift_detail(db, sid) if sid else None}
+    if sid:
+        return {"shift": shift_detail(db, sid)}
+    # No shift open: sales since the last one closed are not in any shift.
+    last = db.one(
+        "SELECT id, closed_at FROM fms.shifts WHERE station_id = $1 AND status = 'closed' ORDER BY closed_at DESC LIMIT 1", [id]
+    )
+    since = {"last_shift_id": last["id"], "since": last["closed_at"], **_sales_between(db, id, last["closed_at"], None)} if last else None
+    return {"shift": None, "since_last_shift": since}
 
 
 @router.post("/stations/{id}/shifts", response={201: dict}, summary="Open a shift (records opening totalisers)")
@@ -262,6 +333,23 @@ def _check_approval(request: HttpRequest, approval: Approval) -> str:
     return "password"
 
 
+def _hand_over(c: Conn, request: HttpRequest, shift_id: int, station_id: str, at: Any) -> int:
+    """Open the next shift at the moment this one closed, starting from its closing totalisers."""
+    next_id = c.scalar(
+        """INSERT INTO fms.shifts (station_id, opened_by, opened_at, previous_shift_id)
+           VALUES ($1, $2, $3, $4) RETURNING id""",
+        [station_id, request.principal.id, at, shift_id],
+    )
+    c.execute(
+        """INSERT INTO fms.shift_readings (shift_id, kind, pump_no, nozzle_no, product_code, total_volume_l, total_amount, source)
+           SELECT $2, 'open', pump_no, nozzle_no, product_code, total_volume_l, total_amount, source
+             FROM fms.shift_readings WHERE shift_id = $1 AND kind = 'close'""",
+        [shift_id, next_id],
+    )
+    audit(c, request, "shift.open", entity="shift", entity_id=next_id, details={"station_id": station_id, "handover_from": shift_id})
+    return next_id
+
+
 @router.post("/shifts/{id}/close", summary="Close the open shift (records closing totalisers and cash)")
 def close_shift(request: HttpRequest, id: str, body: CloseBody):
     shift_id = path_int(id)
@@ -274,13 +362,26 @@ def close_shift(request: HttpRequest, id: str, body: CloseBody):
         s = _shift_in_scope(c, request, shift_id)
         if s["status"] != "open":
             raise HttpError(409, "shift_not_open", "this shift is already closed")
+        note = (body.notes or "").strip() or None
+        if body.cash_declared is not None:
+            opened_at = c.scalar("SELECT opened_at FROM fms.shifts WHERE id = $1", [shift_id])
+            recorded = _sales_between(c, s["station_id"], opened_at, None)["amount"]
+            diff = round_(body.cash_declared - recorded, 2)
+            limit = config().shift_cash_note_threshold
+            if abs(diff) > limit and not note:
+                raise HttpError(
+                    400,
+                    "note_required",
+                    f"the cash is {'over' if diff > 0 else 'short'} by K {abs(diff):,.2f}; add a note explaining it",
+                )
         _take_readings(c, shift_id, s["station_id"], "close", body.readings)
-        c.execute(
+        closed_at = c.scalar(
             """UPDATE fms.shifts SET status = 'closed', closed_at = now(), closed_by = $2, cash_declared = $3,
-                      notes = coalesce($4, notes)
-                WHERE id = $1""",
-            [shift_id, request.principal.id, body.cash_declared, body.notes],
+                      notes = coalesce($4, notes), close_approval = $5
+                WHERE id = $1 RETURNING closed_at""",
+            [shift_id, request.principal.id, body.cash_declared, note, method],
         )
+        next_id = _hand_over(c, request, shift_id, s["station_id"], closed_at) if body.handover else None
         detail = shift_detail(c, shift_id)
         audit(
             c,
@@ -291,10 +392,13 @@ def close_shift(request: HttpRequest, id: str, body: CloseBody):
             details={
                 "station_id": s["station_id"],
                 "approval": method,
+                "handover_to": next_id,
                 "totals": detail["summary"]["totals"],
                 "cash_difference": detail["summary"]["cash_difference"],
             },
         )
+        if next_id is not None:
+            detail["next_shift"] = shift_detail(c, next_id)
         return detail
 
 

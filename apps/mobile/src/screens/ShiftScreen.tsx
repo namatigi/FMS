@@ -2,13 +2,13 @@ import { Stack, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { ApiError, errorMessage } from '../api/client';
-import { useCloseShift, useCurrentShift, useOpenShift, usePumps, useShift, useShiftHistory } from '../api/queries';
+import { useCloseShift, useCurrentShift, useOpenShift, usePumps, useShift, useShiftHistory, useSinceLastShift } from '../api/queries';
 import type { Pump, ShiftApproval, ShiftDetail, Station } from '../api/types';
 import { biometricAvailable, biometricPrompt } from '../auth/biometrics';
 import { StationHeader, WithMyStation } from '../components/MyStation';
 import { cashDiffStyle, ShiftSummary } from '../components/ShiftSummary';
 import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, OfflineBanner, Row, Screen, Section, T, useIsOnline } from '../components/ui';
-import { formatDateTime, formatNumber, formatTimeHHMM, formatZmw, productLabel, toNum } from '../lib/format';
+import { formatDateTime, formatLitres, formatNumber, formatTimeHHMM, formatZmw, productLabel, toNum } from '../lib/format';
 import { manualReadings, nozzleRefs, parseDecimal, type NozzleRef } from '../lib/shift';
 import { font, radius, space, TAP, useTheme } from '../theme';
 
@@ -173,6 +173,7 @@ function OpenShiftForm({
         <Badge label="CLOSED" color={t.warning} />
       </Row>
       <T variant="muted">Opening a shift records each nozzle&apos;s totaliser as the starting meter reading.</T>
+      <SinceLastShift stationId={station.id} />
       <Toggle
         testID="open-manual-toggle"
         label="Enter readings from the pump display"
@@ -191,6 +192,29 @@ function OpenShiftForm({
       />
       {!online ? <T variant="muted">You are offline. Connect to open a shift.</T> : null}
     </Card>
+  );
+}
+
+/** While no shift is open: sales since the last one closed are in no shift. */
+function SinceLastShift({ stationId }: { stationId: string }) {
+  const t = useTheme();
+  const q = useSinceLastShift(stationId);
+  const g = q.data;
+  if (!g || g.tx_count === 0) return null;
+  return (
+    <View
+      testID="since-last-shift"
+      accessibilityRole="alert"
+      style={{ gap: 2, padding: space.md, borderRadius: radius.md, borderWidth: 2, borderColor: t.warning }}
+    >
+      <T style={{ fontWeight: '800' }} color={t.warning}>
+        ▲ {formatNumber(g.tx_count)} {g.tx_count === 1 ? 'sale' : 'sales'} with no shift open
+      </T>
+      <T variant="muted">
+        {formatLitres(g.volume_l, 2)} ({formatZmw(g.amount)}) sold since the last shift closed at {formatTimeHHMM(g.since)}. These are not
+        counted in any shift. Open a shift now, and use &quot;Hand over&quot; when closing so the next shift starts straight away.
+      </T>
+    </View>
   );
 }
 
@@ -234,12 +258,19 @@ function CloseShiftForm({
   const [password, setPassword] = useState('');
   const [approvalError, setApprovalError] = useState<string | null>(null);
   const [bioReady, setBioReady] = useState(false);
+  const [notesError, setNotesError] = useState<string | null>(null);
+  // Open the next shift straight away from the closing readings (no fuel falls between shifts).
+  const [handover, setHandover] = useState(true);
 
   // Sales so far = what the drawer should hold (payment types aren't recorded yet, so all sales count as cash).
   const expected = toNum(shift.summary.totals.recorded_amount) ?? 0;
   const typed = parseDecimal(cash);
   const typedOk = typed !== null && !Number.isNaN(typed);
-  const diff = cashDiffStyle(t, typedOk ? Math.round((typed - expected) * 100) / 100 : null);
+  const diffValue = typedOk ? Math.round((typed - expected) * 100) / 100 : null;
+  const diff = cashDiffStyle(t, diffValue);
+  // Above this difference a note explaining it is required (the API enforces the same rule).
+  const noteThreshold = toNum(shift.summary.cash_note_threshold) ?? 50;
+  const noteRequired = diffValue !== null && Math.abs(diffValue) > noteThreshold;
 
   useEffect(() => {
     let live = true;
@@ -258,6 +289,12 @@ function CloseShiftForm({
       return;
     }
     setCashError(null);
+    if (noteRequired && !notes.trim()) {
+      const by = formatZmw(Math.abs(diffValue ?? 0));
+      setNotesError(`The cash is ${(diffValue ?? 0) < 0 ? 'short' : 'over'} by ${by}. Explain the difference before closing.`);
+      return;
+    }
+    setNotesError(null);
     const readings = entry.collect();
     if (readings === null) return setError('Fix the highlighted readings.');
     setApprovalError(null);
@@ -274,6 +311,7 @@ function CloseShiftForm({
         body: {
           approval,
           cash_declared: confirm.cash,
+          ...(handover ? { handover: true } : {}),
           ...(confirm.readings ? { readings: confirm.readings } : {}),
           ...(notes.trim() ? { notes: notes.trim() } : {}),
         },
@@ -293,6 +331,10 @@ function CloseShiftForm({
             return;
           }
           setConfirm(null);
+          if (e instanceof ApiError && e.code === 'note_required') {
+            setNotesError(`${e.message.charAt(0).toUpperCase()}${e.message.slice(1)}.`);
+            return;
+          }
           setError(shiftErrorMessage(e));
           if (e instanceof ApiError && e.status === 409) onConflict();
         },
@@ -367,7 +409,33 @@ function CloseShiftForm({
         }}
       />
       <ReadingsEditor entry={entry} phase="close" />
-      <Field testID="close-notes" label="Notes (optional)" value={notes} onChangeText={setNotes} multiline />
+      <Field
+        testID="close-notes"
+        label={noteRequired ? 'Reason for the difference (required)' : 'Notes (optional)'}
+        value={notes}
+        onChangeText={(v) => {
+          setNotes(v);
+          setNotesError(null);
+          setConfirm(null);
+        }}
+        multiline
+        placeholder={noteRequired ? 'e.g. K 200 paid by mobile money' : undefined}
+        error={notesError}
+      />
+      <Toggle
+        testID="close-handover-toggle"
+        label="Hand over: open the next shift straight away"
+        value={handover}
+        onChange={(v) => {
+          setHandover(v);
+          setConfirm(null);
+        }}
+      />
+      <T variant="small">
+        {handover
+          ? 'The next shift starts from these closing readings, so no sale falls between shifts.'
+          : 'No shift will be open until someone opens one. Sales in between are not counted in any shift.'}
+      </T>
       {error ? (
         <T color={t.danger} style={{ fontWeight: '700' }} testID="close-shift-error">
           {error}
@@ -382,8 +450,8 @@ function CloseShiftForm({
         >
           <T style={{ fontWeight: '800' }}>
             Close this shift with {formatZmw(confirm.cash)} cash declared
-            {confirm.readings ? ` and ${confirm.readings.length} manual reading${confirm.readings.length > 1 ? 's' : ''}` : ''}? This
-            can&apos;t be undone.
+            {confirm.readings ? ` and ${confirm.readings.length} manual reading${confirm.readings.length > 1 ? 's' : ''}` : ''}
+            {handover ? ', then open the next shift' : ''}? This can&apos;t be undone.
           </T>
           <T variant="muted">{bioReady ? 'Approve with your fingerprint or face, or with your password.' : 'Approve with your password.'}</T>
           {bioReady ? (
@@ -546,8 +614,10 @@ function ShiftView({ station }: { station: Station }) {
         {lastClosed ? (
           <View testID="closed-shift-result" style={{ gap: space.md }}>
             <Card style={{ borderWidth: 2, borderColor: t.success }}>
-              <T variant="title">Shift closed</T>
-              <T variant="muted">Check the cash difference and unrecorded litres below.</T>
+              <T variant="title">{lastClosed.next_shift ? 'Shift closed and handed over' : 'Shift closed'}</T>
+              <T variant="muted">
+                {lastClosed.next_shift ? 'The next shift is open. ' : ''}Check the cash difference and unrecorded litres below.
+              </T>
             </Card>
             <ShiftSummary shift={lastClosed} testID="closed-shift-summary" />
             <Button testID="dismiss-closed" title="Done" variant="secondary" onPress={() => setLastClosed(null)} />

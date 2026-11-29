@@ -16,6 +16,7 @@ import type {
   SalesSummaryRow,
   ShiftDetail,
   ShiftListItem,
+  CurrentShiftResponse,
   ShiftApproval,
   ShiftReadingInput,
   Station,
@@ -273,14 +274,25 @@ export function useUpdateDelivery(stationId: string) {
 }
 
 /** The open shift with its running summary, or null. */
-export function useCurrentShift(stationId: string) {
+/** The cache holds the whole /shifts/current response; the hooks below pick their part. */
+function useCurrentShiftResponse<T>(stationId: string, select: (r: CurrentShiftResponse) => T) {
   const api = useApi();
   return useQuery({
     queryKey: qk.currentShift(stationId),
-    queryFn: async () => (await api.get<{ shift: ShiftDetail | null }>(`/stations/${stationId}/shifts/current`)).shift ?? null,
+    queryFn: () => api.get<CurrentShiftResponse>(`/stations/${stationId}/shifts/current`),
     enabled: !!stationId,
     refetchInterval: AUTO_REFRESH_MS,
+    select,
   });
+}
+
+export function useCurrentShift(stationId: string) {
+  return useCurrentShiftResponse(stationId, (r) => r.shift ?? null);
+}
+
+/** Sales since the last shift closed, while no shift is open (they are in no shift). */
+export function useSinceLastShift(stationId: string) {
+  return useCurrentShiftResponse(stationId, (r) => (r.shift ? null : (r.since_last_shift ?? null)));
 }
 
 export function useShiftHistory(stationId: string, limit = 20) {
@@ -312,6 +324,8 @@ export interface CloseShiftBody {
   readings?: ShiftReadingInput[];
   cash_declared?: number;
   notes?: string;
+  /** Open the next shift straight away from this shift's closing readings. */
+  handover?: boolean;
 }
 
 /** Opens a shift. 409 `shift_already_open` when another device opened one first. */
@@ -322,7 +336,7 @@ export function useOpenShift(stationId: string) {
     mutationFn: (body: OpenShiftBody) =>
       api.request<ShiftDetail>(`/stations/${stationId}/shifts`, { method: 'POST', body }),
     onSuccess: (shift) => {
-      qc.setQueryData(qk.currentShift(stationId), shift);
+      qc.setQueryData<CurrentShiftResponse>(qk.currentShift(stationId), { shift });
       qc.setQueryData(qk.shift(String(shift.id)), shift);
     },
     onSettled: () => {
@@ -339,12 +353,15 @@ export function useCloseShift(stationId: string) {
     mutationFn: ({ shiftId, body }: { shiftId: ShiftDetail['id']; body: CloseShiftBody }) =>
       api.request<ShiftDetail>(`/shifts/${shiftId}/close`, { method: 'POST', body }),
     onSuccess: (shift) => {
-      qc.setQueryData(qk.currentShift(stationId), null);
+      // Handed over: the next shift is the current one now.
+      qc.setQueryData<CurrentShiftResponse>(qk.currentShift(stationId), { shift: shift.next_shift ?? null });
       qc.setQueryData(qk.shift(String(shift.id)), shift);
+      if (shift.next_shift) qc.setQueryData(qk.shift(String(shift.next_shift.id)), shift.next_shift);
     },
     onSettled: (_d, _e, { shiftId }) => {
       qc.invalidateQueries({ queryKey: qk.stationShifts(stationId) });
       qc.invalidateQueries({ queryKey: qk.shift(String(shiftId)) });
+      qc.invalidateQueries({ queryKey: qk.currentShift(stationId) });
     },
   });
 }

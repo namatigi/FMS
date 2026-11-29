@@ -311,6 +311,10 @@ export interface ShiftDetail {
   closed_by: ShiftUserRef | null;
   cash_declared: number | null;
   notes: string | null;
+  /** The shift this one was handed over from (its opening readings are that shift's closing ones). */
+  previous_shift_id?: string | number | null;
+  /** How closing was approved; null for shifts closed before approval existed. */
+  close_approval?: 'password' | 'biometric' | null;
   readings: { open: ShiftReading[]; close: ShiftReading[] };
   summary: {
     nozzles: ShiftNozzle[];
@@ -323,7 +327,31 @@ export interface ShiftDetail {
     };
     /** cash_declared - recorded_amount (negative = short); null while open. */
     cash_difference: number | null;
+    /** A cash difference above this (ZMW) needs a note when closing. */
+    cash_note_threshold?: number;
   };
+  /** Fuel sold between the previous shift's close and this shift's open; null for the first shift. */
+  gap_before?: ShiftGap | null;
+  /** Present on the close response when the shift was handed over: the newly opened shift. */
+  next_shift?: ShiftDetail;
+}
+
+/** Sales made while no shift was open. */
+export interface ShiftGap {
+  previous_shift_id: string | number;
+  since: string;
+  handed_over: boolean;
+  tx_count: number;
+  volume_l: number;
+  amount: number;
+  /** Litres by totaliser (this opening - previous closing); also counts unrecorded dispensing. */
+  meter_volume_l: number;
+}
+
+/** GET /stations/:id/shifts/current. since_last_shift is set when no shift is open. */
+export interface CurrentShiftResponse {
+  shift: ShiftDetail | null;
+  since_last_shift?: { last_shift_id: string | number; since: string; tx_count: number; volume_l: number; amount: number } | null;
 }
 
 /** GET /stations/:id/shifts rows (newest first). */
