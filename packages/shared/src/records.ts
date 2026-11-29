@@ -177,4 +177,6 @@ export interface EdgeBatchResponse {
 export type EdgeCommand =
   | { id: string; type: 'set_prices'; prices: Array<{ pts_grade_id: number; price: number }>; effective_at: string }
   | { id: string; type: 'refiscalise'; pump_no: number; pts_transaction_no: number; tx_ended_at: string }
-  | { id: string; type: 'reload_config' };
+  | { id: string; type: 'reload_config' }
+  /** Reprint a signed receipt on the station printer (portal / mobile); expires after 15 minutes. */
+  | { id: string; type: 'reprint'; pump_no: number; pts_transaction_no: number; tx_ended_at: string; invoice_no: string };

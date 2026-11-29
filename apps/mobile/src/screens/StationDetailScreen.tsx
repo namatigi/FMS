@@ -1,5 +1,5 @@
 import { Stack } from 'expo-router';
-import React from 'react';
+import React, { useState } from 'react';
 import { View } from 'react-native';
 import {
   useDeliveries,
@@ -12,6 +12,7 @@ import {
 } from '../api/queries';
 import type { Delivery, FiscalStatus, SalesSummaryRow, Transaction } from '../api/types';
 import { HBarChart, PumpCard, TankCard } from '../components/charts';
+import { PAYMENT_LABEL, ReceiptSheet } from '../components/Receipt';
 import { Badge, Card, CollapsibleSection, Dot, Empty, ErrorBox, KV, Loading, OfflineBanner, Row, Screen, Section, T } from '../components/ui';
 import {
   formatDateTime,
@@ -60,14 +61,19 @@ export function RecentTransactions({
   error,
   onRetry,
   limit = 25,
+  stationId,
 }: {
   transactions: Transaction[] | undefined;
   error?: unknown;
   onRetry?: () => void;
   /** Page size of the query: a full page means there may be more today than shown. */
   limit?: number;
+  /** When set, tapping a sale opens its ZRA receipt (QR, payment tag, reprint). */
+  stationId?: string;
 }) {
   const t = useTheme();
+  const [openId, setOpenId] = useState<Transaction['id'] | null>(null);
+  const openTx = openId == null ? null : (transactions ?? []).find((x) => String(x.id) === String(openId)) ?? null;
   const list = transactions ?? [];
   const total = list.reduce((sum, tx) => sum + (toNum(tx.amount) ?? 0), 0);
   const pending = list.filter((tx) => tx.fiscal_status !== 'signed' && tx.fiscal_status !== 'printed').length;
@@ -85,18 +91,30 @@ export function RecentTransactions({
       before={error ? <ErrorBox error={error} onRetry={onRetry} /> : null}
     >
       {list.map((tx) => (
-        <Card key={String(tx.id)} testID={`tx-${tx.id}`}>
+        <Card
+          key={String(tx.id)}
+          testID={`tx-${tx.id}`}
+          onPress={stationId ? () => setOpenId(tx.id) : undefined}
+          accessibilityLabel={stationId ? `Sale ${formatZmw(tx.amount)} at ${formatTimeHHMM(tx.ended_at)}, open receipt` : undefined}
+        >
           <Row style={{ justifyContent: 'space-between' }}>
             <T variant="h2">{formatZmw(tx.amount)}</T>
-            <Badge label={tx.fiscal_status.toUpperCase()} color={fiscalColor(t, tx.fiscal_status)} />
+            <Row>
+              {tx.payment_type ? <Badge label={PAYMENT_LABEL[tx.payment_type].toUpperCase()} color={t.info} testID={`tx-${tx.id}-payment`} /> : null}
+              <Badge label={tx.fiscal_status.toUpperCase()} color={fiscalColor(t, tx.fiscal_status)} />
+            </Row>
           </Row>
           <T variant="muted">
             {formatTimeHHMM(tx.ended_at)} · Pump {tx.pump_no}/{tx.nozzle_no} · {productLabel(tx.product_code)} ·{' '}
             {formatLitres(tx.volume_l, 2)} @ {formatZmw(tx.price)}
           </T>
-          <T variant="small">ZRA receipt: {tx.zra_rcpt_no ?? (tx.fiscal_status === 'failed' ? 'failed — will retry' : 'pending')}</T>
+          <T variant="small">
+            ZRA receipt: {tx.zra_rcpt_no ?? (tx.fiscal_status === 'failed' ? 'failed — will retry' : 'pending')}
+            {stationId ? ' · tap for receipt' : ''}
+          </T>
         </Card>
       ))}
+      {stationId ? <ReceiptSheet stationId={stationId} tx={openTx} onDismiss={() => setOpenId(null)} /> : null}
     </CollapsibleSection>
   );
 }
@@ -181,7 +199,7 @@ export default function StationDetailScreen({ id }: { id: string }) {
   const connectivity = s?.connectivity ?? s?.health?.connectivity;
 
   return (
-    <Screen refreshing={refreshing} onRefresh={() => all.forEach((q) => q.refetch())}>
+    <Screen refreshing={refreshing} onRefresh={() => all.forEach((q) => q.refetch())} updatedAt={updatedAt}>
       <Stack.Screen options={{ title: s?.name ?? 'Station' }} />
       <OfflineBanner updatedAt={updatedAt} failed={anyFailedWithData} />
       {station.isPending ? <Loading /> : null}
@@ -287,6 +305,7 @@ export default function StationDetailScreen({ id }: { id: string }) {
       </Section>
 
       <RecentTransactions
+        stationId={id}
         transactions={txs.data}
         error={txs.isError && !txs.data ? txs.error : null}
         onRetry={() => txs.refetch()}

@@ -256,6 +256,8 @@ def test_sales_between_shifts_are_reported(core_client, T, db):
 def test_non_cash_payments_reduce_the_expected_cash(core_client, T, db):
     sid = _open(core_client, T)
     _sale(db, sid, 796.25)
+    # staff tagged the sale as mobile money in the app (migration 011): shown as a guide at close
+    db.execute("UPDATE fms.pump_transactions SET payment_type = 'mobile_money' WHERE pts_id = 'TEST-SHIFT'")
     url = f"/api/v1/shifts/{sid}/close"
     # K 500 of the K 796.25 was paid by mobile money: K 296.25 cash balances, no note needed
     body = {"cash_declared": 296.25, "mobile_money_declared": 500, "card_declared": 0, "approval": BY_PASSWORD}
@@ -271,6 +273,7 @@ def test_non_cash_payments_reduce_the_expected_cash(core_client, T, db):
         "expected_cash": 296.25,
         "recorded_amount": 796.25,
         "difference": 0,
+        "tagged": {"cash": 0, "mobile_money": 796.25, "card": 0, "tx_count": 1},
     }
     assert done["summary"]["cash_difference"] == 0
     assert done["mobile_money_declared"] == 500 and done["card_declared"] == 0

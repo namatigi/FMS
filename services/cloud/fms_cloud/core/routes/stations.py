@@ -534,7 +534,8 @@ def station_transactions(request: HttpRequest, id: str, q: Query[TransactionsQue
         where.append(kc)
     rows = db.query(
         f"""SELECT pt.id, pt.ended_at, pt.pump_no, pt.nozzle_no, pt.product_code, pt.volume_l, pt.price, pt.amount, pt.tag,
-                pt.fiscal_status, fr.zra_rcpt_no, pt.pts_transaction_no, pt.tank_no,
+                pt.fiscal_status, fr.zra_rcpt_no, pt.pts_transaction_no, pt.tank_no, pt.payment_type,
+                fr.request->'sale'->>'payment_type' AS receipt_payment_type,
                 to_char(pt.ended_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS _k
            FROM fms.pump_transactions pt
            LEFT JOIN fms.fiscal_receipts fr ON fr.station_id = pt.station_id AND fr.pump_no = pt.pump_no
@@ -545,6 +546,52 @@ def station_transactions(request: HttpRequest, id: str, q: Query[TransactionsQue
         p.values,
     )
     return page_of(rows, q.limit)
+
+
+class PaymentTagBody(Schema):
+    # None clears the tag
+    payment_type: Literal["cash", "card", "mobile_money"] | None
+
+
+@router.put("/stations/{id}/transactions/{tx_id}/payment", summary="Tag a sale with how it was paid")
+def tag_transaction_payment(request: HttpRequest, id: str, tx_id: int, body: PaymentTagBody):
+    """Record a sale's payment type (migration 011_sale_payment_type.sql).
+
+    Used on the ZRA invoice when the sale is signed after tagging; a receipt already signed keeps
+    the payment type it was signed with (returned as receipt_payment_type so the app can say so).
+    """
+    pr = require_user(request, ["platform_admin", "owner", "manager", "operator"])
+    with tx() as c:
+        assert_station_in_scope(c, pr, id)
+        row = c.one(
+            """UPDATE fms.pump_transactions pt
+                  SET payment_type = $3, payment_tagged_by = $4, payment_tagged_at = now()
+                WHERE pt.station_id = $1 AND pt.id = $2
+            RETURNING pt.id, pt.payment_type, pt.fiscal_status, pt.pump_no, pt.pts_transaction_no, pt.ended_at""",
+            [id, tx_id, body.payment_type, pr.id],
+        )
+        if not row:
+            raise not_found("transaction")
+        signed = c.one(
+            """SELECT zra_rcpt_no, request->'sale'->>'payment_type' AS payment_type FROM fms.fiscal_receipts
+                WHERE station_id = $1 AND pump_no = $2 AND pts_transaction_no = $3 AND tx_ended_at = $4 AND zra_signature IS NOT NULL""",
+            [id, row["pump_no"], row["pts_transaction_no"], row["ended_at"]],
+        )
+        audit(
+            c,
+            request,
+            "transaction.payment_tag",
+            entity="pump_transaction",
+            entity_id=row["id"],
+            details={"payment_type": body.payment_type},
+        )
+    return {
+        "id": row["id"],
+        "payment_type": row["payment_type"],
+        "fiscal_status": row["fiscal_status"],
+        "zra_rcpt_no": signed["zra_rcpt_no"] if signed else None,
+        "receipt_payment_type": signed["payment_type"] if signed else None,
+    }
 
 
 # ------------------------------------------------------------ sales summary

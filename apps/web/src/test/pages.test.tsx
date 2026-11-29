@@ -198,6 +198,35 @@ describe('pages with MSW mocks', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('station staff reprint a receipt at an edge station, not at a direct one', async () => {
+    await loginAs('owner@zambezi.local');
+    wrap(<Receipts />);
+    const user = userEvent.setup();
+    const buttons = await screen.findAllByRole('button', { name: /Show QR code for receipt/ });
+    let reprint: HTMLElement | null = null;
+    for (const b of buttons) {
+      await user.click(b);
+      const dialog = await screen.findByRole('dialog');
+      reprint = within(dialog).queryByTestId('reprint-button');
+      if (reprint) break;
+      expect(within(dialog).getByText(/No receipt printer/)).toBeInTheDocument(); // direct station
+      await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+    }
+    expect(reprint).not.toBeNull();
+    await user.click(reprint!);
+    expect(await screen.findByTestId('reprint-status')).toHaveTextContent(/Reprint requested at \d\d:\d\d: waiting for the station/);
+  });
+
+  it('ZRA auditors see receipts without a reprint button', async () => {
+    await loginAs('zra@zra.local');
+    wrap(<Receipts />);
+    const user = userEvent.setup();
+    await user.click((await screen.findAllByRole('button', { name: /Show QR code for receipt/ }))[0]);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByTestId('reprint-button')).toBeNull();
+    expect(within(dialog).queryByText(/No receipt printer/)).toBeNull();
+  });
+
   it('provinces page shows the province map and the detail page shows the full province', async () => {
     await loginAs('erb@erb.local');
     wrap(

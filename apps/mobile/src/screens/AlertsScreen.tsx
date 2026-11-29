@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { errorMessage } from '../api/client';
 import { useAckAlert, useAlerts } from '../api/queries';
 import type { Alert } from '../api/types';
-import { Badge, Button, Card, Empty, ErrorBox, KV, Loading, OfflineBanner, Row, Screen, T } from '../components/ui';
+import { Badge, Button, Card, Empty, ErrorBox, KV, Loading, OfflineBanner, Row, Screen, T, UpdatedStamp } from '../components/ui';
 import { formatDateTime, formatRelative, humanizeCode } from '../lib/format';
 import { font, radius, severityColor, space, TAP, useTheme } from '../theme';
 
@@ -73,6 +73,7 @@ export default function AlertsScreen() {
               ))}
             </Row>
             <OfflineBanner updatedAt={q.dataUpdatedAt || undefined} failed={q.isError && !!q.data} />
+            <UpdatedStamp at={q.dataUpdatedAt || undefined} refreshing={q.isRefetching} />
             {q.isPending ? <Loading /> : null}
             {q.isError && !q.data ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : null}
           </View>

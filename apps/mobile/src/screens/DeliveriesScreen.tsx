@@ -140,7 +140,7 @@ function Deliveries({ station }: { station: Station }) {
   const q = useDeliveries(station.id, DAYS);
   const list = [...(q.data ?? [])].sort((a, b) => new Date(b.ended_at).getTime() - new Date(a.ended_at).getTime());
   return (
-    <Screen refreshing={q.isRefetching} onRefresh={() => q.refetch()}>
+    <Screen refreshing={q.isRefetching} onRefresh={() => q.refetch()} updatedAt={q.dataUpdatedAt || undefined}>
       <OfflineBanner updatedAt={q.dataUpdatedAt || undefined} failed={q.isError && !!q.data} />
       <StationHeader station={station} />
       <Section title={`Deliveries (${DAYS} days)`}>

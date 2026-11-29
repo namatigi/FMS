@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { errorMessage } from '../api/client';
-import { offlineMessage } from '../lib/format';
+import { formatTimeHHMM, offlineMessage } from '../lib/format';
 import { font, radius, space, TAP, useTheme, type Palette } from '../theme';
 
 export function useIsOnline(): boolean {
@@ -27,16 +27,32 @@ export function useIsOnline(): boolean {
   );
 }
 
+/**
+ * "Updated 14:05 · pull down to refresh": when the data on screen was last fetched, in station time.
+ * Shown at the top of every screen that refreshes, so staff know how fresh the figures are.
+ */
+export function UpdatedStamp({ at, refreshing, testID = 'updated-stamp' }: { at?: number; refreshing?: boolean; testID?: string }) {
+  if (!at) return null;
+  return (
+    <T variant="small" testID={testID} style={{ textAlign: 'center' }}>
+      {refreshing ? 'Refreshing…' : `Updated ${formatTimeHHMM(at)} · pull down to refresh`}
+    </T>
+  );
+}
+
 export function Screen({
   children,
   refreshing,
   onRefresh,
+  updatedAt,
   scroll = true,
   edges = ['left', 'right'],
 }: {
   children: React.ReactNode;
   refreshing?: boolean;
   onRefresh?: () => void;
+  /** When the data shown was fetched (ms); with onRefresh, shows the "Updated" stamp. */
+  updatedAt?: number;
   scroll?: boolean;
   edges?: ('top' | 'bottom' | 'left' | 'right')[];
 }) {
@@ -52,6 +68,7 @@ export function Screen({
             ) : undefined
           }
         >
+          {onRefresh ? <UpdatedStamp at={updatedAt} refreshing={refreshing} /> : null}
           {children}
         </ScrollView>
       ) : (
@@ -175,12 +192,18 @@ export function Button({
   );
 }
 
-export function Field({ label, error, ...props }: TextInputProps & { label: string; error?: string | null }) {
+export function Field({
+  label,
+  error,
+  ref,
+  ...props
+}: TextInputProps & { label: string; error?: string | null; ref?: React.Ref<React.ComponentRef<typeof TextInput>> }) {
   const t = useTheme();
   return (
     <View style={{ gap: space.xs }}>
       <T variant="label">{label}</T>
       <TextInput
+        ref={ref}
         placeholderTextColor={t.textMuted}
         accessibilityLabel={label}
         {...props}

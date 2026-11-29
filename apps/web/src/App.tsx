@@ -67,6 +67,7 @@ export default function App() {
         <Route path="erb/export" element={<Guard roles={ERB_ROLES}><ExportPage /></Guard>} />
 
         <Route path="zra" element={<Guard roles={ZRA_ROLES}><Receipts /></Guard>} />
+        <Route path="receipts" element={<Guard roles={OWNER_ROLES}><Receipts /></Guard>} />
         <Route path="zra/transactions" element={<Guard roles={ZRA_ROLES}><ZraTransactions /></Guard>} />
 
         <Route path="admin" element={<Guard roles={ADMIN_ROLES}><AdminConsole /></Guard>} />
