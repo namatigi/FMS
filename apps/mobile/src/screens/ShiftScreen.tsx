@@ -490,15 +490,28 @@ function CloseShiftForm({
           setNonCashError(null);
           setConfirm(null);
         };
+        // Below what was tagged, the cloud alerts the owner when the shift closes (UndeclaredNonCash):
+        // say so before closing, so a typo can be fixed rather than becoming an alert.
+        const short = [
+          nonCashOk && tagged.mobile_money - momoN > 0.5 ? `mobile money ${formatZmw(tagged.mobile_money - momoN)}` : null,
+          nonCashOk && tagged.card - cardN > 0.5 ? `card ${formatZmw(tagged.card - cardN)}` : null,
+        ].filter(Boolean);
         return (
-          <Row style={{ justifyContent: 'space-between' }}>
-            <T variant="small" style={{ flex: 1 }} testID="close-tagged">
-              Tagged in the app: mobile money {formatZmw(tagged.mobile_money)} · card {formatZmw(tagged.card)}
-            </T>
-            <Pressable testID="close-use-tagged" accessibilityRole="button" onPress={fill} hitSlop={12}>
-              <T color={t.primary} style={{ fontWeight: '700' }}>Use these</T>
-            </Pressable>
-          </Row>
+          <View style={{ gap: space.xs }}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <T variant="small" style={{ flex: 1 }} testID="close-tagged">
+                Tagged in the app: mobile money {formatZmw(tagged.mobile_money)} · card {formatZmw(tagged.card)}
+              </T>
+              <Pressable testID="close-use-tagged" accessibilityRole="button" onPress={fill} hitSlop={12}>
+                <T color={t.primary} style={{ fontWeight: '700' }}>Use these</T>
+              </Pressable>
+            </Row>
+            {short.length ? (
+              <T color={t.warning} style={{ fontWeight: '700' }} testID="close-undeclared-warning">
+                ⚠ Less than tagged: {short.join(' and ')}. If you close like this, the owner is alerted.
+              </T>
+            ) : null}
+          </View>
         );
       })()}
 

@@ -26,6 +26,7 @@ while no shift is open, on GET /stations/{id}/shifts/current (since_last_shift).
 
 from __future__ import annotations
 
+import json
 from typing import Any, Literal
 
 from django.http import HttpRequest
@@ -35,6 +36,7 @@ from pydantic import Field
 from ...common.crypto import verify_password
 from ...common.db import Conn, primary, ro, tx
 from ...common.errors import HttpError, not_found
+from ...common.jsonutil import iso
 from ...common.sqlutil import Params, round_
 from ..audit import audit
 from ..auth import client_ip, require_user
@@ -424,6 +426,69 @@ def _check_approval(request: HttpRequest, approval: Approval) -> str:
     return "password"
 
 
+# Tagged mobile money / card above what was declared by more than this (K) raises an alert.
+UNDECLARED_TOLERANCE = 0.5
+
+
+def undeclared_non_cash(detail: dict[str, Any]) -> dict[str, dict[str, float]]:
+    """Mobile money and card tagged by staff during the shift but missing from the declaration."""
+    pay = detail["summary"]["payments"]
+    tagged = pay.get("tagged") or {}
+    out: dict[str, dict[str, float]] = {}
+    for kind, declared in (("mobile_money", detail.get("mobile_money_declared")), ("card", detail.get("card_declared"))):
+        t = float(tagged.get(kind) or 0)
+        d = float(declared or 0)
+        if t - d > UNDECLARED_TOLERANCE:
+            out[kind] = {"tagged": round_(t, 2), "declared": round_(d, 2), "missing": round_(t - d, 2)}
+    return out
+
+
+def _alert_undeclared(c: Conn, detail: dict[str, Any], closed_by: str | None) -> int | None:
+    """At close: alert the owner when tagged mobile money or card was not declared.
+
+    Staff tag sales as mobile money or card (migrations 011/012); a declaration below that means
+    non-cash takings went missing or were mis-declared, so the owner and the station's managers are
+    told at once (fms.alerts + a notify job: email / SMS / push), not only in the shift report.
+    """
+    missing = undeclared_non_cash(detail)
+    if not missing:
+        return None
+    label = {"mobile_money": "mobile money", "card": "card"}
+    parts = [
+        f"{label[k]} K {v['missing']:,.2f} (tagged K {v['tagged']:,.2f}, declared K {v['declared']:,.2f})" for k, v in missing.items()
+    ]
+    who = f" by {closed_by}" if closed_by else ""
+    message = f"Shift closed{who} with tagged non-cash sales not declared: {'; '.join(parts)}."
+    data = {"shift_id": detail["id"], "closed_by": closed_by, **missing}
+    row = c.one(
+        """INSERT INTO fms.alerts (station_id, occurred_at, device_type, device_no, code, severity, message, data)
+           VALUES ($1, $2, 'shift', $3, 'UndeclaredNonCash', 'warning', $4, $5::jsonb)
+           ON CONFLICT DO NOTHING
+        RETURNING id, occurred_at""",
+        [detail["station_id"], detail["closed_at"], detail["id"], message, json.dumps(data)],
+    )
+    if not row:
+        return None
+    alert = {
+        "id": row["id"],
+        "station_id": detail["station_id"],
+        "occurred_at": iso(row["occurred_at"]),
+        "device_type": "shift",
+        "device_no": detail["id"],
+        "code": "UndeclaredNonCash",
+        "severity": "warning",
+        "message": message,
+        "data": data,
+    }
+    # Notified although only a warning: it is about money. Same job the critical alerts use.
+    c.execute(
+        """INSERT INTO fms.jobs (kind, payload, dedupe_key) VALUES ('notify', $1::jsonb, $2)
+           ON CONFLICT (dedupe_key) DO NOTHING""",
+        [json.dumps({"station_id": detail["station_id"], "alert_id": row["id"], "alert": alert}), f"notify:alert:{row['id']}"],
+    )
+    return row["id"]
+
+
 def _hand_over(c: Conn, request: HttpRequest, shift_id: int, station_id: str, at: Any) -> int:
     """Open the next shift at the moment this one closed, starting from its closing totalisers."""
     next_id = c.scalar(
@@ -474,6 +539,9 @@ def close_shift(request: HttpRequest, id: str, body: CloseBody):
         )
         next_id = _hand_over(c, request, shift_id, s["station_id"], closed_at) if body.handover else None
         detail = shift_detail(c, shift_id)
+        alert_id = _alert_undeclared(c, detail, (detail.get("closed_by") or {}).get("name"))
+        if alert_id is not None:
+            detail["undeclared_alert_id"] = alert_id
         audit(
             c,
             request,
