@@ -56,7 +56,8 @@ For each pump:
 ## F. End-to-end acceptance
 
 - [ ] Dispense a test sale on every nozzle. Each one appears in the gateway UI, gets a ZRA receipt number, prints with a QR code, and shows up in the FMS portal within 1 minute.
-- [ ] The opening totaliser for each pump and nozzle has been recorded in the commissioning sheet. The cloud shows no `TotalizerMismatch` alert.
+- [ ] **Before the first test sale**, record each nozzle's opening totaliser (the volume meter on the pump display) in the portal: station → **Pumps** → **Opening meter readings**. The cloud checks each nozzle's first sale against it, so fuel dispensed before that sale is flagged. Do the same whenever a meter is replaced or reset.
+- [ ] After the test sales, the cloud shows no `TotalizerMismatch` alert.
 - [ ] The ATG shows every tank with the correct product, volume, water and temperature. Check against a manual dip.
 - [ ] Deliveries: either a test delivery was recorded, or deliveries are scheduled to be checked at the first real drop.
 - [ ] **WAN outage test**: unplug the WAN for 10 minutes and make a sale. It should print (if the VSDC is reachable over 4G) or be queued `pending`, and the gateway backlog should grow. Reconnect, and the backlog should drain to 0.

@@ -268,9 +268,11 @@ class Persister:
     def _totaliser_check(self, fresh: list[PersistItem]) -> None:
         """Totaliser continuity: unaccounted = (total_now - total_prev) - volume.
 
-        > 0.5 L means fuel left the nozzle without a recorded sale (e.g. manual mode). Previous = latest
-        earlier sale on the same station/pump/nozzle with a totaliser value (may be in this same batch:
-        rows are already inserted).
+        > 0.5 L means fuel left the nozzle without a recorded sale (e.g. manual mode). Previous = the
+        later of: the latest earlier sale on the same station/pump/nozzle with a totaliser value (may be
+        in this same batch: rows are already inserted), and the nozzle's opening reading taken before
+        this sale (fms.nozzle_baselines: commissioning, or a replaced / reset meter). Without the
+        reading, the first sale on a nozzle has nothing to compare with.
         """
         with_totals = [i for i in fresh if i.rec["data"]["total_volume_l"] is not None]
         if not with_totals:
@@ -286,13 +288,18 @@ class Persister:
             for k, i in enumerate(with_totals)
         ]
         res = self.c.query(
-            """SELECT r.k, p.total_volume_l AS prev_total
+            """SELECT r.k, p.total_volume_l AS prev_total, p.source AS prev_source
          FROM json_to_recordset($1::json) AS r(k int, station_id uuid, pump_no int, nozzle_no int, ended_at timestamptz)
          CROSS JOIN LATERAL (
-              SELECT t.total_volume_l FROM fms.pump_transactions t
-               WHERE t.station_id = r.station_id AND t.pump_no = r.pump_no AND t.nozzle_no = r.nozzle_no
-                 AND t.ended_at < r.ended_at AND t.total_volume_l IS NOT NULL
-               ORDER BY t.ended_at DESC LIMIT 1) p""",
+              SELECT x.total_volume_l, x.source FROM (
+                (SELECT t.total_volume_l, t.ended_at AS at, 'sale' AS source FROM fms.pump_transactions t
+                  WHERE t.station_id = r.station_id AND t.pump_no = r.pump_no AND t.nozzle_no = r.nozzle_no
+                    AND t.ended_at < r.ended_at AND t.total_volume_l IS NOT NULL
+                  ORDER BY t.ended_at DESC LIMIT 1)
+                UNION ALL
+                SELECT b.total_volume_l, b.read_at, 'opening_reading' FROM fms.nozzle_baselines b
+                 WHERE b.station_id = r.station_id AND b.pump_no = r.pump_no AND b.nozzle_no = r.nozzle_no AND b.read_at <= r.ended_at
+              ) x ORDER BY x.at DESC LIMIT 1) p""",
             [dumps(rows)],
         )
         for r in res:
@@ -321,6 +328,7 @@ class Persister:
                                 "actual": actual,
                                 "unaccounted_l": unaccounted,
                                 "previous_total_l": prev,
+                                "previous_from": r["prev_source"],
                                 "nozzle_no": t["nozzle_no"],
                                 "pts_transaction_no": t["pts_transaction_no"],
                                 "product_code": _product_of_grade(i.station, t["pts_grade_id"]),

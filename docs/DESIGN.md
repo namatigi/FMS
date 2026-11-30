@@ -277,7 +277,7 @@ It then verifies:
    - container images are untested (no Docker daemon on the build machine)
    - the mobile app is untested on a real device
    - jsonPTS, ZRA VSDC and PTS-2 control request names must be checked against the vendor and ZRA specifications (Â§12). They are isolated in `packages/shared/src/jsonpts.ts`, `packages/zra-client/src/spec.ts` and `services/edge-gateway/src/pts/control.ts`.
-7. **Totaliser theft limit.** It is detected from the second sale on a nozzle onwards; the first sale after commissioning has no baseline. Seed the baseline from the controller's `GetPumpTotals` at commissioning.
+7. **Resolved: totaliser check on the first sale.** The engineer records each nozzle's opening totaliser at commissioning (`018_nozzle_baselines.sql`, `PUT /stations/:id/nozzle-baselines`, station → Pumps → Opening meter readings). Ingest compares a sale with the later of the previous sale and that reading, which also covers a replaced or reset meter. Reading the totals from the controller automatically is not done: the jsonPTS request names must first be checked against Technotrade's specification. The edge gateway's local check still starts from the second sale; the cloud raises the alert.
 
 ### 13.4 Django implementation of the cloud services (28 Nov 2026)
 

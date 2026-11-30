@@ -59,6 +59,33 @@ def test_totaliser_continuity_raises_totalizer_mismatch(ingest_client, db):
     assert [r["kind"] for r in jobs] == ["notify", "webhook"]
 
 
+def test_the_first_sale_is_checked_against_the_opening_meter_reading(ingest_client, db):
+    f = create_fixture_station(db, "edge")
+    t0 = now_utc() - dt.timedelta(hours=3)
+    at = minutes_from(t0)
+
+    def baseline(nozzle: int, total: float, minutes: int) -> None:
+        db.execute(
+            """INSERT INTO fms.nozzle_baselines (station_id, pump_no, nozzle_no, total_volume_l, read_at) VALUES ($1, 1, $2, $3, $4)
+               ON CONFLICT (station_id, pump_no, nozzle_no) DO UPDATE SET total_volume_l = EXCLUDED.total_volume_l, read_at = EXCLUDED.read_at""",
+            [f.stationId, nozzle, total, t0 + dt.timedelta(minutes=minutes)],
+        )
+
+    baseline(1, 990, -5)
+    send(ingest_client, f, [pump_tx(f.ptsId, ended_at=at(0), volume_l=10, amount=318.5, total_volume_l=1002)])  # 2 L before the first sale
+    # A meter read again later (replaced): the next sale is compared with that reading, not the older sale.
+    baseline(1, 5000, 5)
+    send(ingest_client, f, [pump_tx(f.ptsId, ended_at=at(10), volume_l=10, amount=318.5, total_volume_l=5013)])  # 3 L
+    # No reading and no earlier sale: nothing to compare with.
+    send(ingest_client, f, [pump_tx(f.ptsId, ended_at=at(20), nozzle_no=2, pts_grade_id=2, volume_l=5, amount=150, total_volume_l=777)])
+
+    rows = db.query("SELECT data FROM fms.alerts WHERE station_id = $1 AND code = 'TotalizerMismatch' ORDER BY occurred_at", [f.stationId])
+    assert [(r["data"]["unaccounted_l"], r["data"]["previous_total_l"], r["data"]["previous_from"]) for r in rows] == [
+        (2, 990, "opening_reading"),
+        (3, 5000, "opening_reading"),
+    ]
+
+
 def test_low_stock_alert_and_webhook_only_when_crossing_below_low_level(ingest_client, db):
     f = create_fixture_station(db, "edge")  # tank 1 PETROL low_level_l = 6000
     at = minutes_from(now_utc() - dt.timedelta(hours=2))
