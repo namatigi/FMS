@@ -153,3 +153,48 @@ def test_profile_picture_rejects_non_images_and_large_files(core_client, T):
     huge = base64.b64encode(b"\xff\xd8\xff" + b"0" * (1024 * 1024)).decode()  # over the body limit
     r = send(core_client, tok, "PUT", "/api/v1/me/avatar", {"data": huge})
     assert r.status_code == 413 and r.json()["error"]["code"] == "too_large"
+
+
+def test_push_devices_register_move_and_remove(core_client, T, db):
+    token = "ExponentPushToken[test-device-move-1]"
+
+    def owner_of():
+        return db.query(
+            "SELECT u.email::text AS email FROM fms.user_devices d JOIN fms.users u ON u.id = d.user_id WHERE d.token = $1", [token]
+        )
+
+    try:
+        r = send(core_client, T["manager"], "POST", "/api/v1/me/devices", {"platform": "android", "token": token})
+        assert r.status_code == 204, r.content
+        assert send(core_client, T["manager"], "POST", "/api/v1/me/devices", {"platform": "android", "token": token}).status_code == 204, (
+            "idempotent"
+        )
+        assert owner_of() == [{"email": "manager@zambezi.local"}]
+        # Same phone, another sign-in: the token moves.
+        assert send(core_client, T["owner"], "POST", "/api/v1/me/devices", {"platform": "ios", "token": token}).status_code == 204
+        assert owner_of() == [{"email": "owner@zambezi.local"}]
+        # Only the token's own user can remove it.
+        assert send(core_client, T["manager"], "DELETE", f"/api/v1/me/devices/{token}").status_code == 204
+        assert len(owner_of()) == 1
+        assert send(core_client, T["owner"], "DELETE", f"/api/v1/me/devices/{token}").status_code == 204
+        assert owner_of() == []
+        assert send(core_client, T["owner"], "POST", "/api/v1/me/devices", {"platform": "windows", "token": token}).status_code == 400
+        assert (
+            core_client.post("/api/v1/me/devices", {"platform": "ios", "token": token}, content_type="application/json").status_code == 401
+        )
+    finally:
+        db.execute("DELETE FROM fms.user_devices WHERE token = $1", [token])
+
+
+def test_notification_preferences_default_and_update(core_client, T, db):
+    tok = T["manager"]
+    db.execute("DELETE FROM fms.notification_preferences WHERE user_id = (SELECT id FROM fms.users WHERE email = 'manager@zambezi.local')")
+    defaults = {"critical_alerts": True, "warning_alerts": True, "low_stock": True, "daily_summary": False}
+    assert get(core_client, tok, "/api/v1/me/notification-preferences").json() == defaults
+    want = {"critical_alerts": True, "warning_alerts": False, "low_stock": False, "daily_summary": True}
+    r = send(core_client, tok, "PUT", "/api/v1/me/notification-preferences", want)
+    assert r.status_code == 200, r.content
+    assert r.json() == want
+    assert get(core_client, tok, "/api/v1/me/notification-preferences").json() == want
+    assert get(core_client, T["owner"], "/api/v1/me/notification-preferences").json() == defaults, "per user"
+    assert send(core_client, tok, "PUT", "/api/v1/me/notification-preferences", defaults).json() == defaults

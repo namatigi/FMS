@@ -264,8 +264,7 @@ It then verifies:
    - The e2e harness checks the full round trip.
 2. **Command latency.** Commands ride on the next edge-to-cloud exchange, which takes at most the 30 s heartbeat. Use the PTS-2 WebSocket channel, or a gateway long-poll, if faster price pushes are needed.
 3. **Contract additions requested by the mobile and web teams:**
-   - `POST/DELETE /api/v1/me/devices` and a device-token table for push notifications (the push notifier is currently a stub)
-   - `PUT /api/v1/me/notification-preferences`
+   - Resolved: `POST/DELETE /api/v1/me/devices` and `GET/PUT /api/v1/me/notification-preferences` (`016_notifications.sql`). Push goes through Expo's push service; the daily summary preference is stored but nothing sends it yet.
    - ERB caps readable by owners (`fuel_grades[].erb_cap`)
    - `GET /api/v1/alerts/:id`, and `station_name` on alert items
 4. **Fiscal data:**

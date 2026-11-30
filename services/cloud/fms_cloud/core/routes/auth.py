@@ -412,6 +412,67 @@ def delete_avatar(request: HttpRequest):
     return {"success": True}
 
 
+# ---- Alert notifications: phones registered for push, and what each user wants to be told.
+class DeviceIn(Schema):
+    platform: Literal["ios", "android"]
+    # An Expo push token ("ExponentPushToken[...]") or a raw FCM/APNs device token.
+    token: Annotated[str, StringConstraints(strip_whitespace=True, min_length=8, max_length=4096)]
+
+
+@router.post("/me/devices", summary="Register this phone for push notifications (idempotent)")
+def add_device(request: HttpRequest, body: DeviceIn):
+    require_user(request)
+    pr = user_of(request)
+    # A token is one phone: signing in as another user on it moves the token to that user.
+    primary.execute(
+        """INSERT INTO fms.user_devices (token, user_id, platform) VALUES ($1, $2, $3)
+           ON CONFLICT (token) DO UPDATE SET user_id = EXCLUDED.user_id, platform = EXCLUDED.platform, last_seen_at = now()""",
+        [body.token, pr.id, body.platform],
+    )
+    return HttpResponse(status=204)
+
+
+@router.delete("/me/devices/{token}", summary="Stop push notifications to this phone (on sign-out)")
+def remove_device(request: HttpRequest, token: str):
+    require_user(request)
+    pr = user_of(request)
+    primary.execute("DELETE FROM fms.user_devices WHERE token = $1 AND user_id = $2", [token, pr.id])
+    return HttpResponse(status=204)
+
+
+class NotificationPrefs(Schema):
+    critical_alerts: bool = True
+    warning_alerts: bool = True
+    low_stock: bool = True
+    daily_summary: bool = False
+
+
+_PREF_COLS = "critical_alerts, warning_alerts, low_stock, daily_summary"
+
+
+@router.get("/me/notification-preferences", response=NotificationPrefs, summary="What the current user is notified about")
+def get_notification_prefs(request: HttpRequest):
+    require_user(request)
+    pr = user_of(request)
+    row = primary.one(f"SELECT {_PREF_COLS} FROM fms.notification_preferences WHERE user_id = $1", [pr.id])
+    return row or NotificationPrefs()
+
+
+@router.put("/me/notification-preferences", response=NotificationPrefs, summary="Choose what the current user is notified about")
+def put_notification_prefs(request: HttpRequest, body: NotificationPrefs):
+    require_user(request)
+    pr = user_of(request)
+    row = primary.one(
+        f"""INSERT INTO fms.notification_preferences (user_id, {_PREF_COLS}) VALUES ($1, $2, $3, $4, $5)
+            ON CONFLICT (user_id) DO UPDATE SET critical_alerts = EXCLUDED.critical_alerts, warning_alerts = EXCLUDED.warning_alerts,
+                low_stock = EXCLUDED.low_stock, daily_summary = EXCLUDED.daily_summary, updated_at = now()
+            RETURNING {_PREF_COLS}""",
+        [pr.id, body.critical_alerts, body.warning_alerts, body.low_stock, body.daily_summary],
+    )
+    audit(primary, request, "user.notification_prefs_set", entity="user", entity_id=pr.id, details=body.model_dump())
+    return row
+
+
 # ---- TOTP MFA (erb_* and platform_admin)
 @router.post("/auth/mfa/enroll", summary="Start TOTP enrolment; returns secret + otpauth URL")
 def mfa_enroll(request: HttpRequest):

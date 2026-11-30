@@ -85,3 +85,16 @@ Tests need a PostgreSQL 16 superuser URL (default: the compose `pg-primary` on p
 
 In Docker the image is `services/cloud/Dockerfile`. `deploy/docker-compose.yml` runs it three times as
 `core-api`, `ingest-api` and `fiscal-worker`, and the Kubernetes manifests do the same with `FMS_SERVICE`.
+
+## Alert notifications (worker)
+
+Every alert queues a `notify` job. The worker tells the company's contact email / phone, and the company's owners and the station's managers who want that kind of alert (`GET/PUT /me/notification-preferences`), on their registered phones too (`POST /me/devices`). Each channel that sends is recorded in `fms.notification_deliveries`, so a retry after one channel failed does not resend the others.
+
+The log sender is always on. The others are switched on with environment variables:
+
+| Variables | Channel |
+| --- | --- |
+| `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_FROM`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_SECURITY` (`starttls` on 587, `ssl` on 465, else `none`) | Email: one message per alert, with recipients hidden from each other |
+| `SMS_GATEWAY_URL`, `SMS_GATEWAY_TOKEN` | SMS: posts `{to, message}` JSON to the gateway |
+| `EXPO_PUSH=true`, `EXPO_ACCESS_TOKEN` (if the Expo project needs one), `EXPO_PUSH_URL` | Push to the mobile app through Expo's push service. Phones Expo reports as no longer registered are removed. |
+| `FCM_PROJECT_ID` | Push to raw FCM tokens: still a stub that only logs |

@@ -60,8 +60,9 @@ class WebhookConfig:
 
 @dataclass
 class NotifyConfig:
-    smtp: dict[str, Any] | None = None  # {host, port, from}
+    smtp: dict[str, Any] | None = None  # {host, port, from, security, username, password}
     sms: dict[str, Any] | None = None  # {url, token}
+    expo: dict[str, Any] | None = None  # {url, access_token}
     fcm: dict[str, Any] | None = None  # {projectId}
 
 
@@ -140,6 +141,9 @@ def load_config(env: Mapping[str, str] | None = None) -> WorkerConfig:
     smtp_host = env.get("SMTP_HOST")
     sms_url = env.get("SMS_GATEWAY_URL")
     fcm = env.get("FCM_PROJECT_ID")
+    smtp_security = env.get("SMTP_SECURITY") or None
+    if smtp_security not in (None, "starttls", "ssl", "none"):
+        raise ValueError(f"Invalid SMTP_SECURITY: {smtp_security} (starttls | ssl | none)")
     return WorkerConfig(
         database_url=database_url,
         log_level=env.get("LOG_LEVEL", "info"),
@@ -187,10 +191,23 @@ def load_config(env: Mapping[str, str] | None = None) -> WorkerConfig:
         ),
         export_dir=env.get("EXPORT_DIR", "./exports"),
         notify=NotifyConfig(
-            smtp={"host": smtp_host, "port": _int(env, "SMTP_PORT", 587), "from": env.get("SMTP_FROM", "fms@localhost")}
+            smtp={
+                "host": smtp_host,
+                "port": _int(env, "SMTP_PORT", 587),
+                "from": env.get("SMTP_FROM", "fms@localhost"),
+                "security": smtp_security,
+                "username": env.get("SMTP_USERNAME") or None,
+                "password": env.get("SMTP_PASSWORD") or None,
+            }
             if smtp_host
             else None,
             sms={"url": sms_url, "token": env.get("SMS_GATEWAY_TOKEN")} if sms_url else None,
+            expo={
+                "url": env.get("EXPO_PUSH_URL", "https://exp.host/--/api/v2/push/send"),
+                "access_token": env.get("EXPO_ACCESS_TOKEN") or None,
+            }
+            if _bool(env, "EXPO_PUSH", False)
+            else None,
             fcm={"projectId": fcm} if fcm else None,
         ),
     )
