@@ -1,103 +1,113 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { File, Paths } from 'expo-file-system';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
-import { useEffect, useSyncExternalStore } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
+import { useApi } from './api/ApiContext';
+import { qk, useMe } from './api/queries';
+import type { User } from './api/types';
 
 /**
- * Profile picture, kept on this phone only (not uploaded): a square photo copied into the app's
- * documents folder (a data URI on web), with its location saved per user. It is removed on sign-out.
+ * Profile picture, stored on the account (PUT/GET/DELETE /me/avatar), so it follows the user to
+ * every phone and the web portal. /me carries avatar_version (null: no picture); the image is
+ * fetched with the sign-in token as a data: URL and kept in the query cache (so it shows offline).
  */
 
-const key = (userId: string) => `fms.profilePhoto.${userId}`;
+/** The cloud's limit (700 KB). Checked here first so a large photo fails without uploading. */
+export const PHOTO_MAX_BYTES = 700 * 1024;
+const RECENT_MS = 30_000;
 
-const photos = new Map<string, string | null>();
+// /me is read from a replica, so for a short while after a change it can still report the old
+// version: the change made here wins until then.
+let recent: { version: number | null } | null = null;
+let expiry: ReturnType<typeof setTimeout> | null = null;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
-
-function set(userId: string, uri: string | null) {
-  photos.set(userId, uri);
+function setRecent(version: number | null) {
+  recent = { version };
+  if (expiry) clearTimeout(expiry);
+  expiry = setTimeout(() => {
+    recent = null;
+    emit();
+  }, RECENT_MS);
   emit();
 }
 
-async function load(userId: string) {
-  if (photos.has(userId)) return;
-  photos.set(userId, null);
-  try {
-    const uri = await AsyncStorage.getItem(key(userId));
-    if (uri && (uri.startsWith('data:') || new File(uri).exists)) set(userId, uri);
-  } catch {
-    // No photo: the initials are shown.
-  }
-}
+export const avatarKey = (userId: string | undefined, version: number | null | undefined) => ['avatar', userId, version] as const;
 
-/** The user's photo URI, or null (initials are shown). Updates everywhere when it changes. */
-export function useProfilePhoto(userId: string | undefined): string | null {
-  useEffect(() => {
-    if (userId) void load(userId);
-  }, [userId]);
-  return useSyncExternalStore(
+function useAvatarVersion(): number | null {
+  const me = useMe();
+  const local = useSyncExternalStore(
     (l) => {
       listeners.add(l);
       return () => listeners.delete(l);
     },
-    () => (userId ? (photos.get(userId) ?? null) : null),
+    () => recent,
   );
+  if (local) return local.version;
+  return me.data?.avatar_version ?? null;
 }
 
-function deleteFile(uri: string | null | undefined) {
-  if (!uri || uri.startsWith('data:')) return;
-  try {
-    const f = new File(uri);
-    if (f.exists) f.delete();
-  } catch {
-    // Already gone.
-  }
-}
-
-/** Remove the photo from this phone. */
-export async function removeProfilePhoto(userId: string): Promise<void> {
-  deleteFile(photos.get(userId) ?? (await AsyncStorage.getItem(key(userId))));
-  await AsyncStorage.removeItem(key(userId));
-  set(userId, null);
+/** The signed-in user's picture as an image URI, or null (initials are shown). */
+export function useProfilePhoto(): string | null {
+  const api = useApi();
+  const me = useMe();
+  const version = useAvatarVersion();
+  const q = useQuery({
+    queryKey: avatarKey(me.data?.id, version),
+    queryFn: () => api.imageDataUrl('/me/avatar', { v: version }),
+    enabled: !!me.data?.id && version != null,
+    staleTime: Infinity, // a new picture has a new version, so a new key
+  });
+  return version == null ? null : (q.data ?? null);
 }
 
 export type PhotoSource = 'library' | 'camera';
+export type PhotoResult = 'saved' | 'cancelled' | 'denied' | 'too_large';
 
-/**
- * Let the user pick (or take) a photo, cropped square, and keep it as their profile picture.
- * Returns 'saved', 'cancelled', or 'denied' (no permission to use the camera / photos).
- */
-export async function chooseProfilePhoto(userId: string, source: PhotoSource): Promise<'saved' | 'cancelled' | 'denied'> {
-  const web = Platform.OS === 'web';
-  if (!web) {
-    const perm =
-      source === 'camera' ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) return 'denied';
-  }
-  const options: ImagePicker.ImagePickerOptions = {
-    mediaTypes: ['images'],
-    allowsEditing: true,
-    aspect: [1, 1],
-    quality: 0.5,
-    base64: web,
-  };
-  const result = source === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
-  const asset = result.canceled ? undefined : result.assets[0];
-  if (!asset) return 'cancelled';
+/** Choose / take a photo (cropped square) and save it on the account, or remove it. */
+export function useProfilePhotoActions() {
+  const api = useApi();
+  const qc = useQueryClient();
 
-  let uri: string;
-  if (web) {
-    uri = asset.base64 ? `data:${asset.mimeType ?? 'image/jpeg'};base64,${asset.base64}` : asset.uri;
-  } else {
-    // A new name each time so the image is not served from the old one's cache.
-    const dest = new File(Paths.document, `profile-${userId}-${Date.now()}.jpg`);
-    await new File(asset.uri).copy(dest);
-    uri = dest.uri;
-  }
-  const previous = photos.get(userId);
-  await AsyncStorage.setItem(key(userId), uri);
-  set(userId, uri);
-  if (previous !== uri) deleteFile(previous);
-  return 'saved';
+  const choose = useCallback(
+    async (source: PhotoSource): Promise<PhotoResult> => {
+      if (Platform.OS !== 'web') {
+        const perm =
+          source === 'camera' ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!perm.granted) return 'denied';
+      }
+      const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.4, base64: true };
+      const result = source === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
+      const asset = result.canceled ? undefined : result.assets[0];
+      if (!asset?.base64) return 'cancelled';
+      if ((asset.base64.length * 3) / 4 > PHOTO_MAX_BYTES) return 'too_large';
+
+      const dataUrl = `data:${asset.mimeType ?? 'image/jpeg'};base64,${asset.base64}`;
+      const { avatar_version } = await api.request<{ avatar_version: number }>('/me/avatar', { method: 'PUT', body: { data: dataUrl } });
+      const me = qc.getQueryData<User>(qk.me);
+      // Show it at once from what was uploaded, and record the version on /me (no refetch).
+      qc.setQueryData(avatarKey(me?.id, avatar_version), dataUrl);
+      if (me) qc.setQueryData<User>(qk.me, { ...me, avatar_version });
+      setRecent(avatar_version);
+      return 'saved';
+    },
+    [api, qc],
+  );
+
+  const remove = useCallback(async () => {
+    await api.request('/me/avatar', { method: 'DELETE' });
+    const me = qc.getQueryData<User>(qk.me);
+    if (me) qc.setQueryData<User>(qk.me, { ...me, avatar_version: null });
+    qc.removeQueries({ queryKey: ['avatar'] });
+    setRecent(null);
+  }, [api, qc]);
+
+  return { choose, remove };
+}
+
+/** Test hook: forget the last local change. */
+export function resetProfilePhotoForTests() {
+  if (expiry) clearTimeout(expiry);
+  expiry = null;
+  recent = null;
 }

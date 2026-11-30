@@ -51,7 +51,7 @@ export function ProfileHeader({ title }: { title?: string }) {
   const router = useRouter();
   const user = useCurrentUser();
   const name = user?.full_name;
-  const photo = useProfilePhoto(user?.id);
+  const photo = useProfilePhoto();
   return (
     <Row style={{ justifyContent: 'space-between', paddingVertical: space.xs }} gap={space.md}>
       <View style={{ flex: 1 }}>
