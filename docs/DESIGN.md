@@ -271,7 +271,7 @@ It then verifies:
    - Resolved: a payment type on `pump_transactions` (`011_sale_payment_type.sql`)
    - Resolved: per-station VSDC device serial, URL and key (`017_station_vsdc.sql`, `/stations/:id/fiscal-device`, the station's ZRA device tab). `ZRA_VSDC_DEVICES` and `ZRA_VSDC_URL` remain the fallback.
    - add `exempt` to `FiscalReceiptRecord.status`
-   - add a reprint flag to `ReceiptDocument`
+   - Resolved: reprints are marked as copies (`ReceiptDocument.reprint`). A reprint prints "*** COPY ***" under the heading and above the footer, with its number and time, so it cannot pass for a second sale.
 5. **Rate limits are in memory per replica.** Move them to Postgres or Redis if exact national limits are required.
 6. **Not yet verified:**
    - container images are untested (no Docker daemon on the build machine)

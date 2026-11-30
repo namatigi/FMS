@@ -118,6 +118,7 @@ export function renderPlain(doc: ReceiptDocument): string {
     doc.station_name,
     doc.station_address ?? '',
     `TPIN: ${doc.tpin}`,
+    doc.reprint ? `*** COPY ${doc.reprint.copy_no} *** printed ${doc.reprint.printed_at}` : '',
     `Invoice: ${doc.invoice_no}`,
     `Date: ${doc.sale_time}`,
     `Pump ${doc.pump_no} Nozzle ${doc.nozzle_no}`,

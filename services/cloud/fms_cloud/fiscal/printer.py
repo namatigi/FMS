@@ -16,6 +16,9 @@ from .zra.vsdctime import zoned_parts
 
 LUSAKA = "Africa/Lusaka"
 
+# Printed on every reprint, under the heading and above the footer (COPY_BANNER in render.ts).
+COPY_BANNER = "*** COPY ***"
+
 PAYMENT_LABELS = {"cash": "CASH", "card": "CARD", "mobile_money": "MOBILE MONEY", "credit": "CREDIT", "other": "OTHER"}
 
 
@@ -72,6 +75,10 @@ def receipt_blocks(doc: dict[str, Any], opts: dict[str, Any] | None = None) -> l
         b.append({"kind": "text", "text": doc["station_address"], "align": "center"})
     b.append({"kind": "text", "text": f"TPIN: {doc['tpin']}", "align": "center"})
     b.append({"kind": "text", "text": "TAX INVOICE", "align": "center", "bold": True})
+    reprint = doc.get("reprint")
+    if reprint:
+        b.append({"kind": "text", "text": COPY_BANNER, "align": "center", "bold": True})
+        b.append({"kind": "pair", "left": f"Reprint {js_str(reprint['copy_no'])}:", "right": format_sale_time(reprint["printed_at"], tz)})
     b.append({"kind": "rule"})
     b.append({"kind": "pair", "left": "Invoice:", "right": doc["invoice_no"]})
     b.append({"kind": "pair", "left": "Date:", "right": format_sale_time(doc["sale_time"], tz)})
@@ -107,6 +114,8 @@ def receipt_blocks(doc: dict[str, Any], opts: dict[str, Any] | None = None) -> l
     if sig.get("qr_url"):
         b.append({"kind": "qr", "data": sig["qr_url"]})
     b.append({"kind": "rule", "char": "="})
+    if reprint:
+        b.append({"kind": "text", "text": COPY_BANNER, "align": "center", "bold": True})
     footer = opts.get("footer")
     for f in footer if footer is not None else ["Thank you. Drive safely."]:
         b.append({"kind": "text", "text": f, "align": "center"})

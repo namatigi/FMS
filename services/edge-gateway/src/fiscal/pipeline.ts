@@ -355,9 +355,9 @@ export class FiscalPipeline {
   }
 
   /** Reprint a signed receipt now (local UI). Throws if not signed yet or the printer fails. */
-  async reprint(receiptId: number): Promise<{ invoice_no: string }> {
-    const r = await this.pool.query<ClaimedRow>(
-      `SELECT ${CLAIM_COLUMNS} FROM edge.fiscal_receipts f JOIN edge.transactions t ON t.id = f.transaction_id WHERE f.id = $1`,
+  async reprint(receiptId: number): Promise<{ invoice_no: string; copy_no: number }> {
+    const r = await this.pool.query<ClaimedRow & { reprint_count: number }>(
+      `SELECT ${CLAIM_COLUMNS}, f.reprint_count FROM edge.fiscal_receipts f JOIN edge.transactions t ON t.id = f.transaction_id WHERE f.id = $1`,
       [receiptId],
     );
     const row = r.rows[0];
@@ -365,9 +365,11 @@ export class FiscalPipeline {
     if (!row.zra_signature) throw Object.assign(new Error(`receipt not signed yet (status ${row.status})`), { statusCode: 409 });
     const sig = this.signatureFromRow(row);
     const req = row.request ?? this.buildRequest(row);
-    await this.printer.print(this.buildReceipt(row, sig, req));
+    // Marked as a copy so it cannot pass for a second sale; numbered from the reprints that printed.
+    const reprint = { copy_no: Number(row.reprint_count) + 1, printed_at: new Date().toISOString() };
+    await this.printer.print({ ...this.buildReceipt(row, sig, req), reprint });
     this.metrics.printResults.inc({ result: 'reprint' });
     await this.pool.query(`UPDATE edge.fiscal_receipts SET reprint_count = reprint_count + 1, updated_at = now() WHERE id = $1`, [receiptId]);
-    return { invoice_no: row.invoice_no };
+    return { invoice_no: row.invoice_no, copy_no: reprint.copy_no };
   }
 }

@@ -64,8 +64,8 @@ def test_invoice_number_across_new_year_in_lusaka():
     assert build_invoice_no("LUS-0001", 3, 1234, "2026-12-31T22:59:59.999Z") == "LUS-0001-P3-1234-20270101005959"
 
 
-def test_receipt_text_matches_fiscal_printer():
-    doc = {
+def _receipt_doc() -> dict:
+    return {
         "station_name": "Lusaka Central Filling Station",
         "station_address": "Cairo Road, Lusaka",
         "tpin": "1000000001",
@@ -109,6 +109,10 @@ def test_receipt_text_matches_fiscal_printer():
             "raw_response": None,
         },
     }
+
+
+def test_receipt_text_matches_fiscal_printer():
+    doc = _receipt_doc()
     expected = json.loads(
         '"      Lusaka Central Filling Station\\n            Cairo Road, Lusaka\\n             TPIN: 1000000001\\n               TAX INVOICE\\n'
         "------------------------------------------\\nInvoice:     LUS-0001-P1-42-20261127101530\\nDate:                  27/11/2026 10:15:30\\n"
@@ -123,6 +127,16 @@ def test_receipt_text_matches_fiscal_printer():
         'signature-value\\n==========================================\\n         Thank you. Drive safely.\\n"'
     )
     assert render_receipt_text(doc, 42) == expected
+
+
+def test_reprinted_receipt_matches_fiscal_printer():
+    """A reprint says COPY under the heading and above the footer; 32 columns (58 mm paper)."""
+    doc = {**_receipt_doc(), "reprint": {"copy_no": 3, "printed_at": "2026-11-30T09:05:07.000Z"}}
+    expected = json.loads(
+        '" Lusaka Central Filling Station\\n       Cairo Road, Lusaka\\n        TPIN: 1000000001\\n          TAX INVOICE\\n          *** COPY ***\\nReprint 3:   30/11/2026 11:05:07\\n--------------------------------\\nInvoice:\\n   LUS-0001-P1-42-20261127101530\\nDate:        27/11/2026 10:15:30\\nPump/Nozzle:                 1/2\\nAttendant:                TAG-77\\n--------------------------------\\nUnleaded Petrol [A]\\n  20.500 L x 31.85        652.93\\nEngine Oil 1L [B]\\n  1.000 L x 0.13            0.13\\n--------------------------------\\nTaxable A (16%)           562.87\\nVAT A                      90.06\\nTaxable B (18%)             0.11\\nVAT B                       0.02\\nTotal VAT                  90.08\\nTOTAL ZMW                 653.05\\nPayment:            MOBILE MONEY\\n================================\\n       ZRA SMART INVOICE\\nSDC ID:              SDC00010001\\nReceipt No:                  7/7\\nInternal Data:\\nABCD-EFGH-IJKL-MNOP-QRST-UVWX-YZ\\nReceipt Signature:\\n1A2B-3C4D-5E6F-7A8B\\nMRC No:             MRC000100101\\nSigned:      27/11/2026 10:15:31\\nQR:\\nhttp://127.0.0.1:9/qr?sdcId=SDC0\\n0010001&rcptNo=7&sign=1A2B-3C4D-\\n5E6F-7A8B-very-long-signature-va\\nlue\\n================================\\n          *** COPY ***\\n    Thank you. Drive safely.\\n"'
+    )
+    assert render_receipt_text(doc, 32) == expected
+    assert "COPY" not in render_receipt_text(_receipt_doc(), 32)
 
 
 def test_js_number_semantics():

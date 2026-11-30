@@ -217,7 +217,8 @@ export function buildUiServer(deps: UiDeps): FastifyInstance {
   app.post('/ui/fiscal/:id/reprint', async (req, reply) => {
     let msg: string;
     try {
-      msg = `Reprinted ${(await reprint(Number((req.params as { id: string }).id))).invoice_no}`;
+      const done = await reprint(Number((req.params as { id: string }).id));
+      msg = `Reprinted ${done.invoice_no} (copy ${done.copy_no})`;
     } catch (e) {
       msg = `Reprint failed: ${(e as Error).message}`;
     }

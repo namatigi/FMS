@@ -39,6 +39,9 @@ The receipt prints these sections, in order:
 5. The ZRA block: SDC ID, receipt number and total receipt number, internal data, receipt signature, MRC number, signed time and the **QR code** with the ZRA URL
 6. Footer
 
+A reprint (`doc.reprint = { copy_no, printed_at }`) is otherwise identical but adds "*** COPY ***" under
+"TAX INVOICE" with `Reprint <n>: <time>`, and "*** COPY ***" again above the footer.
+
 ## ESC/POS
 
 The ESC/POS bytes are built in-house, with no dependencies:
