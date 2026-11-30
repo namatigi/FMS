@@ -115,7 +115,7 @@
         <li><strong>Pump → PTS-2:</strong> same as at an edge station.</li>
         <li><strong>PTS-2 → cloud</strong> (internet): the jsonPTS upload goes to proxy/ingress → <code>ingest-api</code> at <code>/ingest/pts</code>.</li>
         <li><strong>Ingest:</strong> <code>ingest-api</code> checks the HMAC and stores the sale in PostgreSQL with <code>fiscal_status = pending</code>.</li>
-        <li><strong>fiscal-worker → ZRA VSDC:</strong> about every 5 minutes the scheduler queues sales pending for at least 2 minutes as <code>fiscalise</code> jobs; a worker sends <code>saveSales</code> (<code>ZRA_VSDC_URL</code>, or the device for the station's TPIN and branch in <code>ZRA_VSDC_DEVICES</code>).</li>
+        <li><strong>fiscal-worker → ZRA VSDC:</strong> about every 5 minutes the scheduler queues sales pending for at least 2 minutes as <code>fiscalise</code> jobs; a worker sends <code>saveSales</code> (the station's own device set on its ZRA device tab, else the device for its TPIN and branch in <code>ZRA_VSDC_DEVICES</code>, else <code>ZRA_VSDC_URL</code>).</li>
         <li><strong>ZRA → cloud:</strong> the worker saves the <code>fiscal_receipts</code> row and marks the sale <em>signed</em>. Nothing prints at the station.</li>
       </ol>
     </section>

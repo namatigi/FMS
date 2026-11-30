@@ -23,8 +23,8 @@ class WorkerDeps:
     config: WorkerConfig
     log: Log
     metrics: Metrics
-    # VSDC client (sign_sale / health) for a seller TPIN + branch.
-    fiscal_client_for: Callable[[str, str], Any]
+    # VSDC client (sign_sale / health) for a seller TPIN + branch (+ station id, for its own device).
+    fiscal_client_for: Callable[..., Any]
     notifiers: list[Any]
     storage: Any
     # Optional digital receipt archive (fiscal-printer file driver).

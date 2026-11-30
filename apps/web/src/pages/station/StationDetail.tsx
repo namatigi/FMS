@@ -14,6 +14,7 @@ import ReconciliationTab from './ReconciliationTab';
 import ShiftsTab from './ShiftsTab';
 import PricesTab from './PricesTab';
 import AlertsTab from './AlertsTab';
+import FiscalDeviceTab from './FiscalDeviceTab';
 import type { UserRole } from '../../types';
 
 const OWN: UserRole[] = ['owner', 'manager', 'platform_admin'];
@@ -29,6 +30,7 @@ const TABS: { id: string; label: string; roles?: UserRole[] }[] = [
   { id: 'reconciliation', label: 'Reconciliation', roles: OWN_ERB },
   { id: 'prices', label: 'Prices', roles: OWN },
   { id: 'alerts', label: 'Alerts', roles: OWN_ERB },
+  { id: 'zra-device', label: 'ZRA device', roles: [...OWN, 'zra_auditor'] },
 ];
 
 export default function StationDetail() {
@@ -86,6 +88,7 @@ export default function StationDetail() {
         {tab === 'reconciliation' && <ReconciliationTab stationId={id} />}
         {tab === 'prices' && <PricesTab station={s} />}
         {tab === 'alerts' && <AlertsTab stationId={id} />}
+        {tab === 'zra-device' && <FiscalDeviceTab stationId={id} />}
       </div>
     </>
   );

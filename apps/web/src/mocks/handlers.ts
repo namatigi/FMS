@@ -192,6 +192,32 @@ export const handlers = [
     avatars.delete(user.id);
     return HttpResponse.json({ success: true });
   })),
+  // Station ZRA device (cmc_key is kept but never returned).
+  http.get(`${A}/stations/:id/fiscal-device`, guard(['platform_admin', 'owner', 'manager', 'zra_auditor'], ({ user, params }) => {
+    const s = stationOr404(user, String(params.id));
+    if (!s) return err(404, 'not_found', 'Station not found');
+    return HttpResponse.json(fiscalDevice(s));
+  })),
+  http.put(`${A}/stations/:id/fiscal-device`, guard(['platform_admin'], async ({ user, params, request }) => {
+    const s = stationOr404(user, String(params.id));
+    if (!s) return err(404, 'not_found', 'Station not found');
+    const b = (await request.json()) as { base_url?: string; device_serial?: string; cmc_key?: string | null };
+    if (!/^https?:\/\/\S+$/.test(b.base_url ?? '') || !b.device_serial) return err(400, 'validation_error', 'base_url and device_serial are required');
+    const prev = vsdcDevices.get(s.id);
+    vsdcDevices.set(s.id, {
+      base_url: b.base_url!.replace(/\/+$/, ''),
+      device_serial: b.device_serial,
+      cmc_key: 'cmc_key' in b ? (b.cmc_key ?? null) : (prev?.cmc_key ?? null),
+      updated_at: new Date().toISOString(),
+    });
+    return HttpResponse.json(fiscalDevice(s));
+  })),
+  http.delete(`${A}/stations/:id/fiscal-device`, guard(['platform_admin'], ({ user, params }) => {
+    const s = stationOr404(user, String(params.id));
+    if (!s) return err(404, 'not_found', 'Station not found');
+    vsdcDevices.delete(s.id);
+    return HttpResponse.json(fiscalDevice(s));
+  })),
   // Mock TOTP: any enrolment accepts the code 123456.
   http.post(`${A}/auth/mfa/enroll`, guard(REG, ({ user }) => HttpResponse.json({ secret: 'JBSWY3DPEHPK3PXP', otpauth_url: `otpauth://totp/FMS%20Zambia:${encodeURIComponent(user.email)}?secret=JBSWY3DPEHPK3PXP&issuer=FMS%20Zambia` }))),
   http.post(`${A}/auth/mfa/verify`, guard(REG, async ({ user, request }) => {
@@ -630,6 +656,25 @@ export const handlers = [
 
 const deliveryEdits = new Map<string, Record<string, unknown>>();
 const mfaUsers = new Set<string>();
+// Station ZRA devices set in this session.
+const vsdcDevices = new Map<string, { base_url: string; device_serial: string; cmc_key: string | null; updated_at: string }>();
+function fiscalDevice(s: (typeof STATIONS)[number]) {
+  const v = vsdcDevices.get(s.id);
+  const company = COMPANIES.find((c) => c.id === s.company_id);
+  return {
+    station_id: s.id,
+    station_code: s.code,
+    tpin: company?.zra_tpin ?? null,
+    branch_id: s.zra_branch_id,
+    connection_mode: s.connection_mode,
+    configured: !!v,
+    source: v ? 'station' : 'worker_environment',
+    base_url: v?.base_url ?? null,
+    device_serial: v?.device_serial ?? null,
+    has_cmc_key: !!v?.cmc_key,
+    updated_at: v?.updated_at ?? null,
+  };
+}
 const avatars = new Map<string, { type: string; bytes: Uint8Array; version: number }>();
 
 /** Test helper: invalidate all access tokens (forces refresh flow). */
