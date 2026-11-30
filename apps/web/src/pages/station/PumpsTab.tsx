@@ -4,6 +4,7 @@ import { formatLitres, formatNumber, formatZMW } from '../../lib/format';
 import { PRODUCT_OUTLINE, productColor } from '../../lib/theme';
 import { productLabel, type Pump, type PumpNozzle } from '../../types';
 import { Badge, Empty, Freshness, QueryView, type Tone } from '../../components/ui';
+import OpeningReadings from './OpeningReadings';
 
 const STATUS: Record<string, { tone: Tone; label: string }> = {
   idle: { tone: 'good', label: 'Idle' },
@@ -132,16 +133,19 @@ export function PumpCard({ pump }: { pump: Pump }) {
 export default function PumpsTab({ stationId, refetchInterval }: { stationId: string; refetchInterval: number }) {
   const q = useQuery({ queryKey: ['pumps', stationId], queryFn: () => api.pumps(stationId), refetchInterval });
   return (
-    <QueryView q={q} empty={<Empty title="No pumps configured">No pump has reported a sale yet.</Empty>}>
-      {(pumps) => (
-        <div className="pump-grid">
-          {[...pumps]
-            .sort((a, b) => a.pump_no - b.pump_no)
-            .map((p) => (
-              <PumpCard key={p.pump_no} pump={p} />
-            ))}
-        </div>
-      )}
-    </QueryView>
+    <>
+      <QueryView q={q} empty={<Empty title="No pumps configured">No pump has reported a sale yet.</Empty>}>
+        {(pumps) => (
+          <div className="pump-grid">
+            {[...pumps]
+              .sort((a, b) => a.pump_no - b.pump_no)
+              .map((p) => (
+                <PumpCard key={p.pump_no} pump={p} />
+              ))}
+          </div>
+        )}
+      </QueryView>
+      <OpeningReadings stationId={stationId} />
+    </>
   );
 }

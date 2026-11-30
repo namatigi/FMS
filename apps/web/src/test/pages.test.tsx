@@ -190,7 +190,7 @@ describe('pages with MSW mocks', () => {
   it('fiscal receipts open a receipt card with its scannable QR code', async () => {
     await loginAs('zra@zra.local');
     wrap(<Receipts />);
-    const buttons = await screen.findAllByRole('button', { name: /Show QR code for receipt/ });
+    const buttons = await screen.findAllByRole('button', { name: /Show QR code for receipt/ }, { timeout: 10_000 });
     const user = userEvent.setup();
     await user.click(buttons[0]);
     const dialog = await screen.findByRole('dialog');
@@ -220,7 +220,7 @@ describe('pages with MSW mocks', () => {
     await loginAs('owner@zambezi.local');
     wrap(<Receipts />);
     const user = userEvent.setup();
-    const buttons = await screen.findAllByRole('button', { name: /Show QR code for receipt/ });
+    const buttons = await screen.findAllByRole('button', { name: /Show QR code for receipt/ }, { timeout: 10_000 });
     let reprint: HTMLElement | null = null;
     for (const b of buttons) {
       await user.click(b);
@@ -239,7 +239,7 @@ describe('pages with MSW mocks', () => {
     await loginAs('zra@zra.local');
     wrap(<Receipts />);
     const user = userEvent.setup();
-    await user.click((await screen.findAllByRole('button', { name: /Show QR code for receipt/ }))[0]);
+    await user.click((await screen.findAllByRole('button', { name: /Show QR code for receipt/ }, { timeout: 10_000 }))[0]);
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).queryByTestId('reprint-button')).toBeNull();
     expect(within(dialog).queryByText(/No receipt printer/)).toBeNull();

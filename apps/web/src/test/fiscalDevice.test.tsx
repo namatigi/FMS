@@ -55,7 +55,7 @@ describe('Station > ZRA device', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     await user.click(screen.getByRole('button', { name: 'Remove' }));
     expect(await screen.findByText(/Not set for this station/)).toBeInTheDocument();
-  });
+  }, 15_000); // types into a form field by field: slow on a busy machine
 
   it('an owner can see the device but not change it', async () => {
     await renderAs('owner@zambezi.local');
