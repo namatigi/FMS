@@ -23,6 +23,7 @@ const Receipts = lazy(() => import('./pages/zra/Receipts'));
 const ZraTransactions = lazy(() => import('./pages/zra/Receipts').then((m) => ({ default: m.ZraTransactions })));
 const AdminConsole = lazy(() => import('./pages/admin/AdminConsole'));
 const Security = lazy(() => import('./pages/Security'));
+const Profile = lazy(() => import('./pages/Profile'));
 
 function Guard({ roles, children }: { roles: UserRole[]; children: ReactNode }) {
   return (
@@ -73,6 +74,8 @@ export default function App() {
         <Route path="admin" element={<Guard roles={ADMIN_ROLES}><AdminConsole /></Guard>} />
         <Route path="admin/:entity" element={<Guard roles={ADMIN_ROLES}><AdminConsole /></Guard>} />
 
+        {/* Every signed-in user: their own profile picture. */}
+        <Route path="profile" element={<Profile />} />
         <Route path="security" element={<Guard roles={['erb_national', 'erb_provincial', 'platform_admin']}><Security /></Guard>} />
 
         <Route path="*" element={<Empty title="Page not found">The page you requested does not exist.</Empty>} />

@@ -172,7 +172,26 @@ export const handlers = [
     sessions.delete(tok);
     return HttpResponse.json({ success: true });
   }),
-  http.get(`${A}/me`, guard(null, ({ user }) => HttpResponse.json({ ...user, mfa_enabled: mfaUsers.has(user.id) }))),
+  http.get(`${A}/me`, guard(null, ({ user }) => HttpResponse.json({ ...user, mfa_enabled: mfaUsers.has(user.id), avatar_version: avatars.get(user.id)?.version ?? null }))),
+  // Profile picture, kept in memory for the session.
+  http.put(`${A}/me/avatar`, guard(null, async ({ user, request }) => {
+    const b = (await request.json()) as { data?: string };
+    const m = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(b.data ?? '');
+    if (!m) return err(400, 'unsupported_type', 'the picture must be a JPEG, PNG or WebP image');
+    const bytes = Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0));
+    const version = Date.now();
+    avatars.set(user.id, { type: m[1], bytes, version });
+    return HttpResponse.json({ avatar_version: version });
+  })),
+  http.get(`${A}/me/avatar`, guard(null, ({ user }) => {
+    const a = avatars.get(user.id);
+    if (!a) return err(404, 'not_found', 'profile picture not found');
+    return new HttpResponse(a.bytes, { headers: { 'Content-Type': a.type } });
+  })),
+  http.delete(`${A}/me/avatar`, guard(null, ({ user }) => {
+    avatars.delete(user.id);
+    return HttpResponse.json({ success: true });
+  })),
   // Mock TOTP: any enrolment accepts the code 123456.
   http.post(`${A}/auth/mfa/enroll`, guard(REG, ({ user }) => HttpResponse.json({ secret: 'JBSWY3DPEHPK3PXP', otpauth_url: `otpauth://totp/FMS%20Zambia:${encodeURIComponent(user.email)}?secret=JBSWY3DPEHPK3PXP&issuer=FMS%20Zambia` }))),
   http.post(`${A}/auth/mfa/verify`, guard(REG, async ({ user, request }) => {
@@ -611,6 +630,7 @@ export const handlers = [
 
 const deliveryEdits = new Map<string, Record<string, unknown>>();
 const mfaUsers = new Set<string>();
+const avatars = new Map<string, { type: string; bytes: Uint8Array; version: number }>();
 
 /** Test helper: invalidate all access tokens (forces refresh flow). */
 export function expireAllAccessTokens() {

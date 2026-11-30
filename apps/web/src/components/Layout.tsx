@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { provinceName, ROLE_LABELS, type UserRole } from '../types';
+import { useAvatar } from '../lib/avatar';
 import { useTheme } from '../lib/theme';
+import { Avatar } from './Avatar';
 
 interface NavItem {
   to: string;
@@ -64,6 +66,7 @@ const NAV: NavGroup[] = [
 export function Layout() {
   const { user, logout } = useAuth();
   const { theme, toggle } = useTheme();
+  const photo = useAvatar();
   const [open, setOpen] = useState(false);
   const loc = useLocation();
   const nav = useNavigate();
@@ -94,13 +97,16 @@ export function Layout() {
           <button type="button" className="btn btn-ghost btn-icon" onClick={toggle} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`} title="Toggle theme">
             {theme === 'dark' ? '☀' : '☾'}
           </button>
-          <div className="user-chip" title={user.email}>
-            <span className="user-name">{user.full_name}</span>
-            <span className="user-role">
-              {ROLE_LABELS[user.role]}
-              {scope ? ` · ${scope}` : ''}
+          <NavLink to="/profile" className="user-link" aria-label="Your profile" title={user.email}>
+            <span className="user-chip">
+              <span className="user-name">{user.full_name}</span>
+              <span className="user-role">
+                {ROLE_LABELS[user.role]}
+                {scope ? ` · ${scope}` : ''}
+              </span>
             </span>
-          </div>
+            <Avatar name={user.full_name || user.email} src={photo} size={36} />
+          </NavLink>
           <button
             type="button"
             className="btn btn-sm"
