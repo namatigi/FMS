@@ -3,10 +3,11 @@ import { Alert as RNAlert, Pressable, Switch, Text, View } from 'react-native';
 import { useApi } from '../api/ApiContext';
 import { useMe } from '../api/queries';
 import { biometricAvailable, biometricPrompt, useAuth } from '../auth/AuthProvider';
-import { Button, Card, Field, KV, Row, Screen, Section, T } from '../components/ui';
+import { Avatar, Button, Card, Field, KV, Row, Screen, Section, T } from '../components/ui';
 import { API_ENVIRONMENTS, APP_VERSION, DEFAULT_API_URL } from '../config';
 import { deviceDiffersFromStationTime, STATION_TIME_ZONE_LABEL } from '../lib/format';
 import { syncNotificationPrefs, unregisterPush } from '../notifications/push';
+import { chooseProfilePhoto, removeProfilePhoto, useProfilePhoto, type PhotoSource } from '../profilePhoto';
 import { useSettings, type NotificationPrefs } from '../settings/SettingsProvider';
 import { useFontsLoaded } from '../fonts';
 import { font, radius, space, TAP, useTheme } from '../theme';
@@ -113,6 +114,21 @@ export default function SettingsScreen() {
   const [apiUrl, setApiUrl] = useState(settings.apiUrlOverride);
   const [analyticsUrl, setAnalyticsUrl] = useState(settings.analyticsUrlOverride);
   const profile = me.data ?? user;
+  const photo = useProfilePhoto(user?.id);
+  const [photoMsg, setPhotoMsg] = useState<string | null>(null);
+
+  const pickPhoto = async (source: PhotoSource) => {
+    if (!user) return;
+    setPhotoMsg(null);
+    try {
+      const r = await chooseProfilePhoto(user.id, source);
+      if (r === 'denied') {
+        setPhotoMsg(source === 'camera' ? 'Allow camera access in the phone settings to take a photo.' : 'Allow photo access in the phone settings to choose a photo.');
+      }
+    } catch {
+      setPhotoMsg('Could not use that photo. Try another one.');
+    }
+  };
 
   useEffect(() => {
     biometricAvailable().then(setBioAvailable);
@@ -155,6 +171,7 @@ export default function SettingsScreen() {
         style: 'destructive',
         onPress: async () => {
           await unregisterPush(api);
+          if (user) await removeProfilePhoto(user.id);
           await logout();
         },
       },
@@ -164,6 +181,18 @@ export default function SettingsScreen() {
     <Screen>
       <Section title="Profile">
         <Card>
+          <Row gap={space.lg}>
+            <Avatar testID="settings-avatar" size={80} name={profile?.full_name || profile?.email} photo={photo} />
+            <View style={{ flex: 1, gap: space.sm }}>
+              <Button title={photo ? 'Change photo' : 'Choose photo'} variant="secondary" onPress={() => pickPhoto('library')} testID="photo-choose" />
+              <Button title="Take photo" variant="secondary" onPress={() => pickPhoto('camera')} testID="photo-take" />
+            </View>
+          </Row>
+          {photo ? (
+            <Button title="Remove photo" variant="danger" onPress={() => user && removeProfilePhoto(user.id)} testID="photo-remove" />
+          ) : null}
+          {photoMsg ? <T variant="muted">{photoMsg}</T> : null}
+          <T variant="muted">The photo stays on this phone. It is removed when you sign out.</T>
           <T variant="h2">{profile?.full_name ?? '—'}</T>
           <KV k="Email" v={profile?.email ?? '—'} />
           <KV k="Role" v={ROLE_LABEL[profile?.role ?? ''] ?? profile?.role ?? '—'} />

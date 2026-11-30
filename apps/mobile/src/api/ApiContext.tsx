@@ -33,11 +33,12 @@ export function isOperator(user: User | null): boolean {
   return user?.role === 'operator';
 }
 
-export type TabName = 'index' | 'stations' | 'shift' | 'deliveries' | 'alerts' | 'prices' | 'settings';
+export type TabName = 'index' | 'stations' | 'shift' | 'deliveries' | 'alerts' | 'prices';
 
 /**
- * Which tabs a user sees. Operators: Forecourt (the index tab), Shift, Deliveries, Alerts,
- * Settings. Everyone else keeps Home, Stations, Alerts, Prices (owners/admins), Settings.
+ * Which tabs a user sees. Operators: Forecourt (the index tab), Shift, Deliveries, Alerts.
+ * Everyone else: Home, Stations, Alerts, Prices (owners/admins). Settings is a stack screen opened
+ * from the profile picture, not a tab.
  */
 export function visibleTabs(user: User | null): Record<TabName, boolean> {
   const op = isOperator(user);
@@ -48,6 +49,5 @@ export function visibleTabs(user: User | null): Record<TabName, boolean> {
     deliveries: op,
     alerts: true,
     prices: !op && canEditPrices(user),
-    settings: true,
   };
 }

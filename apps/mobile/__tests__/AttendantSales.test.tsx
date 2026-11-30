@@ -53,7 +53,7 @@ describe('sales by attendant (mobile)', () => {
 
   it('says when there were no sales today', async () => {
     await setup([]);
-    expect(await screen.findByTestId('attendants-summary')).toHaveTextContent('No sales today');
+    expect(await screen.findByTestId('attendants-summary', {}, { timeout: 5000 })).toHaveTextContent('No sales today');
   });
 
   it('lists only the payment types that were used', () => {

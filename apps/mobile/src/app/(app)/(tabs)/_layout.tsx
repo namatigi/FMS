@@ -81,7 +81,6 @@ export default function TabsLayout() {
         name="prices"
         options={{ title: 'Prices', tabBarIcon: icon('pricetag'), href: href(show.prices) }}
       />
-      <Tabs.Screen name="settings" options={{ title: 'Settings', tabBarIcon: icon('settings') }} />
     </Tabs>
   );
 }

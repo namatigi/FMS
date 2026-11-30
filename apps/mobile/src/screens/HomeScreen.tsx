@@ -1,9 +1,9 @@
 import { useRouter } from 'expo-router';
 import React from 'react';
 import { View } from 'react-native';
-import { useCurrentUser } from '../api/ApiContext';
 import { useOverview } from '../api/queries';
 import { FillBar, HBarChart } from '../components/charts';
+import { ProfileHeader } from '../components/ProfileHeader';
 import { Badge, Card, Empty, ErrorBox, Loading, OfflineBanner, Row, Screen, Section, StatTile, T } from '../components/ui';
 import { formatLitres, formatNumber, formatPct, formatZmw, productLabel, toNum } from '../lib/format';
 import { fuelColor, space, useTheme } from '../theme';
@@ -11,16 +11,12 @@ import { fuelColor, space, useTheme } from '../theme';
 export default function HomeScreen() {
   const t = useTheme();
   const router = useRouter();
-  const user = useCurrentUser();
   const q = useOverview();
   const d = q.data;
 
   return (
     <Screen refreshing={q.isRefetching} onRefresh={() => q.refetch()} updatedAt={q.dataUpdatedAt || undefined}>
-      <View>
-        <T variant="muted">Welcome{user ? `, ${user.full_name}` : ''}</T>
-        <T variant="title">Today</T>
-      </View>
+      <ProfileHeader title="Today" />
       <OfflineBanner updatedAt={q.dataUpdatedAt || undefined} failed={q.isError && !!d} />
 
       {q.isPending ? <Loading /> : null}

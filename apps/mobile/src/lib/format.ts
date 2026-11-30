@@ -188,3 +188,11 @@ export function badgeText(n: number): string | undefined {
   if (n <= 0) return undefined;
   return n > 99 ? '99+' : String(n);
 }
+
+/** Up to two initials for an avatar: "Mary Banda" → "MB", "mary@x.zm" → "M"; "?" when empty. */
+export function initials(name: string | null | undefined): string {
+  const words = (name ?? '').replace(/@.*/, '').split(/[\s._-]+/).filter(Boolean);
+  if (!words.length) return '?';
+  const letters = words.length === 1 ? words[0][0] : words[0][0] + words[words.length - 1][0];
+  return letters.toUpperCase();
+}

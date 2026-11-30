@@ -2,6 +2,7 @@ import { onlineManager } from '@tanstack/react-query';
 import React, { useState, useSyncExternalStore } from 'react';
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -17,7 +18,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { errorMessage } from '../api/client';
 import { useFont } from '../fonts';
-import { formatTimeHHMM, offlineMessage } from '../lib/format';
+import { formatTimeHHMM, initials, offlineMessage } from '../lib/format';
 import { font, radius, space, TAP, useTheme, type Palette } from '../theme';
 import { TABULAR, type } from '../typography';
 
@@ -254,6 +255,69 @@ export function Field({
       />
       {error ? <T color={t.danger} variant="muted">{error}</T> : null}
     </View>
+  );
+}
+
+/**
+ * Profile picture: the photo kept on this phone, else the user's initials, in a circle. With onPress
+ * it is a button with a full-size tap target.
+ */
+export function Avatar({
+  name,
+  photo,
+  size = 44,
+  onPress,
+  accessibilityLabel,
+  testID,
+}: {
+  name: string | null | undefined;
+  photo?: string | null;
+  size?: number;
+  onPress?: () => void;
+  accessibilityLabel?: string;
+  testID?: string;
+}) {
+  const t = useTheme();
+  const { face } = useFont();
+  const circle = (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor: t.primary,
+        alignItems: 'center',
+        justifyContent: 'center',
+        // A ring so the circle reads as a profile picture on both light and dark backgrounds.
+        borderWidth: 2,
+        borderColor: t.border,
+        overflow: 'hidden',
+      }}
+    >
+      {photo ? (
+        <Image testID={testID ? `${testID}-photo` : undefined} source={{ uri: photo }} style={{ width: '100%', height: '100%' }} accessibilityIgnoresInvertColors />
+      ) : (
+        <Text
+          allowFontScaling={false}
+          style={[{ color: t.primaryText, fontSize: Math.round(size * 0.4), lineHeight: Math.round(size * 0.5) }, face('700')]}
+        >
+          {initials(name)}
+        </Text>
+      )}
+    </View>
+  );
+  if (!onPress) return <View testID={testID}>{circle}</View>;
+  return (
+    <Pressable
+      testID={testID}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      hitSlop={Math.max(0, (TAP - size) / 2)}
+      style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+    >
+      {circle}
+    </Pressable>
   );
 }
 

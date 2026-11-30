@@ -64,11 +64,15 @@ const dark: Palette = {
 
 export const palettes = { light, dark };
 
-export function useTheme(): Palette {
+/** The scheme in use: the one chosen in Settings, or the phone's when that is 'system'. */
+export function useColorMode(): 'light' | 'dark' {
   const system = useColorScheme();
   const { settings } = useSettings();
-  const scheme = settings.theme === 'system' ? (system === 'dark' ? 'dark' : 'light') : settings.theme;
-  return scheme === 'dark' ? dark : light;
+  return settings.theme === 'system' ? (system === 'dark' ? 'dark' : 'light') : settings.theme;
+}
+
+export function useTheme(): Palette {
+  return useColorMode() === 'dark' ? dark : light;
 }
 
 /**

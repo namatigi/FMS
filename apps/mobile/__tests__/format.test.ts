@@ -8,6 +8,7 @@ import {
   formatZmw,
   formatZmwCompact,
   humanizeCode,
+  initials,
   lusakaDayRange,
   offlineMessage,
   toNum,
@@ -111,5 +112,17 @@ describe('misc', () => {
     expect(capFor(caps, 'PETROL', 2)).toBe(32.6);
     expect(capFor(caps, 'PETROL', 5)).toBe(32.15);
     expect(capFor(caps, 'DIESEL', 5)).toBeNull();
+  });
+});
+
+describe('initials', () => {
+  it('takes the first and last initials, or one for a single word or an email', () => {
+
+    expect(initials('Mary Banda')).toBe('MB');
+    expect(initials('Mary Chanda Banda')).toBe('MB');
+    expect(initials('mary.banda@x.zm')).toBe('MB');
+    expect(initials('owner@x')).toBe('O');
+    expect(initials('')).toBe('?');
+    expect(initials(undefined)).toBe('?');
   });
 });
