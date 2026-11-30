@@ -494,3 +494,26 @@ export interface AiModel {
   description?: string;
   example_inputs?: Record<string, unknown>;
 }
+
+/** A station's ZRA VSDC device (GET /stations/:id/fiscal-device); the communication key is never returned. */
+export interface FiscalDevice {
+  station_id: string;
+  station_code: string;
+  tpin: string | null;
+  branch_id: string;
+  connection_mode: 'edge' | 'direct';
+  configured: boolean;
+  /** station: its own device; worker_environment: ZRA_VSDC_DEVICES or ZRA_VSDC_URL on the worker. */
+  source: 'station' | 'worker_environment';
+  base_url: string | null;
+  device_serial: string | null;
+  has_cmc_key: boolean;
+  updated_at: string | null;
+}
+
+/** PUT body: omit cmc_key to keep it, null to remove it. */
+export interface FiscalDeviceInput {
+  base_url: string;
+  device_serial: string;
+  cmc_key?: string | null;
+}

@@ -166,7 +166,7 @@ def handle(ctx: HandlerContext) -> None:
         return
     receipt_id = row["id"]
     sale = draft if row["invoice_no"] == proposed_invoice else {**draft, "invoice_no": row["invoice_no"]}
-    client = ctx.fiscal_client_for(sale["tpin"], sale["branch_id"])
+    client = ctx.fiscal_client_for(sale["tpin"], sale["branch_id"], str(t["station_id"]))
 
     try:
         sig = client.sign_sale(sale)

@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 import pytest
 from conftest import ST
-from helpers import get, seed_telemetry, tokens
+from helpers import get, seed_telemetry, send, tokens
 
 
 @pytest.fixture(scope="module")
@@ -135,3 +135,39 @@ def test_dashboard_overview(core_client, T, db):
 def test_reconciliation_rows(core_client, T):
     b = get(core_client, T["owner"], f"/api/v1/stations/{ST['LUS']}/reconciliation").json()
     assert len(b["items"]) == 6
+
+
+def test_station_fiscal_device_set_read_and_remove(core_client, T, db):
+    lus, url = ST["LUS"], f"/api/v1/stations/{ST['LUS']}/fiscal-device"
+    db.execute("DELETE FROM fms.station_vsdc WHERE station_id = $1", [lus])
+    try:
+        d = get(core_client, T["owner"], url).json()
+        assert d["configured"] is False and d["source"] == "worker_environment" and d["branch_id"] and d["tpin"]
+
+        body = {"base_url": "https://vsdc.lus.test:8080/", "device_serial": "DVC-LUS-1", "cmc_key": "secret-cmc"}
+        assert send(core_client, T["owner"], "PUT", url, body).status_code == 403, "platform admin only"
+        r = send(core_client, T["admin"], "PUT", url, body)
+        assert r.status_code == 200, r.content
+        d = r.json()
+        assert d["configured"] and d["source"] == "station" and d["base_url"] == "https://vsdc.lus.test:8080"
+        assert d["has_cmc_key"] is True and "cmc_key" not in d, "the key is never returned"
+        assert "secret-cmc" not in get(core_client, T["owner"], url).content.decode()
+        assert get(core_client, T["manager"], url).json()["device_serial"] == "DVC-LUS-1"
+
+        # Omitted key: kept. null: removed.
+        d = send(core_client, T["admin"], "PUT", url, {"base_url": "http://10.0.0.5:8080", "device_serial": "DVC-LUS-2"}).json()
+        assert d["has_cmc_key"] is True and d["device_serial"] == "DVC-LUS-2"
+        d = send(core_client, T["admin"], "PUT", url, {**body, "cmc_key": None}).json()
+        assert d["has_cmc_key"] is False
+        assert send(core_client, T["admin"], "PUT", url, {**body, "base_url": "ftp://x"}).status_code == 400
+        audit = db.query("SELECT details FROM fms.audit_log WHERE action = 'station.fiscal_device_set' AND entity_id = $1", [lus])
+        assert audit and all("secret-cmc" not in str(a["details"]) for a in audit)
+
+        # Out of scope is 404; roles without fiscal access are 403.
+        assert get(core_client, T["manager"], f"/api/v1/stations/{ST['CEN']}/fiscal-device").status_code == 404
+        assert get(core_client, T["erbcop"], url).status_code == 403
+
+        d = send(core_client, T["admin"], "DELETE", url).json()
+        assert d["configured"] is False
+    finally:
+        db.execute("DELETE FROM fms.station_vsdc WHERE station_id = $1", [lus])

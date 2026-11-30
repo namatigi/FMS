@@ -1542,3 +1542,13 @@ textarea {
   margin: 0;
   padding-left: 18px;
 }
+
+/* Station > ZRA device */
+.device-dl {
+  margin-bottom: 16px;
+  font-size: 0.95rem;
+}
+.device-dl dd {
+  text-align: left;
+  overflow-wrap: anywhere;
+}

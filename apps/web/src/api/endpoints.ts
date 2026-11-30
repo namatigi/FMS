@@ -3,6 +3,7 @@ import type {
   AiModel, Alert, AuthResponse, CapPrice, Compliance, DashboardOverview, Delivery, DemandForecast, FiscalReceipt, ReprintStatus,
   NationalReserve, Page, PricingResult, ProvinceDailyRow, ReconRow, RegOverview, RegProvince, RegProvinceStation,
   AttendantRow, Pump, SalesBucket, ShiftRow, Station, StationDetail, StockoutRow, Tank, Transaction, User, Anomaly,
+  FiscalDevice, FiscalDeviceInput,
 } from '../types';
 
 const a = (path: string, query?: Query) => request(path, { service: 'analytics', query });
@@ -34,6 +35,9 @@ export const api = {
   dashboard: (query?: Query) => request<DashboardOverview>('/dashboard/overview', { query }),
   stations: async (query?: Query) => asItems<Station>(await request('/stations', { query })),
   station: (id: string) => request<StationDetail>(`/stations/${id}`),
+  fiscalDevice: (id: string) => request<FiscalDevice>(`/stations/${id}/fiscal-device`),
+  setFiscalDevice: (id: string, body: FiscalDeviceInput) => request<FiscalDevice>(`/stations/${id}/fiscal-device`, { method: 'PUT', body }),
+  removeFiscalDevice: (id: string) => request<FiscalDevice>(`/stations/${id}/fiscal-device`, { method: 'DELETE' }),
   tanks: async (id: string) => asItems<Tank>(await request(`/stations/${id}/tanks`), 'tanks'),
   pumps: async (id: string) => asItems<Pump>(await request(`/stations/${id}/pumps`)),
   transactions: (id: string, query?: Query) => request<Page<Transaction>>(`/stations/${id}/transactions`, { query }),
