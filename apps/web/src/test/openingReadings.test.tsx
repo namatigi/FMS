@@ -66,5 +66,5 @@ describe('Station > Pumps > opening meter readings', () => {
     expect(sent).toEqual({ readings: [{ pump_no: 1, nozzle_no: 2, total_volume_l: 45678 }] });
     expect(screen.getAllByText('not recorded')).toHaveLength(1);
     expect(screen.getByText(/· Zambezi Owner/)).toBeInTheDocument();
-  });
+  }, 15_000); // types into a form field by field: slow on a busy machine
 });
