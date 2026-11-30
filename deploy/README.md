@@ -63,7 +63,7 @@ flowchart LR
 |---|---|
 | Database | `pg-primary` → `pg-replica` (async streaming, slot `replica1`) |
 | One-shot | `migrate` |
-| Cloud services | `core-api` ×2, `ingest-api` ×2, `fiscal-worker` ×2, `analytics`, `web`, `mock-vsdc` |
+| Cloud services | `core-api` ×2, `ingest-api` ×2, `fiscal-worker` ×2, `analytics`, `web`, `mock-vsdc`, `mailpit` (test mail server for alert e-mails) |
 | Proxy | `proxy` (nginx: `/api` `/ingest` `/analytics` `/`) |
 | `edge` profile | `edge-db`, `edge-gateway` (LUS-0001), `pts-simulator` |
 | `fleet` profile | `pts-fleet`: 200 simulated direct-mode controllers posting to `ingest-api` |
@@ -91,6 +91,7 @@ core-api, ingest-api and fiscal-worker all run from the Django image built from 
 | URL | What |
 |---|---|
 | http://localhost:8000 | Web portal through the proxy (`/api/v1`, `/ingest`, `/analytics/v1`) |
+| http://localhost:8025 | Mailpit: every alert e-mail the worker sends (set `SMTP_HOST` in `.env` to use a real mail server instead) |
 | http://localhost:8101 | Edge gateway local UI (station LUS-0001) |
 | http://localhost:8100/jsonPTS | Edge PTS-2 listener |
 | http://localhost:3000 | Grafana (admin/admin), dashboard "FMS overview" |

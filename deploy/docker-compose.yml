@@ -170,12 +170,36 @@ services:
       <<: [*app-env, *zra-env]
       FMS_SERVICE: worker
       METRICS_PORT: "9464"
+      # Alert e-mails go to Mailpit (http://localhost:8025) unless SMTP_HOST points at a real server.
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_SECURITY: ${SMTP_SECURITY:-none}
+      SMTP_FROM: ${SMTP_FROM:-FMS Alerts <alerts@fms.local>}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
     depends_on:
       <<: *app-depends
       mock-vsdc: { condition: service_healthy }
+      mailpit: { condition: service_healthy }
     healthcheck:
       <<: *py-health
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9464/healthz', timeout=3)"]
+    logging: *logging
+
+  mailpit:
+    # Test mail server: catches every e-mail the worker sends and shows it in a web inbox.
+    image: axllent/mailpit:v1.33.1
+    restart: unless-stopped
+    environment:
+      MP_MAX_MESSAGES: "500"
+      MP_SMTP_AUTH_ACCEPT_ANY: "true"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+    ports: ["${MAILPIT_UI_PORT:-8025}:8025"]
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
     logging: *logging
 
   mock-vsdc:
