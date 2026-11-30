@@ -72,6 +72,16 @@ def test_tells_owners_and_station_managers_with_their_phones(app, people):
     assert rec.sent[0].subject.startswith("[FMS CRITICAL] GatewayOffline at ")
 
 
+def test_the_alert_id_beside_the_alert_reaches_the_push_data(app, people):
+    rec = Recorder("push")
+    app.deps.queue.enqueue(
+        kind="notify", payload={"station_id": LUS, "alert_id": 77, "alert": {"code": "TankLeak", "severity": "critical"}}
+    )
+    job = app.deps.queue.claim(["notify"], 1, "test-worker-1")[0]
+    _run(app, [rec], {}, job=job)
+    assert rec.sent[0].alert["id"] == 77
+
+
 def test_respects_each_users_preferences(app, people, q):
     q(
         """INSERT INTO fms.notification_preferences (user_id, warning_alerts, low_stock)

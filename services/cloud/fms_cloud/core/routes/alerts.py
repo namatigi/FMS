@@ -8,7 +8,7 @@ from django.http import HttpRequest
 from ninja import Query, Router, Schema
 from pydantic import Field
 
-from ...common.db import ro, tx
+from ...common.db import primary, ro, tx
 from ...common.errors import not_found
 from ...common.sqlutil import Params
 from ..audit import audit
@@ -69,6 +69,23 @@ def list_alerts(request: HttpRequest, q: Query[AlertsQuery]):
         p.values,
     )
     return page_of(rows, q.limit)
+
+
+@router.get("/alerts/{id}", summary="One alert (404 when it does not exist or is outside the caller's scope)")
+def get_alert(request: HttpRequest, id: str):
+    alert_id = path_int(id)
+    pr = require_user(request)
+    p = Params([alert_id])
+    # Primary, not the replica: opened from a push sent the moment the alert was raised.
+    row = primary.one(
+        f"""SELECT {ALERT_COLUMNS}
+             FROM fms.alerts a JOIN fms.stations s ON s.id = a.station_id
+            WHERE a.id = $1 AND {station_scope(pr, p)}""",
+        p.values,
+    )
+    if not row:
+        raise not_found("alert")
+    return row
 
 
 @router.post("/alerts/{id}/ack", summary="Acknowledge an alert")

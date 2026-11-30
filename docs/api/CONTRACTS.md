@@ -129,6 +129,7 @@ the nozzle's latest sale (`source: auto`). At most one shift is open per station
 ### Alerts
 
 - `GET /alerts?station_id=&status=open|all&severity=`
+- `GET /alerts/:id` returns one alert with the same fields as the list (404 when it does not exist or is outside the caller's scope). Push notifications carry `alert_id` so the app opens it.
 - `POST /alerts/:id/ack` (owner, manager, operator, platform_admin)
 
 ### Fiscal

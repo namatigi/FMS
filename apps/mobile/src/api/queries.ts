@@ -44,6 +44,7 @@ export const qk = {
   deliveries: (id: string) => ['station', id, 'deliveries'] as const,
   stockout: (id: string) => ['station', id, 'stockout'] as const,
   alerts: (status: 'open' | 'all', stationId?: string) => ['alerts', status, stationId ?? 'any'] as const,
+  alert: (id: string) => ['alert', id] as const,
   erbCaps: ['erb-caps'] as const,
   /** Prefix of every shift query of a station (current + history). */
   stationShifts: (id: string) => ['station', id, 'shifts'] as const,
@@ -291,6 +292,26 @@ export function useAlerts(status: 'open' | 'all' = 'open', stationId?: string) {
   });
 }
 
+/**
+ * One alert (GET /alerts/:id), e.g. opened from a push. Shows the copy already in a cached alerts
+ * list at once; a 404 (gone, or not one of the user's stations) is final, not retried.
+ */
+export function useAlert(id: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: qk.alert(id),
+    queryFn: () => api.get<Alert>(`/alerts/${encodeURIComponent(id)}`),
+    placeholderData: () =>
+      qc
+        .getQueriesData<Alert[]>({ queryKey: ['alerts'] })
+        .flatMap(([, d]) => d ?? [])
+        .find((a) => String(a.id) === id),
+    retry: (n, e) => !(e instanceof ApiError && e.status === 404) && n < 2,
+    enabled: !!id,
+  });
+}
+
 export function useAckAlert() {
   const api = useApi();
   const qc = useQueryClient();
@@ -317,6 +338,7 @@ export function useAckAlert() {
     },
     onSettled: () => {
       qc.invalidateQueries({ queryKey: ['alerts'] });
+      qc.invalidateQueries({ queryKey: ['alert'] });
       qc.invalidateQueries({ queryKey: qk.overview });
     },
   });
