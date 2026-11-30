@@ -7,6 +7,7 @@ keys, so a leader change mid-cycle is safe.
 Tasks:
   hourly        SELECT fms.ensure_partitions(1,3); prune old done jobs
   daily 00:15   rollup for every station for yesterday (Africa/Lusaka) + erb_export per province + national
+                + daily_summary for each owner / manager who asked for it
   every 5 min   fiscal sweep (direct-mode pending > 2 min, edge-mode pending > FISCAL_CLOUD_FALLBACK_MINUTES)
                 + GatewayOffline alerts for edge gateways not seen for 15 min
                 + expire unacknowledged edge commands (CommandExpired alerts)
@@ -208,7 +209,17 @@ class Scheduler:
        ON CONFLICT (dedupe_key) DO NOTHING""",
             [business_date, delay_min],
         )
-        return {"rollups": rollups or 0, "exports": exports or 0}
+        # The daily summary for everyone who asked for it (it waits for their stations' rollups).
+        summaries = db.execute(
+            """INSERT INTO fms.jobs (kind, payload, dedupe_key, run_at)
+       SELECT 'daily_summary', jsonb_build_object('user_id', u.id, 'date', $1::text), 'daily_summary:' || $1::text || ':' || u.id,
+              now() + make_interval(mins => $2)
+         FROM fms.users u JOIN fms.notification_preferences np ON np.user_id = u.id
+        WHERE u.is_active AND np.daily_summary AND u.role IN ('owner', 'manager')
+       ON CONFLICT (dedupe_key) DO NOTHING""",
+            [business_date, delay_min],
+        )
+        return {"rollups": rollups or 0, "exports": exports or 0, "summaries": summaries or 0}
 
     def sweep_fiscal(self) -> dict[str, int]:
         """Enqueue cloud fiscalisation for transactions left pending."""

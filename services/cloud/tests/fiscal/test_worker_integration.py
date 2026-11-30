@@ -409,8 +409,8 @@ def test_expires_unacknowledged_edge_commands_once(app, q):
 
 
 def test_schedules_daily_rollups_and_erb_exports_idempotently(app):
-    assert app.scheduler.schedule_daily("2026-11-26") == {"rollups": 4, "exports": 11}
-    assert app.scheduler.schedule_daily("2026-11-26") == {"rollups": 0, "exports": 0}
+    assert app.scheduler.schedule_daily("2026-11-26") == {"rollups": 4, "exports": 11, "summaries": 0}
+    assert app.scheduler.schedule_daily("2026-11-26") == {"rollups": 0, "exports": 0, "summaries": 0}
     app.scheduler.ensure_partitions()
 
 
