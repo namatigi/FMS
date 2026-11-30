@@ -157,15 +157,29 @@ EOF
   fi
 }
 
+# Longest one image build may take (s). A stalled package download or a dropped connection to the
+# Docker engine otherwise hangs the job with no output.
+CI_IMAGE_TIMEOUT="${CI_IMAGE_TIMEOUT:-1200}"
+
 job_images() {
-  # Builds each image of the ci.yml matrix (no push, no Trivy scan).
-  local spec name ctx file
+  # Builds each image of the ci.yml matrix (no push, no Trivy scan). Full build output per image goes
+  # to $LOG_DIR/image-<name>.log, so a slow or stuck step shows there while it runs.
+  local spec name ctx file log start rc
   for spec in cloud:services/cloud:services/cloud/Dockerfile edge-gateway:.:services/edge-gateway/Dockerfile \
               analytics:services/analytics:services/analytics/Dockerfile web:apps/web:apps/web/Dockerfile \
               migrate:.:deploy/migrate/Dockerfile pts-simulator:.:deploy/pts-simulator/Dockerfile; do
     IFS=: read -r name ctx file <<<"$spec"
-    echo "--- image $name"
-    docker build -q -f "$file" -t "fms-ci/$name:local" "$ctx" || return 1
+    log="$LOG_DIR/image-$name.log"
+    start=$SECONDS
+    rc=0
+    timeout "$CI_IMAGE_TIMEOUT" docker build --progress=plain -f "$file" -t "fms-ci/$name:local" "$ctx" >"$log" 2>&1 || rc=$?
+    if [ "$rc" -eq 0 ]; then
+      echo "--- image $name: built in $((SECONDS - start)) s"
+    else
+      if [ "$rc" -eq 124 ]; then echo "--- image $name: timed out after $CI_IMAGE_TIMEOUT s"; else echo "--- image $name: failed"; fi
+      tail -n 20 "$log"
+      return 1
+    fi
   done
 }
 
