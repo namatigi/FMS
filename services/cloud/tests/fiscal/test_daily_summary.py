@@ -79,6 +79,42 @@ def test_text_for_several_stations_lists_each():
     assert s["short_text"] == "20 Nov: 100 L sold, K 3,185.00 at 2 stations. 1 alert"
 
 
+def test_many_stations_put_the_ones_needing_a_look_first():
+    names = [15, 115, 5, 25, 35, 45, 55, 65]
+    stations = [{"id": f"s{n}", "code": f"LUS-{n}", "name": f"Lusaka Station {n}"} for n in names]
+
+    def row(n: int, variance: float) -> dict[str, Any]:
+        return {
+            "station_id": f"s{n}",
+            "product_code": "PETROL",
+            "sales_volume_l": 100,
+            "sales_amount": 3185,
+            "tx_count": 4,
+            "closing_stock_l": 900,
+            "variance_l": variance,
+        }
+
+    rows = [row(n, 0) for n in names if n != 65] + [row(115, 0)]
+    rows[0] = row(15, 300)  # 300 L short
+    rows[1] = row(115, -80)  # 80 L over
+    alerts = {"s5": {"total": 3, "critical": 1}, "s25": {"total": 1, "critical": 0}}
+    text = summary_text(DATE, stations, rows, alerts)["text"]
+
+    attention = text.index("Needs attention (3: critical alerts or 50 L+ stock difference)")
+    first, second, third = (text.index(f"Lusaka Station {n} (LUS-{n})\n  PETROL") for n in (5, 15, 115))
+    assert attention < first < second < third, "critical alerts first, then the largest stock difference"
+    other = text.index("Other stations")
+    assert third < other
+    one_liners = text[other:].split("\n")[1:6]
+    assert one_liners == [
+        "  Lusaka Station 25 (LUS-25): 100 L, K 3,185.00, 1 alert",
+        "  Lusaka Station 35 (LUS-35): 100 L, K 3,185.00",
+        "  Lusaka Station 45 (LUS-45): 100 L, K 3,185.00",
+        "  Lusaka Station 55 (LUS-55): 100 L, K 3,185.00",
+        "  Lusaka Station 65 (LUS-65): no sales",
+    ], "the rest in natural order, one line each"
+
+
 def test_scheduled_for_people_who_asked_and_sent_by_email_and_push(app, q, wants_summary):
     assert app.scheduler.schedule_daily(DATE)["summaries"] == 1
     assert app.scheduler.schedule_daily(DATE)["summaries"] == 0, "once per person per day"

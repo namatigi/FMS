@@ -10,6 +10,7 @@ push. Not by SMS: a long message every day would be costly and is not urgent.
 from __future__ import annotations
 
 import datetime as dt
+import re
 from typing import Any
 
 from ..core import JobError, num, req
@@ -64,10 +65,26 @@ def summary_text(
         lines.append("  No sales were recorded.")
     lines.append(f"  Alerts: {n_alerts:,}" + (f" ({n_critical:,} critical)" if n_critical else ""))
 
-    if len(stations) > 1:
-        for s in stations:
+    if 1 < len(stations) <= FULL_DETAIL_UP_TO:
+        for s in sorted(stations, key=natural_key):
             lines += ["", f"{s['name']} ({s['code']})"]
             lines += _station_lines(by_station.get(s["id"], []), alerts.get(s["id"]))
+    elif len(stations) > FULL_DETAIL_UP_TO:
+        # Many stations: the ones that need a look first, in full; then one line for each of the rest.
+        scored = [(s, _attention(by_station.get(s["id"], []), alerts.get(s["id"]))) for s in stations]
+        flagged = sorted((x for x in scored if x[1] is not None), key=lambda x: x[1], reverse=True)
+        shown = flagged[:ATTENTION_DETAIL_MAX]
+        if shown:
+            more = f", the {len(shown)} largest shown in full" if len(flagged) > len(shown) else ""
+            lines += ["", f"Needs attention ({len(flagged)}: critical alerts or {litres(STOCK_DIFF_ATTENTION_L)}+ stock difference{more})"]
+            for s, _ in shown:
+                lines += ["", f"{s['name']} ({s['code']})"]
+                lines += _station_lines(by_station.get(s["id"], []), alerts.get(s["id"]))
+        shown_ids = {s["id"] for s, _ in shown}
+        rest = sorted((s for s in stations if s["id"] not in shown_ids), key=natural_key)
+        if rest:
+            lines += ["", "Other stations" if shown else "Stations"]
+            lines += [_station_one_line(s, by_station.get(s["id"], []), alerts.get(s["id"])) for s in rest]
     else:
         detail = _station_lines(by_station.get(stations[0]["id"], []), None, products_only=True)
         if detail:
@@ -80,6 +97,34 @@ def summary_text(
         "short_text": f"{short_date(date)}: {litres(vol)} sold, {kwacha(amt)} at {where}"
         + (f". {n_alerts:,} alert{'s' if n_alerts != 1 else ''}" if n_alerts else ""),
     }
+
+
+# Up to this many stations every station is shown in full.
+FULL_DETAIL_UP_TO = 5
+# With more, stations with critical alerts or a stock difference this large come first, in full.
+STOCK_DIFF_ATTENTION_L = 50.0
+ATTENTION_DETAIL_MAX = 10
+
+
+def natural_key(s: dict[str, Any]) -> list[Any]:
+    """Sort "Station 15" before "Station 115"."""
+    return [int(p) if p.isdigit() else p.lower() for p in re.split(r"(\d+)", f"{s['name']} {s['code']}")]
+
+
+def _attention(rows: list[dict[str, Any]], alerts: dict[str, int] | None) -> tuple[int, float] | None:
+    """(critical alerts, largest stock difference) when the station needs a look, else None."""
+    critical = (alerts or {}).get("critical", 0)
+    diff = max((abs(num(r["variance_l"]) or 0) for r in rows), default=0.0)
+    return (critical, diff) if critical or diff >= STOCK_DIFF_ATTENTION_L else None
+
+
+def _station_one_line(s: dict[str, Any], rows: list[dict[str, Any]], alerts: dict[str, int] | None) -> str:
+    vol = sum(num(r["sales_volume_l"]) or 0 for r in rows)
+    amt = sum(num(r["sales_amount"]) or 0 for r in rows)
+    line = f"  {s['name']} ({s['code']}): " + (f"{litres(vol)}, {kwacha(amt)}" if rows else "no sales")
+    if alerts and alerts["total"]:
+        line += f", {alerts['total']:,} alert{'s' if alerts['total'] != 1 else ''}"
+    return line
 
 
 def _station_lines(rows: list[dict[str, Any]], alerts: dict[str, int] | None, products_only: bool = False) -> list[str]:
