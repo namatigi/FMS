@@ -345,13 +345,14 @@ export function useAckAlert() {
 }
 
 /**
- * ERB caps. The contract only exposes them at /regulator/prices (regulator/admin roles), so for
- * owners this resolves to [] on 403/404 and the UI falls back to `fuel_grades[].erb_cap` (proposed)
- * or server-side validation on save.
+ * ERB caps from /regulator/prices (regulator/admin roles; [] on 403/404). Station detail already
+ * carries each grade's cap in force (`fuel_grades[].erb_cap`), so this is only needed (`enabled`)
+ * against an older API without that field. The server checks the cap on save either way.
  */
-export function useErbCaps() {
+export function useErbCaps(enabled = true) {
   const api = useApi();
   return useQuery({
+    enabled,
     queryKey: qk.erbCaps,
     queryFn: async () => {
       try {

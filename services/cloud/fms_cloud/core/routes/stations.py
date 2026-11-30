@@ -457,8 +457,19 @@ def station_detail(request: HttpRequest, id: str):
         [id],
     )
     tanks = station_tanks(db, id)
+    # erb_cap: the ERB cap in force now for the grade's product, the station's province before the
+    # national one (the rule PUT /prices enforces), so owners see it before they type a price.
     grades = db.query(
-        "SELECT id, pts_grade_id, name, product_code, zra_item_code, price FROM fms.fuel_grades WHERE station_id = $1 ORDER BY pts_grade_id",
+        """SELECT fg.id, fg.pts_grade_id, fg.name, fg.product_code, fg.zra_item_code, fg.price, cap.price AS erb_cap
+             FROM fms.fuel_grades fg
+             JOIN fms.stations s ON s.id = fg.station_id
+             LEFT JOIN LATERAL (
+                  SELECT pc.price FROM fms.price_changes pc
+                   WHERE pc.kind = 'erb_cap' AND pc.product_code = fg.product_code
+                     AND (pc.province_id = s.province_id OR pc.province_id IS NULL) AND pc.effective_at <= now()
+                   ORDER BY (pc.province_id IS NULL), pc.effective_at DESC, pc.id DESC
+                   LIMIT 1) cap ON true
+            WHERE fg.station_id = $1 ORDER BY fg.pts_grade_id""",
         [id],
     )
     nozzles = db.query(

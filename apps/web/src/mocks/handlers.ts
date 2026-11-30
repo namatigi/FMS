@@ -274,7 +274,11 @@ export const handlers = [
     if (!s) return err(404, 'not_found', 'Station not found');
     const idx = STATIONS.indexOf(s);
     return HttpResponse.json({
-      ...s, tanks: tanksFor(s.id), fuel_grades: GRADES(idx).map(({ station_id: _s, ...g }) => g),
+      ...s, tanks: tanksFor(s.id),
+      fuel_grades: GRADES(idx).map(({ station_id: _s, ...g }) => {
+        const cap = CAPS.filter((c) => c.product_code === g.product_code && (c.province_id === s.province_id || c.province_id == null)).sort((a, b) => (b.province_id ?? 0) - (a.province_id ?? 0))[0];
+        return { ...g, erb_cap: cap?.price ?? null };
+      }),
       nozzles: (admin.nozzles as { station_id: string }[]).filter((n) => n.station_id === s.id),
       health: { controller_last_seen_at: s.controller_last_seen_at, gateway_last_seen_at: s.connection_mode === 'edge' ? s.controller_last_seen_at : null, gateway_backlog: idx === 3 ? 214 : 0, connectivity: s.connectivity },
     });

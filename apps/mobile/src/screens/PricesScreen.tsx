@@ -79,7 +79,8 @@ function StationPrices({ stationId }: { stationId: string }) {
   const t = useTheme();
   const online = useIsOnline();
   const station = useStation(stationId);
-  const caps = useErbCaps();
+  const capsEmbedded = (station.data?.fuel_grades ?? []).every((g) => g.erb_cap !== undefined);
+  const caps = useErbCaps(!!station.data && !capsEmbedded);
   const update = useUpdatePrices(stationId);
   const [draft, setDraft] = useState<Record<number, string>>({});
   const [serverError, setServerError] = useState<string | null>(null);
@@ -90,7 +91,7 @@ function StationPrices({ stationId }: { stationId: string }) {
     [station.data],
   );
   const capOf = (g: FuelGrade): number | null =>
-    toNum(g.erb_cap) ?? capFor(caps.data ?? [], g.product_code, station.data?.province_id);
+    g.erb_cap !== undefined ? toNum(g.erb_cap) : capFor(caps.data ?? [], g.product_code, station.data?.province_id);
 
   const changes = grades
     .filter((g) => draft[g.pts_grade_id] !== undefined && draft[g.pts_grade_id].trim() !== '')
@@ -147,7 +148,7 @@ function StationPrices({ stationId }: { stationId: string }) {
             </Row>
             <T variant="muted">{productLabel(g.product_code)} · grade {g.pts_grade_id}</T>
             <KV k="Current price" v={formatZmw(price)} />
-            <KV k="ERB cap" v={cap !== null ? formatZmw(cap) : 'not available (checked on save)'} />
+            <KV k="ERB cap" v={cap !== null ? formatZmw(cap) : capsEmbedded ? 'none set' : 'not available (checked on save)'} />
             {cap !== null ? (
               <KV k="Headroom" v={formatZmw(cap - price)} vColor={over ? t.danger : t.success} />
             ) : null}
