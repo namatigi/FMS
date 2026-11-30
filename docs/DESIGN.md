@@ -266,9 +266,9 @@ It then verifies:
 3. **Contract additions requested by the mobile and web teams:**
    - Resolved: `POST/DELETE /api/v1/me/devices` and `GET/PUT /api/v1/me/notification-preferences` (`016_notifications.sql`). Push goes through Expo's push service. The daily summary goes by e-mail and push (`daily_summary` job, queued at 00:15 for each owner or manager who switched it on).
    - ERB caps readable by owners (`fuel_grades[].erb_cap`)
-   - `GET /api/v1/alerts/:id`, and `station_name` on alert items
+   - Resolved: `GET /api/v1/alerts/:id`, and `station_name` on alert items.
 4. **Fiscal data:**
-   - add a payment type to `pump_transactions` (currently a default per environment variable)
+   - Resolved: a payment type on `pump_transactions` (`011_sale_payment_type.sql`)
    - add per-station VSDC device serial and URL (currently `ZRA_VSDC_DEVICES`)
    - add `exempt` to `FiscalReceiptRecord.status`
    - add a reprint flag to `ReceiptDocument`

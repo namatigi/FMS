@@ -77,6 +77,21 @@ def test_alert_ack_scope_and_roles(core_client, T):
     assert r.json()["status"] == "acknowledged"
 
 
+def test_one_alert_by_id_is_scoped(core_client, T):
+    lus = get(core_client, T["manager"], "/api/v1/alerts?status=all").json()["items"][0]
+    cop = get(core_client, T["admin"], f"/api/v1/alerts?station_id={ST['COP']}&status=all").json()["items"][0]
+    r = get(core_client, T["manager"], f"/api/v1/alerts/{lus['id']}")
+    assert r.status_code == 200, r.content
+    a = r.json()
+    assert a["id"] == lus["id"] and a["station_name"] == lus["station_name"] and a["status"] in ("open", "acknowledged")
+    assert set(a) == set(lus) - {"_k"}, "same fields as the list"
+    assert get(core_client, T["erb"], f"/api/v1/alerts/{lus['id']}").status_code == 200, "the regulator sees every station"
+    assert get(core_client, T["manager"], f"/api/v1/alerts/{cop['id']}").status_code == 404, "another company's station"
+    assert get(core_client, T["manager"], "/api/v1/alerts/999999999").status_code == 404
+    assert get(core_client, T["manager"], "/api/v1/alerts/abc").status_code == 400
+    assert core_client.get(f"/api/v1/alerts/{lus['id']}").status_code == 401
+
+
 def test_delivery_reconciliation_patch(core_client, T):
     d = get(core_client, T["manager"], f"/api/v1/stations/{ST['LUS']}/deliveries").json()["items"][0]
     dc = get(core_client, T["admin"], f"/api/v1/stations/{ST['COP']}/deliveries").json()["items"][0]

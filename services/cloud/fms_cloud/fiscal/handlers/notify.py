@@ -1,4 +1,4 @@
-"""`notify`: alert notifications. payload: {station_id, alert}
+"""`notify`: alert notifications. payload: {station_id, alert, alert_id?}
 
 Recipients: the company's contact email / phone, plus the company's owners and the managers of the
 station who want this kind of alert (fms.notification_preferences; no row = the defaults), with
@@ -33,6 +33,10 @@ def handle(ctx: HandlerContext) -> None:
     if alert is None:
         alert = {}
     a = alert if isinstance(alert, dict) else {}
+    # Ingest and shift alerts carry the id beside the alert (payload.alert_id): put it on the alert,
+    # so push data can open it (GET /alerts/:id).
+    if a.get("id") is None and payload.get("alert_id") is not None:
+        a = alert = {**a, "id": payload["alert_id"]}
     st = ctx.db.one(
         """SELECT s.id, s.code, s.name, s.province_id, s.company_id, c.contact_email, c.contact_phone
          FROM fms.stations s JOIN fms.companies c ON c.id = s.company_id WHERE s.id = $1::uuid""",

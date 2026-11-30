@@ -14,7 +14,8 @@ import type { NotificationPrefs } from '../settings/SettingsProvider';
  *        otherwise the raw FCM/APNs device token. Idempotent upsert per (user, token).
  *   DELETE /api/v1/me/devices/:token                                              -> 204 (on logout)
  *   PUT /api/v1/me/notification-preferences  {critical_alerts, warning_alerts, low_stock, daily_summary}
- * Push payload `data` from fiscal-worker notify jobs: {type:'alert', alert_id, station_id, severity}.
+ * Push payload `data` from fiscal-worker jobs: {type:'alert', alert_id, station_id, severity} (notify) or
+ * {type:'daily_summary', date} (daily_summary).
  */
 
 export function configureForegroundHandler(): void {
@@ -87,4 +88,12 @@ export function alertIdFromNotification(n: Notifications.Notification): string |
   const data = (n.request.content.data ?? {}) as Record<string, unknown>;
   const id = data.alert_id ?? data.alertId;
   return id != null ? String(id) : null;
+}
+
+/** Where a tapped notification opens: the alert, Home for the daily summary, else nowhere. */
+export function routeForNotification(n: Notifications.Notification): string | null {
+  const data = (n.request.content.data ?? {}) as Record<string, unknown>;
+  if (data.type === 'daily_summary') return '/';
+  const id = alertIdFromNotification(n);
+  return id ? `/alert/${encodeURIComponent(id)}` : null;
 }

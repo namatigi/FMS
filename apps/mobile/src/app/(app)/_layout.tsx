@@ -1,11 +1,11 @@
 import * as Notifications from 'expo-notifications';
-import { Redirect, Stack, useRouter } from 'expo-router';
+import { type Href, Redirect, Stack, useRouter } from 'expo-router';
 import React, { useEffect } from 'react';
 import { useApi } from '../../api/ApiContext';
 import { useAuth } from '../../auth/AuthProvider';
 import { Loading, Screen } from '../../components/ui';
 import { useFont } from '../../fonts';
-import { alertIdFromNotification, registerForPush } from '../../notifications/push';
+import { registerForPush, routeForNotification } from '../../notifications/push';
 import { font, useTheme } from '../../theme';
 
 export default function AppLayout() {
@@ -19,8 +19,8 @@ export default function AppLayout() {
     if (status !== 'signedIn') return;
     registerForPush(api);
     const sub = Notifications.addNotificationResponseReceivedListener((resp) => {
-      const id = alertIdFromNotification(resp.notification);
-      if (id) router.push(`/alert/${id}`);
+      const to = routeForNotification(resp.notification);
+      if (to) router.push(to as Href);
     });
     return () => sub.remove();
   }, [status, api, router]);

@@ -1,10 +1,9 @@
-import { useQueryClient } from '@tanstack/react-query';
 import { Stack, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { Alert as RNAlert, FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { errorMessage } from '../api/client';
-import { useAckAlert, useAlerts } from '../api/queries';
+import { ApiError, errorMessage } from '../api/client';
+import { useAckAlert, useAlert, useAlerts } from '../api/queries';
 import type { Alert } from '../api/types';
 import { Badge, Button, Card, Empty, ErrorBox, KV, Loading, OfflineBanner, Row, Screen, T, UpdatedStamp } from '../components/ui';
 import { formatDateTime, formatRelative, humanizeCode } from '../lib/format';
@@ -85,25 +84,24 @@ export default function AlertsScreen() {
   );
 }
 
-/** Find an alert in any cached alerts list (the contract has no GET /alerts/:id). */
-function useCachedAlert(id: string): Alert | undefined {
-  const qc = useQueryClient();
-  const all = useAlerts('all'); // ensures we eventually have it even on cold start / deep link
-  const fromCache = qc
-    .getQueriesData<Alert[]>({ queryKey: ['alerts'] })
-    .flatMap(([, d]) => d ?? [])
-    .filter((a) => String(a.id) === id);
-  // Prefer the freshest acknowledged state
-  return (all.data ?? []).find((a) => String(a.id) === id) ?? fromCache.find((a) => a.acknowledged_at) ?? fromCache[0];
-}
-
 export function AlertDetailScreen({ id }: { id: string }) {
   const t = useTheme();
   const router = useRouter();
-  const alert = useCachedAlert(id);
+  const q = useAlert(id);
+  const alert = q.data;
   const ack = useAckAlert();
 
-  if (!alert) return <Screen><Loading label="Loading alert…" /></Screen>;
+  if (!alert) {
+    if (q.error instanceof ApiError && q.error.status === 404) {
+      return (
+        <Screen>
+          <Empty text="Alert not found. It may have been removed, or it is for a station you do not have access to." />
+        </Screen>
+      );
+    }
+    if (q.error) return <Screen><ErrorBox error={q.error} onRetry={() => q.refetch()} /></Screen>;
+    return <Screen><Loading label="Loading alert…" /></Screen>;
+  }
   const color = severityColor(t, alert.severity);
   const acknowledged = !!alert.acknowledged_at || ack.isSuccess;
 
