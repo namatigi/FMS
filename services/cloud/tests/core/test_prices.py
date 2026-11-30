@@ -78,3 +78,23 @@ def test_province_cap_overrides_national(core_client, T):
     assert any(x["province_id"] == 5 and x["price"] == 31.5 for x in caps)
     cop_caps = get(core_client, T["erbcop"], "/api/v1/regulator/prices").json()["items"]
     assert all(x["province_id"] is None or x["province_id"] == 2 for x in cop_caps)
+
+
+def _caps_in_detail(client, tok, station) -> dict[str, float | None]:
+    r = get(client, tok, f"/api/v1/stations/{station}")
+    assert r.status_code == 200, r.content
+    return {g["product_code"]: g["erb_cap"] for g in r.json()["fuel_grades"]}
+
+
+def test_station_detail_shows_the_cap_in_force(core_client, T):
+    """Owners and managers see the cap that PUT /prices enforces, before they type a price."""
+    # After test_province_cap_overrides_national: LUS-0001 (province 5) has its own petrol cap; CEN-0001 uses the national one.
+    lus = _caps_in_detail(core_client, T["owner"], ST["LUS"])
+    assert lus["PETROL"] == 31.5, "the province's cap wins over the national one"
+    assert lus["DIESEL"] == 30.29
+    assert _caps_in_detail(core_client, T["owner"], ST["CEN"])["PETROL"] == 32.15
+    assert _caps_in_detail(core_client, T["manager"], ST["LUS"])["PETROL"] == 31.5, "managers see it too"
+    tomorrow = _iso(dt.datetime.now(dt.UTC) + dt.timedelta(days=1))
+    later = {"product_code": "PETROL", "province_id": 5, "price": 29.0, "effective_at": tomorrow}
+    assert send(core_client, T["erb"], "POST", "/api/v1/regulator/prices", later).status_code == 201
+    assert _caps_in_detail(core_client, T["owner"], ST["LUS"])["PETROL"] == 31.5, "a cap not yet in force is not shown"

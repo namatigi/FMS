@@ -167,6 +167,8 @@ export interface FuelGrade {
   product_code: string;
   price: number;
   zra_item_code?: string | null;
+  /** ERB cap in force for this product in the station's province (national when it has none); null when no cap is set. */
+  erb_cap?: number | null;
 }
 
 export interface Nozzle {

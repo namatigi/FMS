@@ -94,7 +94,7 @@ export interface FuelGrade {
   name: string;
   product_code: string;
   price: number;
-  /** Proposed contract addition: ERB cap in force for this product & station province. */
+  /** ERB cap in force for this product in the station's province (national when it has none); null when none is set. */
   erb_cap?: number | null;
 }
 

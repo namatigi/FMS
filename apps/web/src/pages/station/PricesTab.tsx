@@ -17,19 +17,19 @@ export function capFor(caps: CapPrice[], product: string, provinceId: number | n
   return c ? num(c.price) : null;
 }
 
-type GradeWithCap = StationDetail['fuel_grades'][number] & { erb_cap?: number | null; cap_price?: number | null };
-
 export default function PricesTab({ station }: { station: StationDetail | undefined }) {
   const { hasRole } = useAuth();
   const canEdit = hasRole('owner', 'platform_admin');
   const qc = useQueryClient();
-  // ERB caps: core-api may embed them per grade; otherwise try the regulator endpoint (may be 403 for owners).
-  const capsQ = useQuery({ queryKey: ['regulator', 'prices'], queryFn: api.regPrices, retry: false, staleTime: 300_000 });
+  const grades = station?.fuel_grades ?? [];
+  // Station detail carries each grade's cap in force (`erb_cap`, null when none). Only an older API
+  // without the field needs the regulator list, which owners and managers are refused.
+  const capsEmbedded = grades.every((g) => g.erb_cap !== undefined);
+  const capsQ = useQuery({ queryKey: ['regulator', 'prices'], queryFn: api.regPrices, retry: false, staleTime: 300_000, enabled: !!station && !capsEmbedded });
   const [draft, setDraft] = useState<Record<number, string>>({});
   const [effective, setEffective] = useState('');
   const [ok, setOk] = useState<string | null>(null);
 
-  const grades = (station?.fuel_grades ?? []) as GradeWithCap[];
   useEffect(() => {
     setDraft(Object.fromEntries(grades.map((g) => [g.pts_grade_id, String(num(g.price).toFixed(2))])));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -38,8 +38,8 @@ export default function PricesTab({ station }: { station: StationDetail | undefi
   const caps = useMemo(() => {
     const m: Record<number, number | null> = {};
     for (const g of grades) {
-      const embedded = g.erb_cap ?? g.cap_price;
-      m[g.pts_grade_id] = embedded != null ? num(embedded) : capFor(capsQ.data ?? [], g.product_code, station?.province_id);
+      if (g.erb_cap !== undefined) m[g.pts_grade_id] = g.erb_cap == null ? null : num(g.erb_cap);
+      else m[g.pts_grade_id] = capFor(capsQ.data ?? [], g.product_code, station?.province_id);
     }
     return m;
   }, [grades, capsQ.data, station?.province_id]);
@@ -104,7 +104,7 @@ export default function PricesTab({ station }: { station: StationDetail | undefi
                     </td>
                     <td>{productLabel(g.product_code)}</td>
                     <td className="ta-right">{formatZMW(g.price)}</td>
-                    <td className="ta-right">{cap != null ? formatZMW(cap) : <Badge>not available</Badge>}</td>
+                    <td className="ta-right">{cap != null ? formatZMW(cap) : <Badge>{capsEmbedded ? 'none set' : 'not available'}</Badge>}</td>
                     <td>
                       <input
                         aria-label={`New price for ${g.name}`}

@@ -265,12 +265,12 @@ It then verifies:
 2. **Command latency.** Commands ride on the next edge-to-cloud exchange, which takes at most the 30 s heartbeat. Use the PTS-2 WebSocket channel, or a gateway long-poll, if faster price pushes are needed.
 3. **Contract additions requested by the mobile and web teams:**
    - Resolved: `POST/DELETE /api/v1/me/devices` and `GET/PUT /api/v1/me/notification-preferences` (`016_notifications.sql`). Push goes through Expo's push service. The daily summary goes by e-mail and push (`daily_summary` job, queued at 00:15 for each owner or manager who switched it on).
-   - ERB caps readable by owners (`fuel_grades[].erb_cap`)
+   - Resolved: ERB caps readable by owners and managers. `GET /stations/:id` returns each fuel grade's cap in force (`fuel_grades[].erb_cap`), so the web Prices tab and the mobile app show it before a price is typed, without the regulator endpoint.
    - Resolved: `GET /api/v1/alerts/:id`, and `station_name` on alert items.
 4. **Fiscal data:**
    - Resolved: a payment type on `pump_transactions` (`011_sale_payment_type.sql`)
    - Resolved: per-station VSDC device serial, URL and key (`017_station_vsdc.sql`, `/stations/:id/fiscal-device`, the station's ZRA device tab). `ZRA_VSDC_DEVICES` and `ZRA_VSDC_URL` remain the fallback.
-   - add `exempt` to `FiscalReceiptRecord.status`
+   - Not needed: `exempt` on `FiscalReceiptRecord.status`. A sale with no volume is marked `exempt` on the sale itself (`fiscal_status`), at the station and in the cloud, and never gets a fiscal receipt, so no receipt record can be exempt.
    - Resolved: reprints are marked as copies (`ReceiptDocument.reprint`). A reprint prints "*** COPY ***" under the heading and above the footer, with its number and time, so it cannot pass for a second sale.
 5. **Rate limits are in memory per replica.** Move them to Postgres or Redis if exact national limits are required.
 6. **Not yet verified:**
