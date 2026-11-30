@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { Alert as RNAlert, Pressable, Switch, Text, View } from 'react-native';
 import { useApi } from '../api/ApiContext';
+import { errorMessage } from '../api/client';
 import { useMe } from '../api/queries';
 import { biometricAvailable, biometricPrompt, useAuth } from '../auth/AuthProvider';
 import { Avatar, Button, Card, Field, KV, Row, Screen, Section, T } from '../components/ui';
 import { API_ENVIRONMENTS, APP_VERSION, DEFAULT_API_URL } from '../config';
 import { deviceDiffersFromStationTime, STATION_TIME_ZONE_LABEL } from '../lib/format';
 import { syncNotificationPrefs, unregisterPush } from '../notifications/push';
-import { chooseProfilePhoto, removeProfilePhoto, useProfilePhoto, type PhotoSource } from '../profilePhoto';
+import { useProfilePhoto, useProfilePhotoActions, type PhotoSource } from '../profilePhoto';
 import { useSettings, type NotificationPrefs } from '../settings/SettingsProvider';
 import { useFontsLoaded } from '../fonts';
 import { font, radius, space, TAP, useTheme } from '../theme';
@@ -114,19 +115,37 @@ export default function SettingsScreen() {
   const [apiUrl, setApiUrl] = useState(settings.apiUrlOverride);
   const [analyticsUrl, setAnalyticsUrl] = useState(settings.analyticsUrlOverride);
   const profile = me.data ?? user;
-  const photo = useProfilePhoto(user?.id);
+  const photo = useProfilePhoto();
+  const photoActions = useProfilePhotoActions();
   const [photoMsg, setPhotoMsg] = useState<string | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
 
   const pickPhoto = async (source: PhotoSource) => {
-    if (!user) return;
     setPhotoMsg(null);
+    setPhotoBusy(true);
     try {
-      const r = await chooseProfilePhoto(user.id, source);
+      const r = await photoActions.choose(source);
       if (r === 'denied') {
         setPhotoMsg(source === 'camera' ? 'Allow camera access in the phone settings to take a photo.' : 'Allow photo access in the phone settings to choose a photo.');
+      } else if (r === 'too_large') {
+        setPhotoMsg('That photo is too large (over 700 KB). Crop it closer or choose another one.');
       }
-    } catch {
-      setPhotoMsg('Could not use that photo. Try another one.');
+    } catch (e) {
+      setPhotoMsg(errorMessage(e));
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const removePhoto = async () => {
+    setPhotoMsg(null);
+    setPhotoBusy(true);
+    try {
+      await photoActions.remove();
+    } catch (e) {
+      setPhotoMsg(errorMessage(e));
+    } finally {
+      setPhotoBusy(false);
     }
   };
 
@@ -171,10 +190,15 @@ export default function SettingsScreen() {
         style: 'destructive',
         onPress: async () => {
           await unregisterPush(api);
-          if (user) await removeProfilePhoto(user.id);
           await logout();
         },
       },
+    ]);
+
+  const onRemovePhoto = () =>
+    RNAlert.alert('Remove photo?', 'Your initials will be shown instead.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: removePhoto },
     ]);
 
   return (
@@ -184,15 +208,15 @@ export default function SettingsScreen() {
           <Row gap={space.lg}>
             <Avatar testID="settings-avatar" size={80} name={profile?.full_name || profile?.email} photo={photo} />
             <View style={{ flex: 1, gap: space.sm }}>
-              <Button title={photo ? 'Change photo' : 'Choose photo'} variant="secondary" onPress={() => pickPhoto('library')} testID="photo-choose" />
-              <Button title="Take photo" variant="secondary" onPress={() => pickPhoto('camera')} testID="photo-take" />
+              <Button title={photo ? 'Change photo' : 'Choose photo'} variant="secondary" onPress={() => pickPhoto('library')} disabled={photoBusy} testID="photo-choose" />
+              <Button title="Take photo" variant="secondary" onPress={() => pickPhoto('camera')} disabled={photoBusy} testID="photo-take" />
             </View>
           </Row>
           {photo ? (
-            <Button title="Remove photo" variant="danger" onPress={() => user && removeProfilePhoto(user.id)} testID="photo-remove" />
+            <Button title="Remove photo" variant="danger" onPress={onRemovePhoto} disabled={photoBusy} testID="photo-remove" />
           ) : null}
           {photoMsg ? <T variant="muted">{photoMsg}</T> : null}
-          <T variant="muted">The photo stays on this phone. It is removed when you sign out.</T>
+          <T variant="muted">Your photo is saved to your account and shows on all your devices.</T>
           <T variant="h2">{profile?.full_name ?? '—'}</T>
           <KV k="Email" v={profile?.email ?? '—'} />
           <KV k="Role" v={ROLE_LABEL[profile?.role ?? ''] ?? profile?.role ?? '—'} />

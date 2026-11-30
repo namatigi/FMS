@@ -46,6 +46,8 @@ function setup(fetchImpl: typeof fetch) {
 describe('HomeScreen', () => {
   it('renders dashboard figures from /dashboard/overview', async () => {
     const fetchMock = jest.fn(async (url: RequestInfo | URL) => {
+      // The profile picture reads /me (no picture here); everything else is the overview.
+      if (String(url) === 'http://api.test/api/v1/me') return new Response(JSON.stringify({ id: 'u1', avatar_version: null }), { status: 200 });
       expect(String(url)).toBe('http://api.test/api/v1/dashboard/overview');
       return new Response(JSON.stringify(overview), { status: 200 });
     }) as unknown as typeof fetch;

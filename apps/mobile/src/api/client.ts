@@ -180,6 +180,22 @@ export class ApiClient {
   }
 
   async request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
+    return this.parse<T>(await this.sendWithRefresh(path, opts));
+  }
+
+  /**
+   * An image the API serves to the signed-in user (e.g. /me/avatar), as a data: URL an <Image> can
+   * show on every platform (web images cannot carry the Authorization header). null on 404.
+   */
+  async imageDataUrl(path: string, query?: RequestOptions['query']): Promise<string | null> {
+    const res = await this.sendWithRefresh(path, { method: 'GET', query });
+    if (res.status === 404) return null;
+    if (!res.ok) return this.parse<never>(res);
+    const type = res.headers.get('content-type')?.split(';')[0] || 'image/jpeg';
+    return `data:${type};base64,${toBase64(new Uint8Array(await res.arrayBuffer()))}`;
+  }
+
+  private async sendWithRefresh(path: string, opts: RequestOptions): Promise<Response> {
     const auth = opts.auth !== false;
     if (auth && this.accessToken && this.now() > this.accessExpiresAt - (this.opts.refreshSkewMs ?? 30_000)) {
       try {
@@ -192,10 +208,9 @@ export class ApiClient {
     const first = await this.send(path, opts, auth);
     if (first.status === 401 && auth) {
       await this.refresh(); // throws if refresh fails (session ended)
-      const retry = await this.send(path, opts, auth);
-      return this.parse<T>(retry);
+      return this.send(path, opts, auth);
     }
-    return this.parse<T>(first);
+    return first;
   }
 
   private async send(path: string, opts: RequestOptions, auth: boolean): Promise<Response> {
@@ -273,4 +288,21 @@ export function errorMessage(e: unknown): string {
   }
   if (e instanceof Error) return e.message;
   return 'Something went wrong';
+}
+
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+/** Base64 of bytes (no btoa / Buffer, which not every JS engine here has). */
+export function toBase64(bytes: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const a = bytes[i];
+    const b = i + 1 < bytes.length ? bytes[i + 1] : 0;
+    const c = i + 2 < bytes.length ? bytes[i + 2] : 0;
+    const n = (a << 16) | (b << 8) | c;
+    out += B64[(n >> 18) & 63] + B64[(n >> 12) & 63];
+    out += i + 1 < bytes.length ? B64[(n >> 6) & 63] : '=';
+    out += i + 2 < bytes.length ? B64[n & 63] : '=';
+  }
+  return out;
 }

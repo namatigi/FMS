@@ -15,6 +15,14 @@ export const api = {
   mfaVerify: (code: string) => request<{ mfa_enabled: boolean }>('/auth/mfa/verify', { method: 'POST', body: { code } }),
   mfaDisable: (code: string) => request<{ mfa_enabled: boolean }>('/auth/mfa/disable', { method: 'POST', body: { code } }),
   meDetails: () => request<User & { mfa_enabled?: boolean }>('/me'),
+  /** Profile picture: base64 data URL of a JPEG / PNG / WebP of at most 700 KB. */
+  setAvatar: (data: string) => request<{ avatar_version: number }>('/me/avatar', { method: 'PUT', body: { data } }),
+  removeAvatar: () => request<{ success: boolean }>('/me/avatar', { method: 'DELETE' }),
+  /** The picture as an object URL (an <img> cannot send the Authorization header). */
+  avatarUrl: async (version: number) => {
+    const res = await request<Response>('/me/avatar', { query: { v: version }, raw: true });
+    return URL.createObjectURL(await res.blob());
+  },
   logout: (refresh_token: string | null) =>
     request<void>('/auth/logout', { method: 'POST', body: refresh_token ? { refresh_token } : {} }),
   me: async () => {

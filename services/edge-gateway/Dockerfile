@@ -20,7 +20,8 @@ RUN cd services/edge-gateway && npm install --no-audit --no-fund && npm run buil
 FROM node:20-bookworm-slim
 # Security fixes for the base OS packages, and no npm at run time (only `node` runs here; npm's
 # bundled dependencies are what image scanners flag).
-RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* \
+RUN apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update \
+    && apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 upgrade -y && rm -rf /var/lib/apt/lists/* \
     && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 ENV NODE_ENV=production EDGE_PTS_PORT=8100 EDGE_UI_PORT=8101
 # file: dependencies are symlinks into ../../packages, so keep the repo layout

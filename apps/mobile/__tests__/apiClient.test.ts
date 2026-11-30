@@ -1,4 +1,4 @@
-import { ApiClient, ApiError, buildQuery, errorMessage, type RefreshTokenStore } from '../src/api/client';
+import { ApiClient, ApiError, buildQuery, errorMessage, toBase64, type RefreshTokenStore } from '../src/api/client';
 import type { AuthResponse } from '../src/api/types';
 
 type Handler = (url: string, init: RequestInit) => { status: number; body?: unknown } | Promise<{ status: number; body?: unknown }>;
@@ -179,5 +179,15 @@ describe('ApiClient', () => {
   it('builds query strings', () => {
     expect(buildQuery({ a: 1, b: 'x y', c: undefined, d: null })).toBe('?a=1&b=x%20y');
     expect(buildQuery({})).toBe('');
+  });
+});
+
+describe('toBase64', () => {
+  it('encodes bytes with padding', () => {
+    const enc = (s: string) => toBase64(Uint8Array.from([...s].map((c) => c.charCodeAt(0))));
+    expect(enc('Man')).toBe('TWFu');
+    expect(enc('Ma')).toBe('TWE=');
+    expect(enc('M')).toBe('TQ==');
+    expect(enc('')).toBe('');
   });
 });

@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+from django.core.exceptions import RequestDataTooBig
 from django.db import DatabaseError
 from django.http import HttpRequest
 from ninja import NinjaAPI, Router
@@ -61,6 +62,12 @@ def _on_ninja_http_error(request: HttpRequest, exc: NinjaHttpError):
         exc.status_code, "error"
     )
     return json_response({"error": {"code": code, "message": str(exc)}}, status=exc.status_code)
+
+
+@api.exception_handler(RequestDataTooBig)
+def _on_too_big(request: HttpRequest, exc: RequestDataTooBig):
+    # Bodies over DATA_UPLOAD_MAX_MEMORY_SIZE (1 MB on the core API).
+    return json_response({"error": {"code": "too_large", "message": "the request body is too large"}}, status=413)
 
 
 @api.exception_handler(AuthenticationError)

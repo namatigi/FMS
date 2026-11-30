@@ -49,6 +49,8 @@ export interface User {
   role: UserRole;
   company_id: string | null;
   province_id: number | null;
+  /** Set when the user has a profile picture (GET /me/avatar?v=<this>); from GET /me. */
+  avatar_version?: number | null;
 }
 
 export interface AuthResponse {
