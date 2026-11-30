@@ -12,7 +12,7 @@ from typing import Any
 
 from .jscompat import is_finite, js_number
 
-JOB_KINDS = ("fiscalise", "rollup", "webhook", "notify", "erb_export")
+JOB_KINDS = ("fiscalise", "rollup", "webhook", "notify", "erb_export", "daily_summary")
 PAYMENT_TYPES = ("cash", "card", "mobile_money", "credit", "other")
 
 

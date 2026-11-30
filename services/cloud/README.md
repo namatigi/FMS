@@ -7,7 +7,7 @@ removed from the repo (they remain in git history):
 |---|---|---|
 | `core` | `services/core-api` | `/api/v1/...` (owner, manager, ERB, ZRA, admin), `/api/partner/v1/...`, `/api/docs` |
 | `ingest` | `services/ingest-api` | `/ingest/pts` (PTS-2 jsonPTS uploads), `/ingest/v1/edge/...` (edge gateway batches) |
-| `worker` | `services/fiscal-worker` | `manage.py fms_worker`: job queue (fiscalise, rollup, webhook, notify, erb_export) and scheduler |
+| `worker` | `services/fiscal-worker` | `manage.py fms_worker`: job queue (fiscalise, rollup, webhook, notify, erb_export, daily_summary) and scheduler |
 
 All three keep the **same API contracts, database, environment variables and ports** as the TypeScript
 services did (`docs/api/CONTRACTS.md`; the generated OpenAPI document is served at `/api/openapi.json`).
@@ -89,6 +89,8 @@ In Docker the image is `services/cloud/Dockerfile`. `deploy/docker-compose.yml` 
 ## Alert notifications (worker)
 
 Every alert queues a `notify` job. The worker tells the company's contact email / phone, and the company's owners and the station's managers who want that kind of alert (`GET/PUT /me/notification-preferences`), on their registered phones too (`POST /me/devices`). Each channel that sends is recorded in `fms.notification_deliveries`, so a retry after one channel failed does not resend the others.
+
+Owners and managers who switch on `daily_summary` also get one message a day: the `daily_summary` job, queued at 00:15 Lusaka time with the rollups, waits for their stations' rollups and sends yesterday's sales, stock at the end of the day, stock differences and alert counts by e-mail, and one line by push (not by SMS).
 
 The log sender is always on. The others are switched on with environment variables:
 

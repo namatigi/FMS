@@ -80,6 +80,16 @@ def handle(ctx: HandlerContext) -> None:
         recipients={"emails": list(emails), "phones": list(phones), "push": list(tokens)},
     )
 
+    deliver(ctx, n)
+
+
+def deliver(ctx: HandlerContext, n: Notification) -> None:
+    """Send through every enabled channel that has not already sent for this job.
+
+    Each channel that succeeds is recorded in fms.notification_deliveries, so a retry after one
+    channel failed only sends again on the channels that failed.
+    """
+    job = ctx.job
     done = (
         {r["channel"] for r in ctx.db.query("SELECT channel FROM fms.notification_deliveries WHERE job_id = $1", [job.id])}
         if job

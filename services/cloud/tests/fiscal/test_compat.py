@@ -163,7 +163,14 @@ def test_config_parsing_and_validation():
     assert (cfg.scheduler.daily_at.hour, cfg.scheduler.daily_at.minute) == (1, 30)
     assert cfg.concurrency == 1 and cfg.batch_size == 10 and cfg.metrics_port == 9464
     assert cfg.zra.devices["1000000001:001"]["deviceSerial"] == "D1" and cfg.zra.vat_rates == {"A": 16}
-    assert cfg.scheduler.time_zone == "Africa/Lusaka" and cfg.kinds == ["fiscalise", "rollup", "webhook", "notify", "erb_export"]
+    assert cfg.scheduler.time_zone == "Africa/Lusaka" and cfg.kinds == [
+        "fiscalise",
+        "rollup",
+        "webhook",
+        "notify",
+        "erb_export",
+        "daily_summary",
+    ]
     for env, msg in (
         ({}, "DATABASE_URL is required"),
         ({"DATABASE_URL": "x", "WORKER_KINDS": "fiscalise,bogus"}, "Unknown job kind in WORKER_KINDS: bogus"),

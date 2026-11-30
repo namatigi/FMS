@@ -30,12 +30,17 @@ from .jscompat import js_dumps
 
 @dataclass
 class Notification:
-    station: dict[str, Any]  # {id, code, name, province_id, company_id}
+    station: dict[str, Any]  # {id, code, name, province_id, company_id}; {} when not about one station
     alert: dict[str, Any]
     severity: str
     subject: str
     text: str
     recipients: dict[str, list[str]]  # {emails, phones, push}
+    kind: str = "alert"  # alert | daily_summary
+    # Push body when it should differ from `text` (a one-line summary of a long e-mail).
+    short_text: str | None = None
+    # Extra fields for the push payload `data` (the app routes on data.type).
+    data: dict[str, Any] | None = None
 
 
 class Notifier(Protocol):
@@ -55,7 +60,8 @@ class LogNotifier:
         # Push tokens are credentials for a phone: count them, never log them.
         self.log.warning(
             n.subject,
-            station=n.station["code"],
+            kind=n.kind,
+            station=n.station.get("code"),
             severity=n.severity,
             alert=n.alert,
             recipients={"emails": r.get("emails", []), "phones": r.get("phones", []), "push": len(r.get("push", []))},
@@ -86,7 +92,8 @@ class SmtpNotifier:
         m["Subject"] = n.subject
         m["Date"] = formatdate(localtime=False)
         m["Message-ID"] = make_msgid(domain=self.cfg["from"].rsplit("@", 1)[-1].strip("> ") or None)
-        m.set_content(f"{n.text}\n\nStation: {n.station['name']} ({n.station['code']})\nSeverity: {n.severity}\n")
+        footer = f"\n\nStation: {n.station['name']} ({n.station['code']})\nSeverity: {n.severity}" if n.station.get("code") else ""
+        m.set_content(f"{n.text}{footer}\n")
         return m
 
     def send(self, n: Notification) -> int:
@@ -159,12 +166,20 @@ class ExpoPushNotifier:
 
     def messages(self, n: Notification, tokens: list[str]) -> list[dict[str, Any]]:
         a = n.alert if isinstance(n.alert, dict) else {}
-        data = {"type": "alert", "alert_id": a.get("id") or a.get("alert_id"), "station_id": n.station["id"], "severity": n.severity}
+        if n.kind == "alert":
+            data = {
+                "type": "alert",
+                "alert_id": a.get("id") or a.get("alert_id"),
+                "station_id": n.station.get("id"),
+                "severity": n.severity,
+            }
+        else:
+            data = {"type": n.kind, **(n.data or {})}
         return [
             {
                 "to": t,
                 "title": n.subject,
-                "body": n.text[:240],
+                "body": (n.short_text or n.text)[:240],
                 "data": data,
                 "sound": "default",
                 "channelId": "alerts",  # the Android channel the app creates
