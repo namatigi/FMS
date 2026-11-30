@@ -156,6 +156,7 @@ export default function SettingsScreen() {
         style: 'destructive',
         onPress: async () => {
           await unregisterPush(api);
+          if (user) await removeProfilePhoto(user.id);
           await logout();
           update({ apiUrlOverride: url, analyticsUrlOverride: analytics });
         },
@@ -164,7 +165,7 @@ export default function SettingsScreen() {
   };
 
   const onLogout = () =>
-    RNAlert.alert('Sign out?', 'Cached data on this device will be cleared.', [
+    RNAlert.alert('Sign out?', `Cached data${photo ? ' and your profile photo' : ''} on this device will be cleared.`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Sign out',
@@ -175,6 +176,12 @@ export default function SettingsScreen() {
           await logout();
         },
       },
+    ]);
+
+  const onRemovePhoto = () =>
+    RNAlert.alert('Remove photo?', 'Your initials will be shown instead.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: () => user && removeProfilePhoto(user.id) },
     ]);
 
   return (
@@ -189,7 +196,7 @@ export default function SettingsScreen() {
             </View>
           </Row>
           {photo ? (
-            <Button title="Remove photo" variant="danger" onPress={() => user && removeProfilePhoto(user.id)} testID="photo-remove" />
+            <Button title="Remove photo" variant="danger" onPress={onRemovePhoto} testID="photo-remove" />
           ) : null}
           {photoMsg ? <T variant="muted">{photoMsg}</T> : null}
           <T variant="muted">The photo stays on this phone. It is removed when you sign out.</T>
