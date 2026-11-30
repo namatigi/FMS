@@ -222,7 +222,7 @@ services:
     logging: *logging
 
   proxy:
-    image: nginx:1.28-alpine
+    image: nginx:1.29-alpine
     restart: unless-stopped
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
