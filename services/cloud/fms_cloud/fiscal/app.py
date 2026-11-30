@@ -26,33 +26,47 @@ from .worker import Worker
 from .zra import ZraVsdcClient
 
 
-def fiscal_client_factory(cfg: WorkerConfig, http: httpx.Client | None = None) -> Callable[[str, str], ZraVsdcClient]:
-    """VSDC client per seller TPIN + branch. Device/URL come from ZRA_VSDC_DEVICES["<tpin>:<bhfId>"]
-    or fall back to ZRA_VSDC_URL / ZRA_DEVICE_SERIAL."""
-    cache: dict[str, ZraVsdcClient] = {}
+def fiscal_client_factory(cfg: WorkerConfig, http: httpx.Client | None = None, db: Any | None = None) -> Callable[..., ZraVsdcClient]:
+    """VSDC client per seller TPIN + branch (and station).
+
+    The device comes from, in order: the station's row in fms.station_vsdc (read on every call, so
+    a change applies without a restart), ZRA_VSDC_DEVICES["<tpin>:<bhfId>"], then ZRA_VSDC_URL /
+    ZRA_DEVICE_SERIAL. Clients are cached per distinct device setting.
+    """
+    cache: dict[tuple[Any, ...], ZraVsdcClient] = {}
     lock = threading.Lock()
 
-    def get(tpin: str, bhf_id: str) -> ZraVsdcClient:
+    def get(tpin: str, bhf_id: str, station_id: str | None = None) -> ZraVsdcClient:
         key = f"{tpin}:{bhf_id}"
+        row = (
+            db.one("SELECT base_url, device_serial, cmc_key FROM fms.station_vsdc WHERE station_id = $1::uuid", [station_id])
+            if db is not None and station_id
+            else None
+        )
+        if row:
+            base_url, serial, cmc_key = row["base_url"], row["device_serial"], row["cmc_key"]
+        else:
+            dev = cfg.zra.devices.get(key) or {}
+            base_url = coalesce(dev.get("baseUrl"), cfg.zra.default_base_url)
+            serial = dev.get("deviceSerial") if dev.get("deviceSerial") is not None else cfg.zra.default_device_serial
+            cmc_key = dev.get("cmcKey")
+        if not base_url:
+            raise permanent(f"No VSDC configured for {key} (set the station's fiscal device, ZRA_VSDC_URL or ZRA_VSDC_DEVICES)", "NO_VSDC")
+        ck = (key, base_url, serial, cmc_key)
         with lock:
-            c = cache.get(key)
+            c = cache.get(ck)
             if c is None:
-                dev = cfg.zra.devices.get(key) or None
-                base_url = coalesce((dev or {}).get("baseUrl"), cfg.zra.default_base_url)
-                if not base_url:
-                    raise permanent(f"No VSDC configured for {key} (set ZRA_VSDC_URL or ZRA_VSDC_DEVICES)", "NO_VSDC")
-                serial = (dev or {}).get("deviceSerial")
                 c = ZraVsdcClient(
                     base_url=base_url,
                     tpin=tpin,
                     bhf_id=bhf_id,
-                    device_serial=serial if serial is not None else cfg.zra.default_device_serial,
-                    cmc_key=(dev or {}).get("cmcKey"),
+                    device_serial=serial,
+                    cmc_key=cmc_key,
                     timeout_ms=cfg.zra.timeout_ms,
                     vat_rates=cfg.zra.vat_rates,
                     http=http,
                 )
-                cache[key] = c
+                cache[ck] = c
             return c
 
     return get
@@ -96,7 +110,7 @@ def create_app(
         config=config,
         log=log,
         metrics=metrics,
-        fiscal_client_for=fiscal_client_for or fiscal_client_factory(config),
+        fiscal_client_for=fiscal_client_for or fiscal_client_factory(config, db=db),
         notifiers=notifiers if notifiers is not None else notifiers_from_config(config, log, http, forget_tokens=_forget_push_tokens(db)),
         storage=storage or LocalDirStorage(config.export_dir),
         receipt_archive=receipt_archive,

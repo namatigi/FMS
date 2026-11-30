@@ -925,6 +925,91 @@ def put_prices(request: HttpRequest, id: str, body: PricesBody):
         ) from None
 
 
+# ---- The station's ZRA VSDC device (cloud signing of direct-mode sales; 017_station_vsdc.sql)
+_HTTP_URL = re.compile(r"^https?://\S+$")
+
+
+def _http_url(v: str) -> str:
+    if not _HTTP_URL.match(v):
+        raise ValueError("must be an http(s) URL")
+    return v.rstrip("/")
+
+
+class FiscalDeviceIn(Schema):
+    base_url: Annotated[str, Field(min_length=8, max_length=500), AfterValidator(_http_url)]
+    device_serial: Annotated[str, Field(min_length=1, max_length=100)]
+    # Omitted: keep the stored key. null: remove it. Never returned.
+    cmc_key: Annotated[str, Field(min_length=1, max_length=500)] | None = None
+
+
+_FISCAL_DEVICE_READERS = ("platform_admin", "owner", "manager", "zra_auditor")
+
+
+def _fiscal_device(c: Conn, station_id: str) -> dict[str, Any]:
+    row = c.one(
+        """SELECT s.id AS station_id, s.code AS station_code, co.zra_tpin AS tpin, s.zra_branch_id AS branch_id, s.connection_mode,
+                  v.base_url, v.device_serial, (v.cmc_key IS NOT NULL) AS has_cmc_key, v.updated_at
+             FROM fms.stations s JOIN fms.companies co ON co.id = s.company_id
+             LEFT JOIN fms.station_vsdc v ON v.station_id = s.id
+            WHERE s.id = $1""",
+        [station_id],
+    )
+    if not row:
+        raise not_found("station")
+    configured = row["base_url"] is not None
+    return {
+        **row,
+        "configured": configured,
+        "has_cmc_key": bool(row["has_cmc_key"]) if configured else False,
+        # Without a row the worker uses ZRA_VSDC_DEVICES or ZRA_VSDC_URL / ZRA_DEVICE_SERIAL.
+        "source": "station" if configured else "worker_environment",
+    }
+
+
+@router.get("/stations/{id}/fiscal-device", summary="The station's ZRA VSDC device (the communication key is never returned)")
+def get_fiscal_device(request: HttpRequest, id: str):
+    pr = require_user(request)
+    require_roles(request, *_FISCAL_DEVICE_READERS)
+    assert_station_in_scope(primary, pr, id)
+    return _fiscal_device(primary, id)
+
+
+@router.put("/stations/{id}/fiscal-device", summary="Set the station's ZRA VSDC device (platform admin)")
+def put_fiscal_device(request: HttpRequest, id: str, body: FiscalDeviceIn):
+    pr = require_user(request)
+    require_roles(request, "platform_admin")
+    assert_station_in_scope(primary, pr, id)
+    key_given = "cmc_key" in body.model_fields_set
+    with tx() as c:
+        c.execute(
+            """INSERT INTO fms.station_vsdc (station_id, base_url, device_serial, cmc_key, updated_by) VALUES ($1, $2, $3, $4, $5)
+               ON CONFLICT (station_id) DO UPDATE SET base_url = EXCLUDED.base_url, device_serial = EXCLUDED.device_serial,
+                   cmc_key = CASE WHEN $6 THEN EXCLUDED.cmc_key ELSE fms.station_vsdc.cmc_key END,
+                   updated_at = now(), updated_by = EXCLUDED.updated_by""",
+            [id, body.base_url, body.device_serial, body.cmc_key, pr.id, key_given],
+        )
+        audit(
+            c,
+            request,
+            "station.fiscal_device_set",
+            entity="station",
+            entity_id=id,
+            details={"base_url": body.base_url, "device_serial": body.device_serial, "cmc_key": "[changed]" if key_given else "[kept]"},
+        )
+        return _fiscal_device(c, id)
+
+
+@router.delete("/stations/{id}/fiscal-device", summary="Remove the station's own VSDC device (the worker falls back to its environment)")
+def delete_fiscal_device(request: HttpRequest, id: str):
+    pr = require_user(request)
+    require_roles(request, "platform_admin")
+    assert_station_in_scope(primary, pr, id)
+    with tx() as c:
+        if c.execute("DELETE FROM fms.station_vsdc WHERE station_id = $1", [id]):
+            audit(c, request, "station.fiscal_device_removed", entity="station", entity_id=id)
+        return _fiscal_device(c, id)
+
+
 __all__ = [
     "STATION_COLUMNS",
     "STATION_FROM",

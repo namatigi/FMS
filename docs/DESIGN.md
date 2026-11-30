@@ -269,7 +269,7 @@ It then verifies:
    - Resolved: `GET /api/v1/alerts/:id`, and `station_name` on alert items.
 4. **Fiscal data:**
    - Resolved: a payment type on `pump_transactions` (`011_sale_payment_type.sql`)
-   - add per-station VSDC device serial and URL (currently `ZRA_VSDC_DEVICES`)
+   - Resolved: per-station VSDC device serial, URL and key (`017_station_vsdc.sql`, `/stations/:id/fiscal-device`, the station's ZRA device tab). `ZRA_VSDC_DEVICES` and `ZRA_VSDC_URL` remain the fallback.
    - add `exempt` to `FiscalReceiptRecord.status`
    - add a reprint flag to `ReceiptDocument`
 5. **Rate limits are in memory per replica.** Move them to Postgres or Redis if exact national limits are required.
