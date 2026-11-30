@@ -8,7 +8,7 @@ import type { NotificationPrefs } from '../settings/SettingsProvider';
 /**
  * Push registration.
  *
- * PROPOSED CONTRACT ADDITIONS (core-api, not yet in docs/api/CONTRACTS.md):
+ * core-api (docs/api/CONTRACTS.md, Auth):
  *   POST /api/v1/me/devices                  {platform: 'ios'|'android', token}   -> 204
  *        token is an Expo push token ("ExponentPushToken[...]") when an EAS projectId is configured,
  *        otherwise the raw FCM/APNs device token. Idempotent upsert per (user, token).
@@ -51,7 +51,7 @@ export async function getPushToken(): Promise<{ platform: 'ios' | 'android'; tok
 
 let lastToken: string | null = null;
 
-/** Register this device with core-api. Never throws (endpoint is a proposed addition). */
+/** Register this device with core-api. Never throws (push is best effort). */
 export async function registerForPush(api: ApiClient): Promise<string | null> {
   try {
     const t = await getPushToken();

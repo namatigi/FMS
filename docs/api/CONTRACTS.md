@@ -76,7 +76,11 @@ The JSON is in snake_case. List endpoints return `{ "items": [...], "next_cursor
 - `POST /auth/login` takes `{email, password}` and returns `{access_token, refresh_token, expires_in, user:{id,email,full_name,role,company_id,province_id}}`.
 - `POST /auth/refresh` takes `{refresh_token}` and returns the same shape.
 - `POST /auth/logout`
-- `GET /me`
+- `GET /me` (includes `avatar_version`: null when there is no profile picture)
+- `PUT /me/avatar` takes `{data}` (base64 JPEG, PNG or WebP, at most 700 KB) and returns `{avatar_version}`; `GET /me/avatar` returns the image; `DELETE /me/avatar`
+- `POST /me/devices` takes `{platform: 'ios'|'android', token}` and returns 204. It registers the phone for push (an Expo push token or a raw FCM/APNs token); a token belongs to one user, so registering it again under another sign-in moves it.
+- `DELETE /me/devices/:token` returns 204 (on sign-out).
+- `GET /me/notification-preferences` and `PUT /me/notification-preferences` use `{critical_alerts, warning_alerts, low_stock, daily_summary}`. With nothing saved, everything is on except `daily_summary`. Company owners and station managers are told about an alert when its kind is on: `LowStock` follows `low_stock`, other critical alerts `critical_alerts`, the rest `warning_alerts`. The company's contact email and phone are always told.
 
 ### Dashboard (scoped to the caller)
 

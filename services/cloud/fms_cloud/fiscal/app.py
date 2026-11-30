@@ -65,6 +65,11 @@ class App:
     scheduler: Scheduler
 
 
+def _forget_push_tokens(db: Any) -> Callable[[list[str]], None]:
+    """Push tokens the push service no longer knows (app removed): stop sending to them."""
+    return lambda tokens: db.execute("DELETE FROM fms.user_devices WHERE token = ANY($1::text[])", [tokens])
+
+
 def create_app(
     config: WorkerConfig,
     log: Log,
@@ -92,7 +97,7 @@ def create_app(
         log=log,
         metrics=metrics,
         fiscal_client_for=fiscal_client_for or fiscal_client_factory(config),
-        notifiers=notifiers if notifiers is not None else notifiers_from_config(config, log, http),
+        notifiers=notifiers if notifiers is not None else notifiers_from_config(config, log, http, forget_tokens=_forget_push_tokens(db)),
         storage=storage or LocalDirStorage(config.export_dir),
         receipt_archive=receipt_archive,
         http=http,
