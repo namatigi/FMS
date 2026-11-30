@@ -7,7 +7,7 @@ import { describe, it } from 'node:test';
 import type { ReceiptDocument, ReceiptPrinter } from '@fms/shared';
 import { buildEscPosReceipt, decodePaperStatus } from './escpos.js';
 import { createPrinter, listFiscalDeviceDrivers, registerFiscalDeviceDriver, unregisterFiscalDeviceDriver } from './registry.js';
-import { renderReceiptText } from './render.js';
+import { COPY_BANNER, renderReceiptText } from './render.js';
 
 const doc: ReceiptDocument = {
   station_name: 'Zambezi Kabwe North',
@@ -85,6 +85,34 @@ describe('renderReceiptText', () => {
     const total = lines.find((l) => l.startsWith('TOTAL ZMW'))!;
     assert.equal(total.length, 42);
     assert.ok(total.endsWith('652.93'));
+  });
+});
+
+describe('reprinted receipts', () => {
+  const copy = renderReceiptText({ ...doc, reprint: { copy_no: 2, printed_at: '2026-11-30T09:05:00Z' } });
+  const lines = copy.trimEnd().split('\n');
+
+  it('say COPY under the heading and again above the footer, with the copy number and time', () => {
+    assert.equal(lines.filter((l) => l.trim() === COPY_BANNER).length, 2);
+    assert.equal(lines.findIndex((l) => l.trim() === COPY_BANNER), lines.findIndex((l) => l.trim() === 'TAX INVOICE') + 1);
+    assert.ok(lines.includes(`Reprint 2:${' '.repeat(13)}30/11/2026 11:05:00`), 'Lusaka time, right-aligned');
+    assert.match(lines.at(-2)!, /^ +\*\*\* COPY \*\*\*$/);
+  });
+
+  it('otherwise match the original line for line', () => {
+    const original = renderReceiptText(doc).split('\n');
+    const marks = (l: string) => l.trim() === COPY_BANNER || l.startsWith('Reprint 2:');
+    assert.deepEqual(
+      copy.split('\n').filter((l) => !marks(l)),
+      original,
+    );
+    assert.ok(!renderReceiptText(doc).includes('COPY'), 'the original is not marked');
+  });
+
+  it('are marked on ESC/POS too', () => {
+    const buf = buildEscPosReceipt({ ...doc, reprint: { copy_no: 1, printed_at: '2026-11-30T09:05:00Z' } });
+    assert.ok(buf.includes(Buffer.from(COPY_BANNER)));
+    assert.ok(!buildEscPosReceipt(doc).includes(Buffer.from('COPY')));
   });
 });
 

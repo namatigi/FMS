@@ -65,6 +65,8 @@ export interface ReceiptDocument {
   vat_total: number;
   payment_type: string;
   signature: FiscalSignature;
+  /** Set when the receipt is printed again: it is then marked as a copy, so it cannot pass for a second sale. */
+  reprint?: { copy_no: number; printed_at: string } | null;
 }
 
 /** Fiscal printer abstraction. Drivers: ESC/POS over TCP 9100, ESC/POS over serial, file/console (dev). */

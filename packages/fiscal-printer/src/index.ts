@@ -1,4 +1,4 @@
-export { renderReceiptText, receiptBlocks, vatLines, formatSaleTime, wrap, pairLines, alignLine, type ReceiptBlock, type RenderOptions } from './render.js';
+export { COPY_BANNER, renderReceiptText, receiptBlocks, vatLines, formatSaleTime, wrap, pairLines, alignLine, type ReceiptBlock, type RenderOptions } from './render.js';
 export {
   EscPosBuilder,
   buildEscPosReceipt,

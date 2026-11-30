@@ -192,7 +192,12 @@ test('reprint endpoint on the local UI', async () => {
   assert.equal(r.statusCode, 200);
   assert.equal(printer.printed.length, 2);
   assert.equal(printer.printed[0].signature.signature, printer.printed[1].signature.signature);
+  assert.equal(printer.printed[0].reprint, undefined, 'the original is not a copy');
+  assert.equal(printer.printed[1].reprint?.copy_no, 1);
+  assert.equal(r.json().copy_no, 1);
   assert.equal((await gw.pool.query(`SELECT reprint_count FROM edge.fiscal_receipts`)).rows[0].reprint_count, 1);
+  await gw.uiServer.inject({ method: 'POST', url: `/api/fiscal/${id}/reprint` });
+  assert.equal(printer.printed[2].reprint?.copy_no, 2, 'copies are numbered');
   const missing = await gw.uiServer.inject({ method: 'POST', url: `/api/fiscal/999999/reprint` });
   assert.equal(missing.statusCode, 404);
 });

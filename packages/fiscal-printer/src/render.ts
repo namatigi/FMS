@@ -24,6 +24,9 @@ export type ReceiptBlock =
 const money = (n: number) => n.toFixed(2);
 const qty = (n: number) => n.toFixed(3);
 
+/** Printed on every reprint, under the heading and above the footer. */
+export const COPY_BANNER = '*** COPY ***';
+
 const PAYMENT_LABELS: Record<string, string> = {
   cash: 'CASH',
   card: 'CARD',
@@ -75,6 +78,10 @@ export function receiptBlocks(doc: ReceiptDocument, opts: RenderOptions = {}): R
   if (doc.station_address) b.push({ kind: 'text', text: doc.station_address, align: 'center' });
   b.push({ kind: 'text', text: `TPIN: ${doc.tpin}`, align: 'center' });
   b.push({ kind: 'text', text: 'TAX INVOICE', align: 'center', bold: true });
+  if (doc.reprint) {
+    b.push({ kind: 'text', text: COPY_BANNER, align: 'center', bold: true });
+    b.push({ kind: 'pair', left: `Reprint ${doc.reprint.copy_no}:`, right: formatSaleTime(doc.reprint.printed_at, opts.timeZone) });
+  }
   b.push({ kind: 'rule' });
   b.push({ kind: 'pair', left: 'Invoice:', right: doc.invoice_no });
   b.push({ kind: 'pair', left: 'Date:', right: formatSaleTime(doc.sale_time, opts.timeZone) });
@@ -107,6 +114,7 @@ export function receiptBlocks(doc: ReceiptDocument, opts: RenderOptions = {}): R
   b.push({ kind: 'pair', left: 'Signed:', right: formatSaleTime(sig.signed_at, opts.timeZone) });
   if (sig.qr_url) b.push({ kind: 'qr', data: sig.qr_url });
   b.push({ kind: 'rule', char: '=' });
+  if (doc.reprint) b.push({ kind: 'text', text: COPY_BANNER, align: 'center', bold: true });
   for (const f of opts.footer ?? ['Thank you. Drive safely.']) b.push({ kind: 'text', text: f, align: 'center' });
   return b;
 }
