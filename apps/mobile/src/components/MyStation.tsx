@@ -2,6 +2,7 @@ import React from 'react';
 import { useMyStation } from '../api/queries';
 import type { Station } from '../api/types';
 import { formatRelative } from '../lib/format';
+import { ProfileHeader } from './ProfileHeader';
 import { connectivityColor, useTheme } from '../theme';
 import { Card, Dot, Empty, ErrorBox, Loading, OfflineBanner, Row, Screen, T } from './ui';
 
@@ -14,6 +15,7 @@ export function WithMyStation({ children }: { children: (station: Station) => Re
   if (q.station) return <>{children(q.station)}</>;
   return (
     <Screen refreshing={q.isRefetching} onRefresh={() => q.refetch()} updatedAt={q.dataUpdatedAt || undefined}>
+      <ProfileHeader />
       <OfflineBanner updatedAt={q.dataUpdatedAt || undefined} failed={q.isError} />
       {q.isPending ? <Loading label="Loading your station…" /> : null}
       {q.isError ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : null}

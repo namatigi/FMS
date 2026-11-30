@@ -14,15 +14,15 @@ jest.mock('@expo/vector-icons/Ionicons', () => ({ __esModule: true, default: () 
 const user = (role: UserRole): User => ({ id: 'u', email: 'u@x', full_name: 'U', role, company_id: 'c1', province_id: null });
 
 describe('visibleTabs', () => {
-  it('gives operators Forecourt, Shift, Deliveries, Alerts and Settings', () => {
+  it('gives operators Forecourt, Shift, Deliveries and Alerts', () => {
     const v = visibleTabs(user('operator'));
-    expect(Object.entries(v).filter(([, on]) => on).map(([k]) => k)).toEqual(['index', 'shift', 'deliveries', 'alerts', 'settings']);
+    expect(Object.entries(v).filter(([, on]) => on).map(([k]) => k)).toEqual(['index', 'shift', 'deliveries', 'alerts']);
   });
 
   it('keeps the owner and manager tabs unchanged', () => {
     const on = (r: UserRole) => Object.entries(visibleTabs(user(r))).filter(([, x]) => x).map(([k]) => k);
-    expect(on('owner')).toEqual(['index', 'stations', 'alerts', 'prices', 'settings']);
-    expect(on('manager')).toEqual(['index', 'stations', 'alerts', 'settings']);
+    expect(on('owner')).toEqual(['index', 'stations', 'alerts', 'prices']);
+    expect(on('manager')).toEqual(['index', 'stations', 'alerts']);
   });
 });
 
@@ -58,7 +58,6 @@ describe('tab bar', () => {
         '(tabs)/deliveries': stub('deliveries'),
         '(tabs)/alerts': stub('alerts'),
         '(tabs)/prices': stub('prices'),
-        '(tabs)/settings': stub('settings'),
       },
       { initialUrl: '/', wrapper: Wrapper },
     );
@@ -73,14 +72,14 @@ describe('tab bar', () => {
   it('shows the station-level tabs to an operator', async () => {
     await renderTabs('operator');
     const labels = tabLabels().join(' | ');
-    for (const l of ['Forecourt', 'Shift', 'Deliveries', 'Alerts', 'Settings']) expect(labels).toContain(l);
-    for (const l of ['Home', 'Stations', 'Prices']) expect(labels).not.toContain(l);
+    for (const l of ['Forecourt', 'Shift', 'Deliveries', 'Alerts']) expect(labels).toContain(l);
+    for (const l of ['Home', 'Stations', 'Prices', 'Settings']) expect(labels).not.toContain(l);
   });
 
   it('shows the company tabs to an owner', async () => {
     await renderTabs('owner');
     const labels = tabLabels().join(' | ');
-    for (const l of ['Home', 'Stations', 'Alerts', 'Prices', 'Settings']) expect(labels).toContain(l);
-    for (const l of ['Forecourt', 'Shift', 'Deliveries']) expect(labels).not.toContain(l);
+    for (const l of ['Home', 'Stations', 'Alerts', 'Prices']) expect(labels).toContain(l);
+    for (const l of ['Forecourt', 'Shift', 'Deliveries', 'Settings']) expect(labels).not.toContain(l);
   });
 });

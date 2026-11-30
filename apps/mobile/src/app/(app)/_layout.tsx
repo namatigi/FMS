@@ -41,6 +41,8 @@ export default function AppLayout() {
       <Stack.Screen name="station/[id]" options={{ title: 'Station' }} />
       <Stack.Screen name="alert/[id]" options={{ title: 'Alert' }} />
       <Stack.Screen name="shift/[id]" options={{ title: 'Shift' }} />
+      {/* Opened from the profile picture at the top of the first tab, not from the tab bar. */}
+      <Stack.Screen name="settings" options={{ title: 'Settings' }} />
     </Stack>
   );
 }

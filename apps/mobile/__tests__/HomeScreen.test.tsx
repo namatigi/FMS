@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import React from 'react';
 import { ApiProvider } from '../src/api/ApiContext';
 import { ApiClient } from '../src/api/client';
@@ -7,7 +7,8 @@ import type { DashboardOverview } from '../src/api/types';
 import HomeScreen from '../src/screens/HomeScreen';
 import { SettingsProvider } from '../src/settings/SettingsProvider';
 
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }) }));
+const mockPush = jest.fn();
+jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
 
 const overview: DashboardOverview = {
   stations_total: 2,
@@ -60,6 +61,30 @@ describe('HomeScreen', () => {
     expect(screen.getByText('Zambezi Kabwe North')).toBeTruthy();
     expect(screen.getByText('15%')).toBeTruthy();
     expect(screen.getByText('Welcome, Zambezi Owner')).toBeTruthy();
+  });
+
+  it('shows a profile picture that opens Settings', async () => {
+    const fetchMock = jest.fn(async () => new Response(JSON.stringify(overview), { status: 200 })) as unknown as typeof fetch;
+    await setup(fetchMock);
+    const avatar = await screen.findByRole('button', { name: 'Profile and settings' });
+    expect(avatar).toHaveTextContent('ZO');
+    fireEvent.press(avatar);
+    expect(mockPush).toHaveBeenCalledWith('/settings');
+  });
+
+  it('switches between light and dark from the toggle beside the profile picture', async () => {
+    const fetchMock = jest.fn(async () => new Response(JSON.stringify(overview), { status: 200 })) as unknown as typeof fetch;
+    await setup(fetchMock);
+    fireEvent.press(await screen.findByRole('button', { name: 'Switch to dark theme' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Switch to light theme' }));
+    expect(await screen.findByRole('button', { name: 'Switch to dark theme' })).toBeTruthy();
+  });
+
+  it('labels each product bar with its litres and amount', async () => {
+    const fetchMock = jest.fn(async () => new Response(JSON.stringify(overview), { status: 200 })) as unknown as typeof fetch;
+    await setup(fetchMock);
+    expect(await screen.findByText('Diesel · 5,346 L')).toBeTruthy();
+    expect(screen.getByText('K 168,284.56')).toBeTruthy();
   });
 
   it('shows an error with retry when the API fails and nothing is cached', async () => {

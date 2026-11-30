@@ -43,6 +43,15 @@ const config: ExpoConfig = {
     'expo-secure-store',
     ['expo-local-authentication', { faceIDPermission: 'Unlock the FMS app with Face ID.' }],
     ['expo-notifications', { color: '#0B5CAD' }],
+    [
+      'expo-image-picker',
+      {
+        photosPermission: 'Choose a profile picture from your photos.',
+        cameraPermission: 'Take a profile picture.',
+        // Photos only: no video, so no microphone.
+        microphonePermission: false,
+      },
+    ],
   ],
   extra: {
     apiUrl: process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8080',

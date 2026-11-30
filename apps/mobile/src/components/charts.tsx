@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { View } from 'react-native';
 import Svg, { G, Path, Rect, Text as SvgText } from 'react-native-svg';
 import {
@@ -26,37 +26,42 @@ export interface BarDatum {
   color?: string;
 }
 
-/** Horizontal bar chart (react-native-svg); width adapts to the container. */
+/**
+ * Horizontal bar chart. Labels are native text so a long label ("Diesel · 12,345 L · 120 tx") wraps
+ * under a wide amount on a narrow phone instead of running into it, and uses the chosen font.
+ */
 export function HBarChart({ data, testID }: { data: BarDatum[]; testID?: string }) {
   const t = useTheme();
-  const [width, setWidth] = useState(300);
-  const barH = 26;
-  const gap = 18;
-  const labelH = 18;
-  const rowH = labelH + barH + gap;
   const max = Math.max(1, ...data.map((d) => d.value));
-  const height = Math.max(rowH, data.length * rowH);
   return (
-    <View testID={testID} onLayout={(e) => setWidth(e.nativeEvent.layout.width)} accessibilityRole="image"
-      accessibilityLabel={data.map((d) => `${d.label} ${d.display}`).join(', ')}>
-      <Svg width={width} height={height}>
-        {data.map((d, i) => {
-          const y = i * rowH;
-          const w = Math.max(4, (d.value / max) * width);
-          return (
-            <G key={d.key}>
-              <SvgText x={0} y={y + 14} fill={t.text} fontSize={font.sm} fontWeight="700">
-                {d.label}
-              </SvgText>
-              <SvgText x={width} y={y + 14} fill={t.text} fontSize={font.sm} fontWeight="700" textAnchor="end">
-                {d.display}
-              </SvgText>
-              <Rect x={0} y={y + labelH} width={width} height={barH} rx={6} fill={t.surfaceAlt} />
-              <Rect x={0} y={y + labelH} width={w} height={barH} rx={6} fill={d.color ?? t.primary} stroke={d.color ? FUEL_OUTLINE : undefined} strokeWidth={d.color ? 1 : 0} />
-            </G>
-          );
-        })}
-      </Svg>
+    <View
+      testID={testID}
+      accessibilityRole="image"
+      accessibilityLabel={data.map((d) => `${d.label} ${d.display}`).join(', ')}
+      style={{ gap: space.md }}
+    >
+      {data.map((d) => (
+        <View key={d.key} style={{ gap: 4 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.sm }}>
+            <T style={{ flex: 1, fontSize: font.sm, fontWeight: '700' }}>{d.label}</T>
+            <T style={{ fontSize: font.sm, fontWeight: '700', textAlign: 'right', flexShrink: 0, maxWidth: '55%' }} tabular>
+              {d.display}
+            </T>
+          </View>
+          <View style={{ height: 26, borderRadius: 6, backgroundColor: t.surfaceAlt, overflow: 'hidden' }}>
+            <View
+              style={{
+                width: `${Math.max(1.5, (d.value / max) * 100)}%`,
+                height: '100%',
+                borderRadius: 6,
+                backgroundColor: d.color ?? t.primary,
+                borderWidth: d.color ? 1 : 0,
+                borderColor: FUEL_OUTLINE,
+              }}
+            />
+          </View>
+        </View>
+      ))}
     </View>
   );
 }

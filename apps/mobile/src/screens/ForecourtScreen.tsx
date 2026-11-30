@@ -6,6 +6,7 @@ import type { Station } from '../api/types';
 import { PumpCard, TankCard } from '../components/charts';
 import { StationHeader, WithMyStation } from '../components/MyStation';
 import { NextPaymentPicker } from '../components/NextPayment';
+import { ProfileHeader } from '../components/ProfileHeader';
 import { Badge, Card, Empty, Loading, OfflineBanner, Row, Screen, Section, T } from '../components/ui';
 import { formatDateTime } from '../lib/format';
 import { RecentTransactions } from './StationDetailScreen';
@@ -28,6 +29,7 @@ function Forecourt({ station }: { station: Station }) {
 
   return (
     <Screen refreshing={refreshing} onRefresh={() => all.forEach((q) => q.refetch())} updatedAt={updatedAt}>
+      <ProfileHeader />
       <OfflineBanner updatedAt={updatedAt} failed={failedWithData} />
       <StationHeader station={station} />
 
