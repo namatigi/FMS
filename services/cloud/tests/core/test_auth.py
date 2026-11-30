@@ -107,3 +107,49 @@ def test_totp_mfa_enrolment_and_login(core_client, T):
     assert login(core_client, "erb@erb.local").status_code == 200
     # owners cannot enrol
     assert send(core_client, T["owner"], "POST", "/api/v1/auth/mfa/enroll").status_code == 403
+
+
+# A 1x1 PNG.
+PNG_1PX = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+
+
+def test_profile_picture_set_read_and_remove(core_client, T):
+    tok = T["manager"]
+    send(core_client, tok, "DELETE", "/api/v1/me/avatar")
+    assert get(core_client, tok, "/api/v1/me").json()["avatar_version"] is None
+    assert get(core_client, tok, "/api/v1/me/avatar").status_code == 404
+
+    r = send(core_client, tok, "PUT", "/api/v1/me/avatar", {"data": f"data:image/png;base64,{PNG_1PX}"})
+    assert r.status_code == 200, r.content
+    version = r.json()["avatar_version"]
+    assert isinstance(version, int)
+
+    img = get(core_client, tok, "/api/v1/me/avatar")
+    assert img.status_code == 200
+    assert img["Content-Type"] == "image/png"
+    assert img.content.startswith(b"\x89PNG")
+    assert "private" in img["Cache-Control"]
+    assert get(core_client, tok, "/api/v1/me").json()["avatar_version"] == version
+    # Each user sees only their own picture.
+    send(core_client, T["owner"], "DELETE", "/api/v1/me/avatar")
+    assert get(core_client, T["owner"], "/api/v1/me/avatar").status_code == 404
+
+    assert send(core_client, tok, "DELETE", "/api/v1/me/avatar").status_code == 200
+    assert get(core_client, tok, "/api/v1/me/avatar").status_code == 404
+    assert core_client.get("/api/v1/me/avatar").status_code == 401
+
+
+def test_profile_picture_rejects_non_images_and_large_files(core_client, T):
+    import base64
+
+    tok = T["manager"]
+    bad = send(core_client, tok, "PUT", "/api/v1/me/avatar", {"data": base64.b64encode(b"<svg onload=alert(1)>").decode()})
+    assert bad.status_code == 400
+    assert bad.json()["error"]["code"] == "unsupported_type"
+    assert send(core_client, tok, "PUT", "/api/v1/me/avatar", {"data": "not base64 !!"}).status_code in (400, 422)
+    over = base64.b64encode(b"\xff\xd8\xff" + b"0" * (700 * 1024)).decode()  # fits the 1 MB body limit
+    r = send(core_client, tok, "PUT", "/api/v1/me/avatar", {"data": over})
+    assert r.status_code == 400 and r.json()["error"]["code"] == "too_large"
+    huge = base64.b64encode(b"\xff\xd8\xff" + b"0" * (1024 * 1024)).decode()  # over the body limit
+    r = send(core_client, tok, "PUT", "/api/v1/me/avatar", {"data": huge})
+    assert r.status_code == 413 and r.json()["error"]["code"] == "too_large"

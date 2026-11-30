@@ -6,12 +6,14 @@ revocation on reuse, logout, /me and TOTP MFA enrolment for erb_* / platform_adm
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import re
 import uuid
 from typing import Annotated, Any, Literal
 
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponse
 from ninja import Router, Schema
 from ninja.errors import ValidationError
 from pydantic import AfterValidator, Field, StringConstraints
@@ -28,7 +30,7 @@ from ...common.crypto import (
     verify_totp,
 )
 from ...common.db import Conn, primary, ro, tx
-from ...common.errors import HttpError, bad_request, unauthorized
+from ...common.errors import HttpError, bad_request, not_found, unauthorized
 from ...common.ratelimit import FixedWindow
 from ..audit import audit
 from ..auth import MFA_ROLES, client_ip, require_user, user_of
@@ -328,6 +330,7 @@ def me(request: HttpRequest):
         """SELECT u.id, u.email::text AS email, u.full_name, u.role, u.company_id, u.province_id, u.phone,
                 c.name AS company_name, p.name AS province_name,
                 (u.mfa_secret IS NOT NULL) AS mfa_enabled, u.last_login_at,
+                (SELECT (extract(epoch FROM a.updated_at) * 1000)::bigint FROM fms.user_avatars a WHERE a.user_id = u.id) AS avatar_version,
                 coalesce((SELECT array_agg(usa.station_id ORDER BY usa.station_id) FROM fms.user_station_access usa WHERE usa.user_id = u.id), '{}') AS station_ids
            FROM fms.users u
            LEFT JOIN fms.companies c ON c.id = u.company_id
@@ -338,6 +341,75 @@ def me(request: HttpRequest):
     if not row:
         raise unauthorized("user no longer active")
     return row
+
+
+# ---- Profile picture (the signed-in user's own; shown in the mobile app and web portal)
+# Sent as base64 in JSON, and the core API takes bodies up to 1 MB: 700 KB of image fits.
+AVATAR_MAX_BYTES = 700 * 1024
+# Leading bytes of each accepted format, so the stored type is the image's real one.
+_AVATAR_MAGIC = {"image/jpeg": (b"\xff\xd8\xff",), "image/png": (b"\x89PNG\r\n\x1a\n",)}
+
+
+def _avatar_type(data: bytes) -> str | None:
+    for ctype, prefixes in _AVATAR_MAGIC.items():
+        if data.startswith(prefixes):
+            return ctype
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+class AvatarIn(Schema):
+    # Base64 of the image file (a data: URL prefix is accepted too).
+    data: str = Field(min_length=8, max_length=AVATAR_MAX_BYTES * 4 // 3 + 64)
+
+
+@router.put("/me/avatar", summary="Set the current user's profile picture (JPEG, PNG or WebP, at most 700 KB)")
+def put_avatar(request: HttpRequest, body: AvatarIn):
+    require_user(request)
+    pr = user_of(request)
+    raw = body.data.split(",", 1)[1] if body.data.startswith("data:") else body.data
+    try:
+        data = base64.b64decode(raw, validate=True)
+    except (binascii.Error, ValueError):
+        raise bad_request("data is not valid base64") from None
+    if len(data) > AVATAR_MAX_BYTES:
+        raise bad_request("the picture is larger than 700 KB", "too_large")
+    ctype = _avatar_type(data)
+    if not ctype:
+        raise bad_request("the picture must be a JPEG, PNG or WebP image", "unsupported_type")
+    version = primary.scalar(
+        """INSERT INTO fms.user_avatars (user_id, content_type, content) VALUES ($1, $2, $3)
+           ON CONFLICT (user_id) DO UPDATE SET content_type = EXCLUDED.content_type, content = EXCLUDED.content, updated_at = now()
+           RETURNING (extract(epoch FROM updated_at) * 1000)::bigint""",
+        [pr.id, ctype, data],
+    )
+    audit(primary, request, "user.avatar_set", entity="user", entity_id=pr.id, details={"bytes": len(data), "content_type": ctype})
+    return {"avatar_version": version}
+
+
+@router.get("/me/avatar", summary="The current user's profile picture (image bytes)")
+def get_avatar(request: HttpRequest):
+    require_user(request)
+    pr = user_of(request)
+    # Primary, not the replica: the picture is read right after it is set.
+    row = primary.one("SELECT content_type, content FROM fms.user_avatars WHERE user_id = $1", [pr.id])
+    if not row:
+        raise not_found("profile picture")
+    resp = HttpResponse(bytes(row["content"]), content_type=row["content_type"])
+    # Clients add ?v=<avatar_version>, so a cached copy is never stale; private: it is per user.
+    resp["Cache-Control"] = "private, max-age=86400"
+    resp["X-Content-Type-Options"] = "nosniff"
+    return resp
+
+
+@router.delete("/me/avatar", summary="Remove the current user's profile picture")
+def delete_avatar(request: HttpRequest):
+    require_user(request)
+    pr = user_of(request)
+    if primary.execute("DELETE FROM fms.user_avatars WHERE user_id = $1", [pr.id]):
+        audit(primary, request, "user.avatar_removed", entity="user", entity_id=pr.id)
+    return {"success": True}
 
 
 # ---- TOTP MFA (erb_* and platform_admin)
