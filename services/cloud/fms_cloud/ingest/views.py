@@ -26,11 +26,13 @@ from fms_cloud.common.jsonutil import json_response
 from fms_cloud.common.middleware import not_found_view
 
 from . import metrics
+from .commandwait import CommandWaiters, listen_connection, wait_for_commands
 from .config import Config, load_config
-from .dbutil import sqlstate
+from .dbutil import is_transient_db_error, sqlstate, with_tx
 from .ingest import Deps, TransientError, handle_edge_batch, handle_pts_upload
 from .jsonpts import jsonpts_reply
 from .jsutil import MISSING, is_number, js_norm, loads
+from .persist import take_edge_commands
 from .ratelimit import RateLimiter
 from .refdata import RefData
 
@@ -48,6 +50,7 @@ class IngestApp:
         self.cfg = cfg
         self.ref = RefData(cfg.cache_ttl_ms)
         self.limiter = RateLimiter(cfg.rate_limit_rps, cfg.rate_limit_burst)
+        self.command_waiters = CommandWaiters(cfg.command_wait_max_waiters, listen_connection)
 
     def deps(self) -> Deps:
         return Deps(cfg=self.cfg, ref=self.ref)
@@ -296,26 +299,8 @@ def _parse_edge_body(request: HttpRequest, cfg: Config) -> Any:
         ) from None
 
 
-@csrf_exempt
-def edge_batches(request: HttpRequest) -> HttpResponse:
-    if request.method != "POST":
-        return not_found_view(request)
-    try:
-        return _edge_batches(request, get_app())
-    except _HttpFail as e:
-        return _error_reply(request, EDGE_ROUTE, e.status, e.code, e.message)
-    except Exception as e:  # noqa: BLE001
-        return _crash(request, EDGE_ROUTE, e)
-
-
-def _edge_batches(request: HttpRequest, app: IngestApp) -> HttpResponse:
-    cfg = app.cfg
-    body = _parse_edge_body(request, cfg)
-    t0 = time.perf_counter()
-
-    def finish(outcome: str) -> None:
-        _observe("edge", outcome, t0)
-
+def _gateway(request: HttpRequest, app: IngestApp, finish: Any) -> tuple[str, Any, Any] | HttpResponse:
+    """Gateway key + X-Gateway-Code (rate limited per gateway) -> (code, gateway, station) or the error reply."""
     code = _header(request, "x-gateway-code")
     auth = _header(request, "authorization")
     key = auth[7:].strip() if auth and auth.startswith("Bearer ") else None
@@ -336,6 +321,75 @@ def _edge_batches(request: HttpRequest, app: IngestApp) -> HttpResponse:
     station = app.ref.stations.get(gw.station_id)
     if not station:
         return _api_error(403, "forbidden", "gateway station not found")
+    return code, gw, station
+
+
+@csrf_exempt
+def edge_commands(request: HttpRequest) -> HttpResponse:
+    """GET /ingest/v1/edge/commands?wait=<seconds>: the station's pending commands, waiting up to
+    `wait` seconds (COMMAND_WAIT_MAX_S at most) for one to be queued. See commandwait.py."""
+    if request.method != "GET":
+        return not_found_view(request)
+    try:
+        return _edge_commands(request, get_app())
+    except _HttpFail as e:
+        return _error_reply(request, EDGE_ROUTE, e.status, e.code, e.message)
+    except Exception as e:  # noqa: BLE001
+        return _crash(request, EDGE_ROUTE, e)
+
+
+def _edge_commands(request: HttpRequest, app: IngestApp) -> HttpResponse:
+    authed = _gateway(request, app, lambda _outcome: None)
+    if isinstance(authed, HttpResponse):
+        return authed
+    code, _gw, station = authed
+    try:
+        wait_s = float(request.GET.get("wait") or 0)
+    except ValueError:
+        return _api_error(400, "invalid_wait", "wait must be a number of seconds")
+    wait_s = max(0.0, min(wait_s, float(app.cfg.command_wait_max_s)))
+    if wait_s > 0:
+        app.command_waiters.start()
+    cfg = app.cfg
+
+    def take() -> list[dict[str, Any]]:
+        return with_tx(lambda c: take_edge_commands(c, station.id, code, cfg.max_commands_per_response, cfg.command_redeliver_s))
+
+    try:
+        res = wait_for_commands(app.command_waiters, station.id, take, wait_s)
+    except Exception as err:
+        if not is_transient_db_error(err):
+            raise
+        return _api_error(503, "unavailable", "database unavailable, retry", headers={"Retry-After": "5"})
+    if res["commands"]:
+        log.info("edge commands delivered by long poll", extra={"gateway": code, "count": len(res["commands"])})
+    return _reply(res)
+
+
+@csrf_exempt
+def edge_batches(request: HttpRequest) -> HttpResponse:
+    if request.method != "POST":
+        return not_found_view(request)
+    try:
+        return _edge_batches(request, get_app())
+    except _HttpFail as e:
+        return _error_reply(request, EDGE_ROUTE, e.status, e.code, e.message)
+    except Exception as e:  # noqa: BLE001
+        return _crash(request, EDGE_ROUTE, e)
+
+
+def _edge_batches(request: HttpRequest, app: IngestApp) -> HttpResponse:
+    cfg = app.cfg
+    body = _parse_edge_body(request, cfg)
+    t0 = time.perf_counter()
+
+    def finish(outcome: str) -> None:
+        _observe("edge", outcome, t0)
+
+    authed = _gateway(request, app, finish)
+    if isinstance(authed, HttpResponse):
+        return authed
+    code, gw, station = authed
     if not isinstance(body, dict) or not isinstance(body.get("records"), list):
         metrics.reject("edge", "invalid_request")
         finish("bad_request")

@@ -243,3 +243,47 @@ test('retention prunes only sent rows older than the window', async () => {
   assert.equal(deleted, 4);
   assert.equal(await count(gw, 'SELECT count(*) n FROM edge.outbox'), 2);
 });
+
+test('command watch: a command queued in the cloud is applied within seconds, with no upload', async () => {
+  const before = cloud.batches.length;
+  gw.watcher.start();
+  try {
+    await waitFor(async () => cloud.watchRequests > 0, 5000);
+    const t0 = Date.now();
+    cloud.pendingCommands.push({ id: 'cmd-watch-1', type: 'reload_config' });
+    await waitFor(async () => (await gw.pool.query(`SELECT status FROM edge.commands_applied WHERE id = 'cmd-watch-1'`)).rows[0]?.status === 'applied', 5000);
+    assert.ok(Date.now() - t0 < 3000, `applied ${Date.now() - t0} ms after it was queued`);
+    assert.equal(cloud.batches.length, before, 'no upload was needed to receive it');
+    const acks = (await gw.pool.query(`SELECT data->>'status' AS s FROM edge.outbox WHERE kind = 'command_ack' AND data->>'command_id' = 'cmd-watch-1' ORDER BY seq`)).rows.map((r) => r.s);
+    assert.deepEqual(acks, ['received', 'applied'], 'acks queued for the next upload');
+    assert.equal(gw.watcher.state.watching, true);
+  } finally {
+    await gw.watcher.stop();
+  }
+});
+
+test('command watch: backs off politely and only runs on the active gateway', async () => {
+  const { CommandWatcher } = await import('../sync/watch.js');
+  const calls: string[] = [];
+  let reply: () => Response = () => new Response('{}', { status: 404 });
+  const stub: typeof fetch = async (url) => {
+    calls.push(String(url));
+    return reply();
+  };
+  const w = new CommandWatcher(gw.cfg, gw.log, gw.metrics, gw.commands, () => true, () => undefined, stub);
+  assert.equal(await w.pollOnce(), 5 * 60_000, 'a cloud without the endpoint is asked again in 5 minutes');
+  assert.match(calls[0]!, /\/ingest\/v1\/edge\/commands\?wait=25$/);
+  reply = () => new Response('{}', { status: 429, headers: { 'retry-after': '7' } });
+  assert.equal(await w.pollOnce(), 7000);
+  reply = () => new Response(JSON.stringify({ commands: [], retry_after_s: 30 }), { status: 200 });
+  assert.equal(await w.pollOnce(), 30_000, 'no waiting slot free in the cloud: wait as told');
+  reply = () => new Response('{}', { status: 500 });
+  await assert.rejects(w.pollOnce(), /HTTP 500/);
+
+  const passive = new CommandWatcher(gw.cfg, gw.log, gw.metrics, gw.commands, () => false, () => undefined, stub);
+  const n = calls.length;
+  passive.start();
+  await new Promise((r) => setTimeout(r, 300));
+  await passive.stop();
+  assert.equal(calls.length, n, 'a standby gateway does not watch');
+});

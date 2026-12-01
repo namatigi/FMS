@@ -262,7 +262,7 @@ It then verifies:
    - Unacknowledged commands expire after 7 days with a `CommandExpired` alert.
    - Owners follow progress with `GET /stations/:id/commands`.
    - The e2e harness checks the full round trip.
-2. **Command latency.** Commands ride on the next edge-to-cloud exchange, which takes at most the 30 s heartbeat. Use the PTS-2 WebSocket channel, or a gateway long-poll, if faster price pushes are needed.
+2. **Resolved: commands reach the station within a second or two** (`020_edge_command_notify.sql`). The active gateway keeps one long poll open (`GET /ingest/v1/edge/commands?wait=25`). A trigger on `fms.edge_commands` sends `NOTIFY`, and the waiting request answers as soon as a command is queued for its station. Commands still ride on batch replies too, so an older cloud, a lost long poll or a full set of waiting slots (`COMMAND_WAIT_MAX_WAITERS` per process, as each wait holds a gunicorn thread) only falls back to the previous delay of at most 30 s.
 3. **Contract additions requested by the mobile and web teams:**
    - Resolved: `POST/DELETE /api/v1/me/devices` and `GET/PUT /api/v1/me/notification-preferences` (`016_notifications.sql`). Push goes through Expo's push service. The daily summary goes by e-mail and push (`daily_summary` job, queued at 00:15 for each owner or manager who switched it on).
    - Resolved: ERB caps readable by owners and managers. `GET /stations/:id` returns each fuel grade's cap in force (`fuel_grades[].erb_cap`), so the web Prices tab and the mobile app show it before a price is typed, without the regulator endpoint.

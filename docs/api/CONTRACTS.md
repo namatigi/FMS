@@ -52,6 +52,9 @@ Every service exposes:
   - A command is redelivered every `COMMAND_REDELIVER_S` (120 s) until the gateway's `received` ack arrives.
   - The gateway acknowledges with `command_ack` records (`CommandAckRecord`: `received`, then `applied` / `partial` / `failed`) through its outbox.
   - Status only moves forward. A `failed` or `partial` ack raises an alert.
+- `GET /ingest/v1/edge/commands?wait=<s>` (gateway key + `X-Gateway-Code`, like batches) returns `{commands: EdgeCommand[]}`. It answers as soon as the station has a command, or after `wait` seconds (at most `COMMAND_WAIT_MAX_S`, 25) with `commands: []`.
+  - Commands are taken exactly as for batch replies (same delivery state and redelivery), so a command comes once, by whichever path asks first.
+  - When the process already has `COMMAND_WAIT_MAX_WAITERS` requests waiting, it answers at once with `{commands: [], retry_after_s}`. The gateway waits that long and relies on batch replies meanwhile.
 - **Persistence rules:**
   - pump_transaction:
     - Resolve `station_id` from the controller.

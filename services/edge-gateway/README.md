@@ -24,6 +24,7 @@ PTS-2 --jsonPTS (HMAC)--> [listener :8100] --1 DB tx--> edge.* tables + edge.out
 | `src/fiscal/factory.ts` | Dynamic `import('@fms/zra-client')` and `import('@fms/fiscal-printer')` with fallbacks: an unavailable fiscal client (sales stay pending) and a console printer. `FakeFiscalClient` is for tests and demos. |
 | `src/fiscal/invoice.ts` | Deterministic invoice number `<station>-P<pump>-<txno>-<yyyyMMddHHmmss Lusaka>`. |
 | `src/sync/sync.ts` | Outbox to cloud batches: at most 500 records and at most 1 MB, gzip, Bearer key + `X-Gateway-Code`. Backoff with jitter. Sends a heartbeat every 30 s. |
+| `src/sync/watch.ts` | Long poll for cloud commands (`GET /ingest/v1/edge/commands?wait=25`) on the active gateway. Backs off on errors, and falls back to batch replies when the cloud has no endpoint or no free slot. |
 | `src/sync/commands.ts` | `set_prices` (sent to the PTS-2, scheduled by `effective_at`, retried while the PTS-2 is unreachable), `refiscalise` and `reload_config`. Idempotent through `edge.commands_applied`. |
 | `src/pts/control.ts` | `PtsControlClient`: jsonPTS requests to the controller's web server. **All request names are in `PTS_CONTROL_PROTOCOL` (VERIFY).** |
 | `src/ha.ts` | Active/standby detection (`HA_MODE`). See `deploy/REDUNDANCY.md`. |
@@ -72,6 +73,7 @@ See `.env.example`, where every variable is documented. The essentials:
 - `FISCAL_DRIVER=zra|fake|disabled`, `ZRA_VSDC_URL`, `ZRA_DEVICE_SERIAL`
 - `PRINTER_DRIVER=console|none|file|escpos-tcp|escpos-serial` (plus host, port, path, baud)
 - `CLOUD_INGEST_URL`, `GATEWAY_CODE`, `GATEWAY_KEY`
+- `COMMAND_WAIT_S` (25): the long poll for cloud commands, so a price change or reprint arrives within a second or two. 0 turns it off, and commands then come only with uploads (at most the 30 s heartbeat).
 - `HA_MODE=always|vip|file|standby`, `HA_VIP`
 
 On the PTS-2, under Configuration > Settings > REMOTE SERVER SETTINGS:
