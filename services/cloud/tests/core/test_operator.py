@@ -173,6 +173,20 @@ def test_close_locked_after_repeated_wrong_passwords(core_client, T, db):
     db.execute("DELETE FROM fms.login_attempts WHERE email = $1", [OPERATOR])
 
 
+def _diag(db, shift_id: int) -> dict:
+    """Shift and sale times, for a failure message (two tests below have failed rarely: the sale
+    was not counted in the shift; not reproduced since)."""
+    return {
+        "shift": db.one(
+            "SELECT id, status, opened_at, closed_at, now() AS db_now, clock_timestamp() AS db_clock FROM fms.shifts WHERE id = $1",
+            [shift_id],
+        ),
+        "sales": db.query(
+            "SELECT ended_at, amount, payment_type FROM fms.pump_transactions WHERE pts_id = 'TEST-SHIFT' ORDER BY ended_at DESC LIMIT 3"
+        ),
+    }
+
+
 def _sale(db, shift_id: int | None, amount: float, at_sql: str = "s.opened_at + interval '1 millisecond'"):
     """One recorded sale at LUS (pump 1 nozzle 1); `at_sql` is evaluated with the shift as `s`."""
     db.execute(
@@ -277,7 +291,7 @@ def test_non_cash_payments_reduce_the_expected_cash(core_client, T, db):
     # K 500 of the K 796.25 was paid by mobile money: K 296.25 cash balances, no note needed
     body = {"cash_declared": 296.25, "mobile_money_declared": 500, "card_declared": 0, "approval": BY_PASSWORD}
     r = send(core_client, T["op"], "POST", url, body)
-    assert r.status_code == 200, r.content
+    assert r.status_code == 200, (r.content, _diag(db, sid))
     done = r.json()
     pay = done["summary"]["payments"]
     assert pay == {
@@ -304,7 +318,7 @@ def test_non_cash_counts_toward_the_note_rule(core_client, T, db):
     body = {"cash_declared": 0, "card_declared": 1000, "approval": BY_PASSWORD}
     r = send(core_client, T["op"], "POST", f"/api/v1/shifts/{sid}/close", body)
     assert r.status_code == 400 and r.json()["error"]["code"] == "note_required"
-    assert "over by K 203.75" in r.json()["error"]["message"]
+    assert "over by K 203.75" in r.json()["error"]["message"], (r.content, _diag(db, sid))
 
 
 def test_shift_list_for_owner_reports(core_client, T, db):

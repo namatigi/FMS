@@ -224,7 +224,11 @@ def test_does_not_hand_same_job_to_two_concurrent_claimers(app):
     for t in threads:
         t.join()
     ids = [j.id for j in results["w-a"] + results["w-b"]]
-    assert len(ids) == 20
+    # Rarely seen once in a full run (17 of 20) and not reproduced since: say what happened if it recurs.
+    jobs = app.deps.db.query(
+        "SELECT id, status, locked_by, run_at, run_at <= now() AS ready FROM fms.jobs WHERE kind = 'notify' ORDER BY id"
+    )
+    assert len(ids) == 20, {"w-a": len(results["w-a"]), "w-b": len(results["w-b"]), "jobs": jobs}
     assert len(set(ids)) == 20
 
 
