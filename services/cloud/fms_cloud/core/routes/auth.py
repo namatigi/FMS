@@ -55,7 +55,7 @@ def _email(v: str) -> str:
 Email = Annotated[str, AfterValidator(_email)]
 
 # ------------------------------------------------------------------ rate limits
-# @fastify/rate-limit route config: per IP, one store per route.
+# @fastify/rate-limit route config: per IP, one limit per route, shared by all replicas.
 _limiters: dict[str, FixedWindow] = {}
 
 
@@ -65,7 +65,7 @@ def _route_limit(name: str, limit: int):
     def check(request: HttpRequest) -> bool:
         lim = _limiters.get(name)
         if lim is None or lim.limit != limit_value():
-            lim = _limiters[name] = FixedWindow(limit_value(), 60)
+            lim = _limiters[name] = FixedWindow(limit_value(), 60, scope=f"login:{name}:")
         ok, retry = lim.allow(client_ip(request))
         if not ok:
             raise HttpError(429, "rate_limited", "rate limit exceeded, retry in 1 minute", headers={"Retry-After": str(retry)})

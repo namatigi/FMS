@@ -272,7 +272,7 @@ It then verifies:
    - Resolved: per-station VSDC device serial, URL and key (`017_station_vsdc.sql`, `/stations/:id/fiscal-device`, the station's ZRA device tab). `ZRA_VSDC_DEVICES` and `ZRA_VSDC_URL` remain the fallback.
    - Not needed: `exempt` on `FiscalReceiptRecord.status`. A sale with no volume is marked `exempt` on the sale itself (`fiscal_status`), at the station and in the cloud, and never gets a fiscal receipt, so no receipt record can be exempt.
    - Resolved: reprints are marked as copies (`ReceiptDocument.reprint`). A reprint prints "*** COPY ***" under the heading and above the footer, with its number and time, so it cannot pass for a second sale.
-5. **Rate limits are in memory per replica.** Move them to Postgres or Redis if exact national limits are required.
+5. **Resolved: rate limits are shared by every replica** (`019_rate_limits.sql`). Each limited key has one row in the unlogged table `fms.rate_limits`, updated by a single upsert per request, so the limit no longer grows with the replica count. If that upsert fails, the replica counts in its own memory until the database answers again.
 6. **Not yet verified:**
    - container images are untested (no Docker daemon on the build machine)
    - the mobile app is untested on a real device
