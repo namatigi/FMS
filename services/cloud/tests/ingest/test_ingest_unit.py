@@ -23,7 +23,7 @@ PTS = "003B00265030500420303531"
 def test_token_bucket_allows_burst_then_throttles_and_refills(monkeypatch):
     now = [0.0]
     monkeypatch.setattr(common_ratelimit, "time", types.SimpleNamespace(monotonic=lambda: now[0]))
-    rl = RateLimiter(2, 3)
+    rl = RateLimiter(2, 3, shared=False)  # the in-process bucket (the fallback); tests/test_ratelimit.py covers the shared one
     assert rl.take("a") == 0
     assert rl.take("a") == 0
     assert rl.take("a") == 0

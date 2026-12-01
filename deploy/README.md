@@ -295,7 +295,7 @@ Grafana dashboard: **FMS overview** (`grafana/dashboards/fms-overview.json`, pro
   - PTS-2 → gateway runs on the station LAN, HMAC-signed. Enable PTS-2 TLS if the firmware supports it.
   - Gateway → cloud is HTTPS only.
 - [ ] **NetworkPolicies.** Default-deny is applied, and only the documented paths are allowed (`k8s/base/security/networkpolicies.yaml`). Tighten the S3 egress to the object-store CIDR.
-- [ ] **WAF.** ModSecurity with OWASP CRS is on the interactive ingress. Per-IP rate limits are on the API and ingest. The partner API also has per-client limits in core-api.
+- [ ] **WAF.** ModSecurity with OWASP CRS is on the interactive ingress. Per-IP rate limits are on the API and ingest. The partner API also has per-client limits in core-api. All of them are counted in Postgres, so they hold across replicas.
 - [ ] **Pod security.**
   - Non-root, read-only root filesystem, all capabilities dropped and seccomp `RuntimeDefault` for every workload. The exception is web on nginx:80; switch it to `nginx-unprivileged`.
   - The namespace enforces PSA `baseline` and warns on `restricted`.

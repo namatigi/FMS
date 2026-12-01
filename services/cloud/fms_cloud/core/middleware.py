@@ -1,4 +1,4 @@
-"""Global per-IP rate limit on /api/v1 (RATE_LIMIT_RPM), like core-api's v1 onRequest hook."""
+"""Global per-IP rate limit on /api/v1 (RATE_LIMIT_RPM), like core-api's v1 onRequest hook. Shared by all replicas."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from .config import config
 class V1RateLimitMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
-        self.limiter = FixedWindow(config().rate_limit_rpm, 60)
+        self.limiter = FixedWindow(config().rate_limit_rpm, 60, scope="v1:ip:")
 
     def __call__(self, request: HttpRequest) -> HttpResponse:
         if request.path.startswith("/api/v1/"):
