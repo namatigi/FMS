@@ -76,7 +76,7 @@ class apiKey(APIKeyHeader):
 
 router = Router(tags=["partner"], auth=apiKey())
 
-# Per-client limit = api_clients.rate_limit_rpm (one fixed window per client).
+# Per-client limit = api_clients.rate_limit_rpm (one fixed window per client, shared by all replicas).
 _limiters: dict[str, FixedWindow] = {}
 _limiters_lock = threading.Lock()
 
@@ -89,7 +89,7 @@ def _rate_limit(request: HttpRequest) -> None:
     with _limiters_lock:
         lim = _limiters.get(key)
         if lim is None or lim.limit != limit:
-            lim = _limiters[key] = FixedWindow(limit, 60)
+            lim = _limiters[key] = FixedWindow(limit, 60, scope="")
     ok, retry = lim.allow(key)
     if not ok:
         raise HttpError(429, "rate_limited", "rate limit exceeded, retry in 1 minute", headers={"Retry-After": str(retry)})

@@ -86,6 +86,22 @@ Tests need a PostgreSQL 16 superuser URL (default: the compose `pg-primary` on p
 In Docker the image is `services/cloud/Dockerfile`. `deploy/docker-compose.yml` runs it three times as
 `core-api`, `ingest-api` and `fiscal-worker`, and the Kubernetes manifests do the same with `FMS_SERVICE`.
 
+## Rate limits
+
+Every limit is counted in PostgreSQL (`fms.rate_limits`, an unlogged table), so it holds across all
+replicas of a service rather than once per replica. Each check is one upsert on the primary.
+
+| Limit | Setting | Key |
+|---|---|---|
+| All of `/api/v1` | `RATE_LIMIT_RPM` (1200 per minute) | client IP |
+| Login and token refresh | `LOGIN_RATE_LIMIT_RPM` (30 per minute; refresh twice that) | route and client IP |
+| Partner API | the client's `rate_limit_rpm` (60 per minute without a key) | API client |
+| Ingest | `RATE_LIMIT_RPS` and `RATE_LIMIT_BURST` (20 per second, burst 40; 0 turns it off) | gateway code or controller |
+
+If the database cannot be reached, a replica counts in its own memory and logs a warning at most
+once a minute; requests are never refused because of the limiter itself. `RATE_LIMIT_STORE=memory`
+keeps every count in memory (the behaviour before migration 019). Rows idle for an hour are deleted.
+
 ## Alert notifications (worker)
 
 Every alert queues a `notify` job. The worker tells the company's contact email / phone, and the company's owners and the station's managers who want that kind of alert (`GET/PUT /me/notification-preferences`), on their registered phones too (`POST /me/devices`). Each channel that sends is recorded in `fms.notification_deliveries`, so a retry after one channel failed does not resend the others.
