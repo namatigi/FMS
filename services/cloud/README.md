@@ -86,6 +86,20 @@ Tests need a PostgreSQL 16 superuser URL (default: the compose `pg-primary` on p
 In Docker the image is `services/cloud/Dockerfile`. `deploy/docker-compose.yml` runs it three times as
 `core-api`, `ingest-api` and `fiscal-worker`, and the Kubernetes manifests do the same with `FMS_SERVICE`.
 
+## Commands to stations (ingest)
+
+A gateway receives commands (price changes, reprints) in two ways: in the reply to each batch it
+uploads, and through a long poll it keeps open, `GET /ingest/v1/edge/commands?wait=25`
+(`fms_cloud/ingest/commandwait.py`). An `AFTER INSERT` trigger on `fms.edge_commands` sends
+`NOTIFY fms_edge_commands` with the station id. One thread per process `LISTEN`s and wakes the
+request waiting for that station, so a command reaches the station within a second or two.
+
+Each waiting request holds a gunicorn thread but gives its database connection back. At most
+`COMMAND_WAIT_MAX_WAITERS` (half of `GUNICORN_THREADS` by default) wait per process, which leaves the
+rest for uploads. Past that, the request answers at once with `retry_after_s`. For a fleet larger than
+the waiting slots of all ingest replicas, raise `GUNICORN_THREADS` or add replicas. Stations without a
+slot still get commands with their uploads. `COMMAND_WAIT_MAX_S` (25) caps the wait.
+
 ## Alert notifications (worker)
 
 Every alert queues a `notify` job. The worker tells the company's contact email / phone, and the company's owners and the station's managers who want that kind of alert (`GET/PUT /me/notification-preferences`), on their registered phones too (`POST /me/devices`). Each channel that sends is recorded in `fms.notification_deliveries`, so a retry after one channel failed does not resend the others.

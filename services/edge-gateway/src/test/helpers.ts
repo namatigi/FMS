@@ -136,6 +136,8 @@ export interface FakeCloud {
   /** natural key -> record (dedupe like the real ingest-api) */
   store: Map<string, EdgeBatch['records'][number]>;
   pendingCommands: EdgeCommand[];
+  /** GET /ingest/v1/edge/commands requests (long polls) received */
+  watchRequests: number;
   authFailures: number;
   gzipped: number;
   close(): Promise<void>;
@@ -162,11 +164,25 @@ async function readBody(req: IncomingMessage): Promise<Buffer> {
 export async function startFakeCloud(port = CLOUD_PORT): Promise<FakeCloud> {
   const fc: FakeCloud = {
     server: null as unknown as Server, mode: 'ok', reject: null, batches: [], acceptedSeqs: new Map(), store: new Map(),
-    pendingCommands: [], authFailures: 0, gzipped: 0,
+    pendingCommands: [], watchRequests: 0, authFailures: 0, gzipped: 0,
     close: () => new Promise<void>((r) => { fc.server.closeAllConnections?.(); fc.server.close(() => r()); }),
   };
   const rejectedCount = new Map<number, number>();
   fc.server = createServer(async (req, res) => {
+    if (req.method === 'GET' && req.url?.startsWith('/ingest/v1/edge/commands')) {
+      // Long poll like the real ingest-api: answer when a command is pending or after `wait` seconds.
+      if (fc.mode !== 'ok' || req.headers.authorization !== `Bearer ${GATEWAY_KEY}` || req.headers['x-gateway-code'] !== GATEWAY_CODE) {
+        res.writeHead(fc.mode === 'ok' ? 401 : 503).end('{}');
+        return;
+      }
+      fc.watchRequests++;
+      const wait = Math.min(Number(new URL(req.url, 'http://x').searchParams.get('wait')) || 0, 25) * 1000;
+      const until = Date.now() + wait;
+      while (!fc.pendingCommands.length && Date.now() < until && !req.socket.destroyed) await new Promise((r) => setTimeout(r, 20));
+      if (req.socket.destroyed) return;
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ commands: fc.pendingCommands.splice(0) }));
+      return;
+    }
     if (req.method !== 'POST' || req.url !== '/ingest/v1/edge/batches') {
       res.writeHead(404).end();
       return;

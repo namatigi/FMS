@@ -10,6 +10,7 @@ export interface Metrics {
   syncBatches: Counter<'result'>;
   syncRecords: Counter<'result'>;
   commands: Counter<'type' | 'result'>;
+  commandWatchDeliveries: Counter;
   haActive: Gauge<string>;
   cloudConnected: Gauge<string>;
 }
@@ -29,6 +30,7 @@ export function createMetrics(): Metrics {
     syncBatches: new Counter({ name: 'edge_sync_batches_total', help: 'Cloud sync batches', labelNames: ['result'], registers: r }),
     syncRecords: new Counter({ name: 'edge_sync_records_total', help: 'Cloud sync records', labelNames: ['result'], registers: r }),
     commands: new Counter({ name: 'edge_commands_total', help: 'Cloud commands processed', labelNames: ['type', 'result'], registers: r }),
+    commandWatchDeliveries: new Counter({ name: 'edge_command_watch_deliveries_total', help: 'Cloud commands received through the long poll (rather than a batch reply)', registers: r }),
     haActive: new Gauge({ name: 'edge_ha_active', help: '1 when this instance is active (holds the VIP)', registers: r }),
     cloudConnected: new Gauge({ name: 'edge_cloud_connected', help: '1 when the last sync attempt succeeded', registers: r }),
   };

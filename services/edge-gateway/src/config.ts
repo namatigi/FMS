@@ -77,6 +77,8 @@ export interface GatewayConfig {
     heartbeatMs: number;
     statusSyncMs: number;
     maxRetryableAttempts: number;
+    /** Long poll for cloud commands: seconds the cloud may hold the request (0 = off; commands then only come with uploads). */
+    commandWaitS: number;
   };
   ha: { mode: HaMode; vip: string | null; stateFile: string | null; checkMs: number };
   retention: { outboxDays: number; intervalMs: number };
@@ -223,6 +225,7 @@ export function loadConfig(env: Env = process.env): GatewayConfig {
       heartbeatMs: int(env, 'HEARTBEAT_INTERVAL_MS', 30_000),
       statusSyncMs: int(env, 'STATUS_SYNC_INTERVAL_MS', 60_000),
       maxRetryableAttempts: int(env, 'SYNC_MAX_RETRYABLE_ATTEMPTS', 100),
+      commandWaitS: int(env, 'COMMAND_WAIT_S', 25),
     },
     ha: {
       mode: haMode,

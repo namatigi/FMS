@@ -54,6 +54,10 @@ class Config:
     command_redeliver_s: int
     archive_edge_batches: bool
     shutdown_timeout_ms: int
+    # GET /ingest/v1/edge/commands: longest wait a gateway may ask for, and how many requests may
+    # wait at once per process (each holds a gunicorn thread; default half of GUNICORN_THREADS).
+    command_wait_max_s: int = 25
+    command_wait_max_waiters: int = 16
 
 
 def load_config(**overrides) -> Config:
@@ -75,5 +79,7 @@ def load_config(**overrides) -> Config:
         command_redeliver_s=_int("COMMAND_REDELIVER_S", 120),
         archive_edge_batches=_bool("ARCHIVE_EDGE_BATCHES", False),
         shutdown_timeout_ms=_int("SHUTDOWN_TIMEOUT_MS", 15000),
+        command_wait_max_s=_int("COMMAND_WAIT_MAX_S", 25),
+        command_wait_max_waiters=_int("COMMAND_WAIT_MAX_WAITERS", max(1, _int("GUNICORN_THREADS", 32) // 2)),
     )
     return dataclasses.replace(cfg, **overrides) if overrides else cfg

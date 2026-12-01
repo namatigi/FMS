@@ -18,6 +18,7 @@ import { buildPtsListener } from './pts/listener.js';
 import { RetentionJob } from './retention.js';
 import { CommandProcessor } from './sync/commands.js';
 import { SyncLoop } from './sync/sync.js';
+import { CommandWatcher } from './sync/watch.js';
 import { buildUiServer } from './ui/server.js';
 
 export interface GatewayDeps {
@@ -37,6 +38,7 @@ export interface Gateway {
   pipeline: FiscalPipeline;
   sync: SyncLoop;
   commands: CommandProcessor;
+  watcher: CommandWatcher;
   ha: HaMonitor;
   retention: RetentionJob;
   fiscalClient: FiscalClient;
@@ -64,6 +66,7 @@ export async function createGateway(cfg: GatewayConfig, deps: GatewayDeps = {}):
   const onlineControllers = async () =>
     (await pool.query<{ pts_id: string }>(`SELECT pts_id FROM edge.controllers WHERE last_seen_at > now() - interval '60 seconds' ORDER BY pts_id`)).rows.map((r) => r.pts_id);
   const sync = new SyncLoop(pool, cfg, log.child({ component: 'sync' }), metrics, commands, isActive, onlineControllers, deps.fetchImpl);
+  const watcher = new CommandWatcher(cfg, log.child({ component: 'command-watch' }), metrics, commands, isActive, () => sync.kick(), deps.fetchImpl);
   const retention = new RetentionJob(pool, cfg.retention.outboxDays, cfg.retention.intervalMs, log.child({ component: 'retention' }));
   const ptsServer = buildPtsListener({
     pool, cfg, log, metrics,
@@ -86,13 +89,14 @@ export async function createGateway(cfg: GatewayConfig, deps: GatewayDeps = {}):
   let workersStarted = false;
   let listening = false;
   return {
-    cfg, pool, log, metrics, config, pipeline, sync, commands, ha, retention, fiscalClient, printer, ptsServer, uiServer,
+    cfg, pool, log, metrics, config, pipeline, sync, commands, watcher, ha, retention, fiscalClient, printer, ptsServer, uiServer,
     async start(opts = {}) {
       await ha.start();
       if (opts.workers !== false) {
         pipeline.start();
         sync.start();
         commands.start();
+        watcher.start();
         retention.start();
         workersStarted = true;
       }
@@ -114,6 +118,7 @@ export async function createGateway(cfg: GatewayConfig, deps: GatewayDeps = {}):
       if (workersStarted) {
         retention.stop();
         await pipeline.stop();
+        await watcher.stop();
         await sync.stop();
         await commands.stop();
       }

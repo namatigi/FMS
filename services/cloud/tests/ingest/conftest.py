@@ -12,6 +12,7 @@ def ingest_app():
 
     app = views.configure(rate_limit_rps=0, cache_ttl_ms=60000, rollup_delay_s=120)
     yield app
+    app.command_waiters.stop()  # the LISTEN thread of a long-poll test
     views.configure()
 
 
