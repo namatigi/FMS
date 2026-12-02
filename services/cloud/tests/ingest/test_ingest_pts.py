@@ -261,3 +261,21 @@ def test_attendant_tags_set_the_payment_type_after_the_app(ingest_client, db):
     finally:
         db.execute("UPDATE fms.stations SET tag_payments = false WHERE id = $1", [st])
         db.execute("DELETE FROM fms.attendant_tags WHERE station_id = $1", [st])
+
+
+def test_tank_alarm_from_measurement_and_probe_is_one_alert(ingest_client, db):
+    at = random_recent()
+    local = pts_local(at)
+    packets = [
+        {"Id": 1, "Type": "UploadTankMeasurement", "Data": {"DateTime": local, "Tank": 2, "ProductVolume": 9000, "Alarms": ["HighWater"]}},
+        {"Id": 2, "Type": "UploadAlertRecord", "Data": {"DateTime": local, "DeviceType": "Probe", "DeviceNumber": 2, "Type": "HighWater"}},
+    ]
+    raw = json.dumps({"Protocol": "jsonPTS", "PtsId": LUS["ptsId"], "Packets": packets})
+    res = post(ingest_client, PTS_URL, raw, headers={"x-pts-signature": hmac_sha256_hex(LUS["secret"], raw)})
+    assert res.status_code == 200, res.content
+    assert all(not p["Error"] for p in res.json()["Packets"])
+    rows = db.query(
+        "SELECT device_type, device_no FROM fms.alerts WHERE station_id = $1 AND code = 'HighWater' AND occurred_at = $2::timestamptz",
+        [LUS["stationId"], local_to_utc_iso(local)],
+    )
+    assert rows == [{"device_type": "tank", "device_no": 2}], "one alert for one alarm, not a tank and a probe copy"

@@ -499,7 +499,9 @@ export const handlers = [
       const rc = receiptsFor(s.id).filter((r) => new Date(r.tx_ended_at).getTime() > Date.now() - DAY);
       return { station_id: s.id, station_code: s.code, station_name: s.name, failed: rc.filter((r) => r.status === 'failed').length, pending_over_1h: rc.filter((r) => r.status === 'pending' && new Date(r.tx_ended_at).getTime() < Date.now() - 3600_000).length, last_error: rc.find((r) => r.last_error)?.last_error ?? null };
     }).filter((x) => x.failed > 0);
-    return HttpResponse.json({ price_violations: pv, offline_stations: off, variance_anomalies: va, fiscal_failures: ff });
+    const limit = Number(url.searchParams.get('limit') ?? 200);
+    const counts = { price_violations: pv.length, offline_stations: off.length, variance_anomalies: va.length, fiscal_failures: ff.length };
+    return HttpResponse.json({ price_violations: pv.slice(0, limit), offline_stations: off.slice(0, limit), variance_anomalies: va.slice(0, limit), fiscal_failures: ff.slice(0, limit), counts });
   })),
   http.get(`${A}/regulator/stock`, guard(REG, ({ user, url }) => {
     const p = scopedProvince(user, url);

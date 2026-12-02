@@ -221,7 +221,11 @@ export function normalizeJsonPtsPacket(ptsId: string, p: JsonPtsPacket, tz = '+0
     }
     case 'UploadAlertRecord': {
       const code = str(pick(d, 'Type', 'Code', 'AlertType')) ?? 'Unknown';
-      const deviceType = (str(pick(d, 'DeviceType')) ?? 'controller').toLowerCase();
+      let deviceType = (str(pick(d, 'DeviceType')) ?? 'controller').toLowerCase();
+      // A tank alarm reported by the tank's probe is also a flag on the tank measurement, from which
+      // alarmsToAlerts raises a 'tank' alert. As 'tank', the alerts dedupe key merges the two.
+      // Assumes probe N measures tank N (VERIFY against the jsonPTS specification).
+      if (deviceType === 'probe' && code in ALARM_SEVERITY) deviceType = 'tank';
       const rec: AlertRecord = {
         pts_id: ptsId,
         occurred_at: reqTime(pick(d, 'DateTime'), 'DateTime', tz),

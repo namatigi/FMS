@@ -37,7 +37,7 @@ export default function Stations({ defaultView = 'list' }: { defaultView?: 'list
     <>
       <PageHeader
         title="Stations"
-        subtitle={query.data ? `${query.data.length} stations · ${counts.online ?? 0} online · ${counts.degraded ?? 0} degraded · ${counts.offline ?? 0} offline` : undefined}
+        subtitle={query.data ? `${query.data.length} ${query.data.length === 1 ? 'station' : 'stations'} · ${counts.online ?? 0} online · ${counts.degraded ?? 0} degraded · ${counts.offline ?? 0} offline` : undefined}
         actions={<Segmented label="View" value={view} onChange={setView} options={[{ value: 'list', label: 'List' }, { value: 'map', label: 'Map' }]} />}
       />
       <Card>

@@ -134,6 +134,11 @@ class ProvinceQuery(Schema):
     province_id: ProvinceQ = _province_field()
 
 
+class ComplianceQuery(ProvinceQuery):
+    # Rows returned per list; `counts` always holds the full totals. 0 = counts only (dashboards).
+    limit: CoerceInt = Field(200, ge=0, le=5000)
+
+
 class SalesDailyQuery(Schema):
     from_: IsoDate | None = Field(None, alias="from")
     to: IsoDate | None = None
@@ -292,15 +297,22 @@ def stock(request: HttpRequest, q: Query[ProvinceQuery]):
 
 
 @router.get("/compliance", summary="Price violations, offline stations, variance anomalies, fiscal failures")
-def compliance(request: HttpRequest, q: Query[ProvinceQuery]):
+def compliance(request: HttpRequest, q: Query[ComplianceQuery]):
+    """Each list is cut at `limit` rows (in its own order); `counts` gives every list's full size, so
+    a dashboard can ask for limit=0 instead of downloading thousands of rows to count them."""
     pr = _auth(request)
     db = ro()
     province = _prov(pr, q.province_id)
+    counts: dict[str, int] = {}
 
-    def run(fn: Callable[[str], str]) -> list[dict[str, Any]]:
+    def run(fn: Callable[[str], str], name: str) -> list[dict[str, Any]]:
         p = Params()
         sc = scoped_stations_sql(pr, p, province)
-        return db.query(fn(f"SELECT id FROM ({sc}) x"), p.values)
+        sql = fn(f"SELECT id FROM ({sc}) x")
+        counts[name] = db.scalar(f"SELECT count(*)::int FROM ({sql}) counted", p.values) or 0
+        if not q.limit or not counts[name]:
+            return []
+        return db.query(f"{sql} LIMIT {int(q.limit)}", p.values)
 
     pv = run(
         lambda sc: (
@@ -311,7 +323,8 @@ def compliance(request: HttpRequest, q: Query[ProvinceQuery]):
              WHERE s.id IN ({sc})) x
            WHERE cap IS NOT NULL AND price > cap
            ORDER BY code, pts_grade_id"""
-        )
+        ),
+        "price_violations",
     )
     off = run(
         lambda sc: (
@@ -324,7 +337,8 @@ def compliance(request: HttpRequest, q: Query[ProvinceQuery]):
              AND (greatest(h.controller_last_seen_at, h.gateway_last_seen_at) IS NULL
                   OR greatest(h.controller_last_seen_at, h.gateway_last_seen_at) < now() - interval '24 hours')
            ORDER BY last_seen_at NULLS FIRST, h.code"""
-        )
+        ),
+        "offline_stations",
     )
     va = run(
         lambda sc: (
@@ -342,7 +356,8 @@ def compliance(request: HttpRequest, q: Query[ProvinceQuery]):
               FROM fms.alerts a JOIN fms.stations s ON s.id = a.station_id
              WHERE a.station_id IN ({sc}) AND a.code IN ('TotalizerMismatch', 'StockVariance') AND a.occurred_at >= now() - interval '7 days'
           ) x ORDER BY business_date DESC, code"""
-        )
+        ),
+        "variance_anomalies",
     )
     ff = run(
         lambda sc: (
@@ -356,9 +371,17 @@ def compliance(request: HttpRequest, q: Query[ProvinceQuery]):
              AND (pt.fiscal_status = 'failed' OR (pt.fiscal_status = 'pending' AND pt.ended_at < now() - interval '1 hour'))
            GROUP BY s.id, s.code, s.name, s.province_id
            ORDER BY failed DESC, pending_over_1h DESC"""
-        )
+        ),
+        "fiscal_failures",
     )
-    return {"province_id": province, "price_violations": pv, "offline_stations": off, "variance_anomalies": va, "fiscal_failures": ff}
+    return {
+        "province_id": province,
+        "price_violations": pv,
+        "offline_stations": off,
+        "variance_anomalies": va,
+        "fiscal_failures": ff,
+        "counts": counts,
+    }
 
 
 @router.get("/prices", summary="ERB cap prices currently in force")

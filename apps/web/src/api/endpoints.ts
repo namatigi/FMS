@@ -86,7 +86,21 @@ export const api = {
     ),
 
   // ---- admin (generic CRUD) ----
-  adminList: async (entity: string, query?: Query) => asItems<Record<string, unknown>>(await request(`/admin/${entity}`, { query })),
+  /** Every row of an admin entity. The API pages (200 by default, 1000 at most); the console and
+   *  its form drop-downs need them all, so this follows next_cursor to the end. */
+  adminList: async (entity: string, query?: Query) => {
+    const out: Record<string, unknown>[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < 100; page++) {
+      const res = await request<Page<Record<string, unknown>> | Record<string, unknown>[]>(`/admin/${entity}`, {
+        query: { limit: 1000, ...query, ...(cursor ? { cursor } : {}) },
+      });
+      out.push(...asItems<Record<string, unknown>>(res));
+      cursor = Array.isArray(res) ? undefined : (res.next_cursor ?? undefined);
+      if (!cursor) break;
+    }
+    return out;
+  },
   adminCreate: (entity: string, body: Record<string, unknown>) =>
     request<Record<string, unknown>>(`/admin/${entity}`, { method: 'POST', body }),
   adminUpdate: (entity: string, id: string | number, body: Record<string, unknown>) =>

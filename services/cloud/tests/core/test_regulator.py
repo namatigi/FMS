@@ -63,6 +63,21 @@ def test_compliance_national(core_client, T):
     assert any(s["station_id"] == ST["SOU"] for s in c["offline_stations"])
 
 
+def test_compliance_counts_every_row_and_limit_cuts_only_the_lists(core_client, T):
+    keys = ["price_violations", "offline_stations", "variance_anomalies", "fiscal_failures"]
+    full = get(core_client, T["erb"], "/api/v1/regulator/compliance?limit=5000").json()
+    assert full["counts"] == {k: len(full[k]) for k in keys}, "counts are the full list sizes"
+    one = get(core_client, T["erb"], "/api/v1/regulator/compliance?limit=1").json()
+    assert one["counts"] == full["counts"]
+    for k in keys:
+        assert one[k] == full[k][:1], f"{k}: the first row of the same order"
+    only = get(core_client, T["erb"], "/api/v1/regulator/compliance?limit=0").json()
+    assert only["counts"] == full["counts"] and all(only[k] == [] for k in keys), "limit=0: counts only, for dashboards"
+    cop = get(core_client, T["erbcop"], "/api/v1/regulator/compliance?limit=0").json()["counts"]
+    assert cop["offline_stations"] <= full["counts"]["offline_stations"], "a provincial officer counts only their province"
+    assert get(core_client, T["erb"], "/api/v1/regulator/compliance?limit=-1").status_code in (400, 422)
+
+
 def test_export_csv_and_json_are_audited(core_client, db, T):
     d = (dt.datetime.now(dt.UTC) + dt.timedelta(hours=2) - dt.timedelta(days=1)).date().isoformat()
     csv = get(core_client, T["erb"], f"/api/v1/regulator/export?date={d}&format=csv")

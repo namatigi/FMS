@@ -421,11 +421,19 @@ export interface ProvinceDailyRow {
   avg_price: number | null;
 }
 export type ComplianceRow = Record<string, unknown>;
+export type ComplianceList = 'price_violations' | 'offline_stations' | 'variance_anomalies' | 'fiscal_failures';
 export interface Compliance {
   price_violations: ComplianceRow[];
   offline_stations: ComplianceRow[];
   variance_anomalies: ComplianceRow[];
   fiscal_failures: ComplianceRow[];
+  /** Full size of each list; the lists themselves stop at the request's `limit` (200 by default). */
+  counts?: Record<ComplianceList, number>;
+}
+
+/** How many rows a compliance list has in total (older APIs without `counts`: the rows returned). */
+export function complianceCount(c: Compliance, list: ComplianceList): number {
+  return c.counts?.[list] ?? c[list].length;
 }
 export interface CapPrice {
   id?: string | number;

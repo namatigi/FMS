@@ -153,7 +153,7 @@ the nozzle's latest sale (`source: auto`). At most one shift is open per station
 - `GET /provinces/:id/stations` returns `[{station_id, code, name, company_name, connectivity, town, latitude, longitude, stock:[{product_code, stock_l, capacity_l}], last_price:[{product_code, price}]}]`.
 - `GET /sales/daily?from=&to=&province_id=&product_code=` returns `v_province_daily` rows.
 - `GET /stock?province_id=` returns `v_province_stock` rows.
-- `GET /compliance?province_id=` returns `{price_violations:[...], offline_stations:[...], variance_anomalies:[...], fiscal_failures:[...]}`.
+- `GET /compliance?province_id=&limit=` returns `{price_violations:[...], offline_stations:[...], variance_anomalies:[...], fiscal_failures:[...], counts:{price_violations, offline_stations, variance_anomalies, fiscal_failures}}`. Each list stops at `limit` rows (200 by default, 5000 at most); `counts` holds every list's full size. `limit=0` returns the counts only, for dashboards.
 - `GET /prices` returns the ERB cap prices currently in force. `POST /prices` takes `{product_code, province_id|null, price, effective_at}` and is allowed for erb_national only.
 - `GET /export?date=&province_id=&format=csv|json` returns a daily per-station return for ERB.
 

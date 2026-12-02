@@ -48,6 +48,6 @@ describe('Station > Prices', () => {
     const input = screen.getByLabelText('New price for Unleaded Petrol');
     await user.clear(input);
     await user.type(input, '33');
-    expect(within(petrol).getByText('Above ERB cap K 32.15')).toBeInTheDocument();
+    expect(await within(petrol).findByText('Above ERB cap K 32.15')).toBeInTheDocument();
   }, 15_000); // types into a form field: slow on a busy machine
 });
