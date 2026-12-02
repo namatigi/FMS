@@ -1,4 +1,5 @@
 import { createHmac } from 'node:crypto';
+import { setMaxListeners } from 'node:events';
 import { PtsControllerSim, type JsonPtsResponse } from './generator.js';
 
 export interface UploaderOptions {
@@ -106,6 +107,8 @@ export function runSimulators(
 ): RunningSim & { done: Promise<void> } {
   let stopped = false;
   const abort = new AbortController();
+  // every controller's loop waits on this one signal at the same time: one listener each is expected
+  setMaxListeners(entries.length + 10, abort.signal);
   const sleep = (ms: number) => abortableSleep(ms, abort.signal);
   const timers: NodeJS.Timeout[] = [];
   const loops: Promise<void>[] = [];
