@@ -235,6 +235,25 @@ describe('pages with MSW mocks', () => {
     expect(await screen.findByTestId('reprint-status')).toHaveTextContent(/Reprint requested at \d\d:\d\d: waiting for the station/);
   }, 15_000); // renders the receipts list and draws QR codes: slow on a busy machine
 
+  it('receipt tiles count every matching receipt, not just the page shown', async () => {
+    await loginAs('zra@zra.local');
+    const full = (await api.receipts({})) as { items: unknown[] };
+    server.use(
+      http.get('*/api/v1/fiscal/receipts', () => HttpResponse.json({ items: full.items.slice(0, 2), next_cursor: 'more' })),
+      http.get('*/api/v1/fiscal/receipts/summary', () => HttpResponse.json({ total: 45729, pending: 3, signed: 45338, printed: 388, failed: 0 })),
+    );
+    try {
+      wrap(<Receipts />);
+      expect(await screen.findByText('45,729', {}, { timeout: 10_000 })).toBeInTheDocument();
+      expect(screen.getByText('45,726')).toBeInTheDocument(); // signed + printed
+      const pendingTile = screen.getAllByText('Pending').find((el) => el.classList.contains('kpi-label'))!;
+      expect(pendingTile.parentElement).toHaveTextContent('Pending3');
+      expect(await screen.findByTestId('receipts-shown')).toHaveTextContent('Showing the newest 2 of 45,729 receipts');
+    } finally {
+      server.resetHandlers();
+    }
+  }, 15_000);
+
   it('ZRA auditors see receipts without a reprint button', async () => {
     await loginAs('zra@zra.local');
     wrap(<Receipts />);

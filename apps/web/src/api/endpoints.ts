@@ -3,7 +3,7 @@ import type {
   AiModel, Alert, AuthResponse, CapPrice, Compliance, DashboardOverview, Delivery, DemandForecast, FiscalReceipt, ReprintStatus,
   NationalReserve, Page, PricingResult, ProvinceDailyRow, ReconRow, RegOverview, RegProvince, RegProvinceStation,
   AttendantRow, Pump, SalesBucket, ShiftRow, Station, StationDetail, StockoutRow, Tank, Transaction, User, Anomaly,
-  FiscalDevice, FiscalDeviceInput,
+  FiscalDevice, FiscalDeviceInput, ReceiptSummary,
 } from '../types';
 
 const a = (path: string, query?: Query) => request(path, { service: 'analytics', query });
@@ -57,6 +57,7 @@ export const api = {
   ackAlert: (id: string | number) => request<unknown>(`/alerts/${id}/ack`, { method: 'POST', body: {} }),
 
   receipts: (query?: Query) => request<Page<FiscalReceipt> | FiscalReceipt[]>('/fiscal/receipts', { query }),
+  receiptsSummary: (query?: Query) => request<ReceiptSummary>('/fiscal/receipts/summary', { query }),
   reprintReceipt: (id: string | number) => request<ReprintStatus>(`/fiscal/receipts/${id}/reprint`, { method: 'POST', body: {} }),
 
   // ---- regulator ----

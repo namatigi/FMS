@@ -294,6 +294,15 @@ export interface Alert {
   acknowledged_at: string | null;
 }
 
+/** GET /fiscal/receipts/summary: counts over every receipt the filters match (the list is paged). */
+export interface ReceiptSummary {
+  total: number;
+  pending: number;
+  signed: number;
+  printed: number;
+  failed: number;
+}
+
 export interface FiscalReceipt {
   id: string | number;
   station_id: string;
