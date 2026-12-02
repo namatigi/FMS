@@ -329,7 +329,11 @@ services:
       --pts-id 003B00265030500420303531
       --secret ${EDGE_PTS_SECRET:-devsecret-lus-0001}
       --rate ${SIM_RATE:-0.005}
+      --state-file /var/lib/pts-sim/simulator.json
       ${SIM_EXTRA_ARGS:-}
+    # Totalisers, transaction numbers and tank contents survive restarts, like a real controller.
+    volumes:
+      - pts-sim-state:/var/lib/pts-sim
     depends_on:
       edge-gateway: { condition: service_healthy }
     logging: *logging
@@ -349,7 +353,10 @@ services:
       --secret devsecret-sim --pumps 2 --tanks 2
       --rate ${FLEET_RATE:-0.003} --status-interval 30 --upload-interval 5000
       --fault-inject --quiet
+      --state-file /var/lib/pts-sim/fleet.json
       ${FLEET_EXTRA_ARGS:-}
+    volumes:
+      - pts-sim-state:/var/lib/pts-sim
     depends_on:
       ingest-api: { condition: service_healthy }
     logging: *logging
@@ -408,6 +415,7 @@ services:
     logging: *logging
 
 volumes:
+  pts-sim-state:
   pg-primary-data:
   pg-replica-data:
   edge-db-data:

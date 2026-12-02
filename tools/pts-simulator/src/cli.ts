@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { PtsControllerSim, incrementPtsId, type SimFuelGrade, type SimTankConfig } from './generator.js';
 import { runSimulators, type UploaderOptions } from './client.js';
+import { loadState, restoreAll, saveState } from './state.js';
 
 const HELP = `pts-simulator: simulate PTS-2 forecourt controllers uploading jsonPTS
 
@@ -30,6 +31,8 @@ Options:
   --fault-inject         occasionally inject manual-mode totaliser jumps (theft simulation)
   --fault-rate <p>       probability per sale of a jump when --fault-inject is set (default 0.02)
   --seed <n>             PRNG seed
+  --state-file <path>    keep totalisers, transaction numbers, tank contents and prices across
+                         restarts: loaded at start, saved every 10 s and on exit
   --basic-auth user:pass send HTTP basic auth
   --quiet                only print the summary
   --help`;
@@ -62,6 +65,7 @@ function main(): void {
       'fault-inject': { type: 'boolean', default: false },
       'fault-rate': { type: 'string', default: '0.02' },
       seed: { type: 'string' },
+      'state-file': { type: 'string' },
       'basic-auth': { type: 'string' },
       quiet: { type: 'boolean', default: false },
       help: { type: 'boolean', default: false },
@@ -111,6 +115,21 @@ function main(): void {
     return { sim, upload };
   });
 
+  const stateFile = values['state-file'];
+  const save = () => {
+    if (!stateFile) return;
+    try {
+      saveState(stateFile, sims.map((s) => s.sim));
+    } catch (e) {
+      console.warn(`could not save state to ${stateFile}: ${(e as Error).message}`);
+    }
+  };
+  if (stateFile) {
+    const restored = restoreAll(sims.map((s) => s.sim), loadState(stateFile));
+    console.log(`state ${stateFile}: restored ${restored} of ${sims.length} controller(s)`);
+    setInterval(save, 10_000).unref();
+  }
+
   const durationMs = values.duration ? Number(values.duration) * 1000 : undefined;
   const run = runSimulators(sims, { uploadMs: Number(values['upload-interval']), durationMs });
   console.log(`simulating ${sims.length} controller(s) -> ${sims[0]?.upload.url}${fault ? ` (fault-inject p=${fault})` : ''}`);
@@ -127,6 +146,7 @@ function main(): void {
   process.once('SIGINT', onSignal);
   process.once('SIGTERM', onSignal);
   void run.done.then(() => {
+    save();
     summary();
     process.exit(0);
   });
