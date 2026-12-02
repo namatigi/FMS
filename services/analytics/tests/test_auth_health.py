@@ -63,3 +63,21 @@ def test_zra_auditor_cannot_stockout(client, auth):
 @pytest.mark.parametrize("role", ["erb_national", "platform_admin"])
 def test_regulators_allowed(client, auth, role):
     assert client.get("/analytics/v1/models", headers=auth(role)).status_code == 200
+
+
+def test_cors_preflight_from_another_origin(client):
+    """The mobile app's web build calls analytics from its own origin: the browser's preflight must pass."""
+    r = client.options(
+        "/analytics/v1/forecast/stockout",
+        headers={
+            "Origin": "http://localhost:8082",
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "authorization",
+        },
+    )
+    assert r.status_code == 200
+    assert r.headers["access-control-allow-origin"] == "http://localhost:8082"
+    assert r.headers["access-control-allow-credentials"] == "true"
+    assert "authorization" in r.headers["access-control-allow-headers"].lower()
+    plain = client.get("/healthz", headers={"Origin": "http://localhost:8082"})
+    assert plain.headers["access-control-allow-origin"] == "http://localhost:8082"

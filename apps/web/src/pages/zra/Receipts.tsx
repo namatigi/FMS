@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/endpoints';
 import { asItems } from '../../api/client';
 import { formatDateTime, formatLitres, formatNumber, formatZMW, lusakaDate, lusakaDayEndISO, lusakaDayStartISO } from '../../lib/format';
 import { downloadBlob, toCsv } from '../../lib/csv';
-import { productLabel, type FiscalReceipt, type ReprintStatus } from '../../types';
+import { productLabel, type FiscalReceipt, type Page, type ReprintStatus } from '../../types';
+
+const PAGE_SIZE = 100;
 import { Badge, Card, DateRange, Field, FiscalBadge, Kpi, PageHeader, QueryView } from '../../components/ui';
 import { DataTable } from '../../components/DataTable';
 import TransactionsTab from '../station/TransactionsTab';
@@ -34,20 +36,28 @@ export default function Receipts() {
   const [range, setRange] = useState({ from: lusakaDate(-1), to: lusakaDate(0) });
   const [openId, setOpenId] = useState<FiscalReceipt['id'] | null>(null);
   const [sent, setSent] = useState<{ id: FiscalReceipt['id']; status: ReprintStatus } | null>(null);
+  // Pages of PAGE_SIZE, newest first: a cursor stack [undefined, c1, c2, …]; the current page is the last.
+  const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
+  const cursor = cursors[cursors.length - 1];
+  useEffect(() => setCursors([undefined]), [station, status, range]);
   const q = useQuery({
-    queryKey: ['fiscal', station, status, range],
-    queryFn: async () =>
-      asItems<FiscalReceipt>(await api.receipts({ station_id: station || undefined, status: status || undefined, from: lusakaDayStartISO(range.from), to: lusakaDayEndISO(range.to) })),
+    queryKey: ['fiscal', station, status, range, cursor],
+    queryFn: async (): Promise<Page<FiscalReceipt>> => {
+      const res = await api.receipts({ station_id: station || undefined, status: status || undefined, from: lusakaDayStartISO(range.from), to: lusakaDayEndISO(range.to), limit: PAGE_SIZE, cursor });
+      return Array.isArray(res) ? { items: res, next_cursor: null } : { items: asItems<FiscalReceipt>(res), next_cursor: res.next_cursor ?? null };
+    },
     placeholderData: (p) => p,
     // while a reprint is on its way to the station, follow its status
     refetchInterval: (query) => {
       if (openId == null) return false;
-      const r = (query.state.data ?? []).find((x) => x.id === openId);
+      const r = (query.state.data?.items ?? []).find((x) => x.id === openId);
       const mine = sent && sent.id === openId ? sent.status : null;
       return reprintPending(newestReprint(r?.last_reprint, mine)) ? 5000 : false;
     },
   });
-  const open = openId == null ? null : (q.data ?? []).find((r) => r.id === openId) ?? null;
+  const rows = q.data?.items;
+  const first = (cursors.length - 1) * PAGE_SIZE + 1;
+  const open = openId == null ? null : (rows ?? []).find((r) => r.id === openId) ?? null;
   // The list is paged (newest first), so the tiles count every matching receipt on the server.
   const summary = useQuery({
     queryKey: ['fiscal', 'summary', station, status, range],
@@ -75,8 +85,8 @@ export default function Receipts() {
           </Field>
           <DateRange from={range.from} to={range.to} onChange={(from, to) => setRange({ from, to })} />
           <div className="spacer" />
-          <button type="button" className="btn" disabled={!q.data?.length} onClick={() => q.data && downloadBlob(toCsv(q.data as unknown as Record<string, unknown>[]), `fiscal_receipts_${range.from}_${range.to}.csv`)}>
-            Export CSV
+          <button type="button" className="btn" disabled={!rows?.length} onClick={() => rows && downloadBlob(toCsv(rows as unknown as Record<string, unknown>[]), `fiscal_receipts_${range.from}_${range.to}_p${cursors.length}.csv`)}>
+            Export CSV (this page)
           </button>
         </div>
         {totals && (
@@ -87,18 +97,18 @@ export default function Receipts() {
             <Kpi label="Failed" value={formatNumber(totals.failed)} tone={totals.failed ? 'bad' : 'good'} />
           </div>
         )}
-        {totals && q.data && totals.total > q.data.length && (
+        {totals && rows && rows.length > 0 && totals.total > rows.length && (
           <p className="muted" data-testid="receipts-shown">
-            Showing the newest {formatNumber(q.data.length)} of {formatNumber(totals.total)} receipts. Narrow the dates, station or status to
-            see others; Export CSV saves the receipts shown.
+            Receipts {formatNumber(first)}–{formatNumber(first + rows.length - 1)} of {formatNumber(totals.total)}, newest first.
           </p>
         )}
         <QueryView q={q} isEmpty={() => false}>
-          {(rows) => (
+          {(page) => (
+            <>
             <DataTable
               dense
               caption="Fiscal receipts"
-              rows={rows}
+              rows={page.items}
               rowKey={(r) => String(r.id)}
               emptyTitle="No receipts match"
               rowClassName={(r) => (r.status === 'failed' ? 'row-bad' : undefined)}
@@ -130,6 +140,18 @@ export default function Receipts() {
                 },
               ]}
             />
+            {(cursors.length > 1 || page.next_cursor) && (
+              <div className="toolbar" aria-label="Pages">
+                <span className="muted">Page {cursors.length}{q.isFetching ? ' · loading…' : ''}</span>
+                <button type="button" className="btn btn-sm" disabled={cursors.length <= 1} onClick={() => setCursors((c) => c.slice(0, -1))}>
+                  ← Previous
+                </button>
+                <button type="button" className="btn btn-sm" disabled={!page.next_cursor} onClick={() => setCursors((c) => [...c, page.next_cursor ?? undefined])}>
+                  Next →
+                </button>
+              </div>
+            )}
+            </>
           )}
         </QueryView>
       </Card>

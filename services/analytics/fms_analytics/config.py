@@ -38,6 +38,9 @@ class Settings:
     db_pool_min: int = 1
     db_pool_max: int = 10
     statement_timeout_ms: int = 30000
+    # Browsers calling from another origin (the mobile app's web build): same rule as core-api's
+    # CORS_ORIGINS. Empty or '*' reflects any origin; otherwise a comma-separated list.
+    cors_origins: str = ""
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -46,6 +49,7 @@ class Settings:
             database_url=db,
             database_url_ro=os.environ.get("DATABASE_URL_RO") or db,
             jwt_secret=os.environ.get("JWT_SECRET", ""),
+            cors_origins=os.environ.get("CORS_ORIGINS", "").strip(),
             log_level=os.environ.get("LOG_LEVEL", "INFO").upper(),
             port=int(os.environ.get("PORT", "8090")),
             models_config=Path(os.environ.get("MODELS_CONFIG", str(SERVICE_ROOT / "config" / "models.yaml"))),

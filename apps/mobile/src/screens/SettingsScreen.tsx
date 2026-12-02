@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Alert as RNAlert, Pressable, Switch, Text, View } from 'react-native';
+import { Pressable, Switch, Text, View } from 'react-native';
+import { showAlert } from '../lib/dialog';
 import { useApi } from '../api/ApiContext';
 import { errorMessage } from '../api/client';
 import { useMe } from '../api/queries';
@@ -168,7 +169,7 @@ export default function SettingsScreen() {
   };
 
   const applyEnv = (url: string, analytics: string) => {
-    RNAlert.alert('Switch API environment?', `${url || DEFAULT_API_URL}\n\nYou will be signed out.`, [
+    showAlert('Switch API environment?', `${url || DEFAULT_API_URL}\n\nYou will be signed out.`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Switch',
@@ -183,7 +184,7 @@ export default function SettingsScreen() {
   };
 
   const onLogout = () =>
-    RNAlert.alert('Sign out?', 'Cached data on this device will be cleared.', [
+    showAlert('Sign out?', 'Cached data on this device will be cleared.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Sign out',
@@ -196,7 +197,7 @@ export default function SettingsScreen() {
     ]);
 
   const onRemovePhoto = () =>
-    RNAlert.alert('Remove photo?', 'Your initials will be shown instead.', [
+    showAlert('Remove photo?', 'Your initials will be shown instead.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Remove', style: 'destructive', onPress: removePhoto },
     ]);

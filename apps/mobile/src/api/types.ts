@@ -387,6 +387,8 @@ export interface ShiftNozzle {
   tx_count: number;
   /** Positive = fuel dispensed without a recorded sale. */
   unrecorded_l: number | null;
+  /** The totaliser went backwards (meter reset or replaced, or a wrong reading): litres unknown. */
+  meter_reset?: boolean;
 }
 
 export interface ShiftDetail {
@@ -415,6 +417,8 @@ export interface ShiftDetail {
       recorded_amount: number;
       tx_count: number;
       unrecorded_l: number | null;
+      /** Nozzles whose meter went backwards; left out of the litre totals. */
+      meter_resets?: number;
     };
     /** cash_declared - recorded_amount (negative = short); null while open. */
     cash_difference: number | null;

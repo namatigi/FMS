@@ -1,9 +1,10 @@
 import { Stack, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { Alert as RNAlert, FlatList, Pressable, RefreshControl, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, View } from 'react-native';
+import { showAlert } from '../lib/dialog';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError, errorMessage } from '../api/client';
-import { useAckAlert, useAlert, useAlerts } from '../api/queries';
+import { alertsIn, useAckAlert, useAlert, useAlerts } from '../api/queries';
 import type { Alert } from '../api/types';
 import { Badge, Button, Card, Empty, ErrorBox, KV, Loading, OfflineBanner, Row, Screen, T, UpdatedStamp } from '../components/ui';
 import { formatDateTime, formatRelative, humanizeCode } from '../lib/format';
@@ -45,11 +46,13 @@ export default function AlertsScreen() {
   const router = useRouter();
   const [status, setStatus] = useState<'open' | 'all'>('open');
   const q = useAlerts(status);
-  const data = useMemo(() => sortAlerts(q.data ?? []), [q.data]);
+  // Sorted most severe first within what has loaded; older alerts load as the list scrolls.
+  const data = useMemo(() => sortAlerts(alertsIn(q.data)), [q.data]);
 
   return (
     <SafeAreaView edges={['left', 'right']} style={{ flex: 1, backgroundColor: t.bg }}>
       <FlatList
+        testID="alerts-list"
         data={data}
         keyExtractor={(a) => String(a.id)}
         contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xl * 2 }}
@@ -78,6 +81,21 @@ export default function AlertsScreen() {
           </View>
         }
         ListEmptyComponent={q.isSuccess ? <Empty text={status === 'open' ? 'No open alerts. All clear.' : 'No alerts.'} /> : undefined}
+        onEndReached={() => {
+          if (q.hasNextPage && !q.isFetchingNextPage) q.fetchNextPage();
+        }}
+        onEndReachedThreshold={0.5}
+        ListFooterComponent={
+          data.length ? (
+            <T style={{ textAlign: 'center' }} color={t.textMuted} testID="alerts-footer">
+              {q.isFetchingNextPage
+                ? 'Loading older alerts…'
+                : q.hasNextPage
+                  ? `${data.length} newest loaded · scroll for older`
+                  : `All ${data.length} ${status === 'open' ? 'open alerts' : 'alerts'}`}
+            </T>
+          ) : undefined
+        }
         renderItem={({ item }) => <AlertRow a={item} onPress={() => router.push(`/alert/${item.id}`)} />}
       />
     </SafeAreaView>
@@ -106,13 +124,13 @@ export function AlertDetailScreen({ id }: { id: string }) {
   const acknowledged = !!alert.acknowledged_at || ack.isSuccess;
 
   const onAck = () => {
-    RNAlert.alert('Acknowledge alert?', `${humanizeCode(alert.code)} at ${alert.station_name ?? 'station'}`, [
+    showAlert('Acknowledge alert?', `${humanizeCode(alert.code)} at ${alert.station_name ?? 'station'}`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Acknowledge',
         onPress: () =>
           ack.mutate(alert.id, {
-            onError: (e) => RNAlert.alert('Could not acknowledge', errorMessage(e)),
+            onError: (e) => showAlert('Could not acknowledge', errorMessage(e)),
           }),
       },
     ]);

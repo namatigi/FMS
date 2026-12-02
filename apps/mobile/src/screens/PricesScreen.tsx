@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Alert as RNAlert, Pressable, ScrollView } from 'react-native';
+import { Pressable, ScrollView } from 'react-native';
+import { showAlert } from '../lib/dialog';
 import { canEditPrices, useCurrentUser } from '../api/ApiContext';
 import { errorMessage } from '../api/client';
 import { capFor, useErbCaps, useStation, useStations, useUpdatePrices } from '../api/queries';
@@ -106,7 +107,7 @@ function StationPrices({ stationId }: { stationId: string }) {
     const summary = changes
       .map((g) => `${g.name}: ${formatZmw(g.price)} → ${formatZmw(Number(draft[g.pts_grade_id]))}`)
       .join('\n');
-    RNAlert.alert(
+    showAlert(
       'Change pump prices?',
       `${station.data?.name}\n\n${summary}\n\nThe new prices are sent to the station controller and apply to the next sale.`,
       [

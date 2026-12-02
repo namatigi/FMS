@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { AUTO_REFRESH_MS } from '../config';
 import { lusakaDayRange } from '../lib/format';
 import { useApi } from './ApiContext';
@@ -282,12 +282,32 @@ export function useStockout(id: string) {
   });
 }
 
+/** Alerts load newest first, ALERTS_PAGE at a time; the list asks for more as it scrolls. */
+export const ALERTS_PAGE = 100;
+type AlertPages = InfiniteData<ListResponse<Alert>, unknown>;
+
+/** Every alert in a cached alerts list (paged since the list loads more on scroll; older caches: an array). */
+export function alertsIn(data: AlertPages | Alert[] | undefined): Alert[] {
+  if (!data) return [];
+  return Array.isArray(data) ? data : data.pages.flatMap((p) => p.items ?? []);
+}
+
+/** The same cached list with `fn` applied to each page's alerts. */
+function mapAlerts<D extends AlertPages | Alert[]>(data: D, fn: (list: Alert[]) => Alert[]): D {
+  if (Array.isArray(data)) return fn(data) as D;
+  return { ...data, pages: data.pages.map((p) => ({ ...p, items: fn(p.items ?? []) })) } as D;
+}
+
 export function useAlerts(status: 'open' | 'all' = 'open', stationId?: string) {
   const api = useApi();
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: qk.alerts(status, stationId),
-    queryFn: async () =>
-      unwrapList(await api.get<ListResponse<Alert> | Alert[]>('/alerts', { status, station_id: stationId })),
+    queryFn: async ({ pageParam }): Promise<ListResponse<Alert>> => {
+      const r = await api.get<ListResponse<Alert> | Alert[]>('/alerts', { status, station_id: stationId, limit: ALERTS_PAGE, cursor: pageParam });
+      return Array.isArray(r) ? { items: r, next_cursor: null } : { items: r.items ?? [], next_cursor: r.next_cursor ?? null };
+    },
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
     refetchInterval: AUTO_REFRESH_MS,
   });
 }
@@ -304,8 +324,8 @@ export function useAlert(id: string) {
     queryFn: () => api.get<Alert>(`/alerts/${encodeURIComponent(id)}`),
     placeholderData: () =>
       qc
-        .getQueriesData<Alert[]>({ queryKey: ['alerts'] })
-        .flatMap(([, d]) => d ?? [])
+        .getQueriesData<AlertPages | Alert[]>({ queryKey: ['alerts'] })
+        .flatMap(([, d]) => alertsIn(d))
         .find((a) => String(a.id) === id),
     retry: (n, e) => !(e instanceof ApiError && e.status === 404) && n < 2,
     enabled: !!id,
@@ -320,15 +340,17 @@ export function useAckAlert() {
     onMutate: async (id) => {
       await qc.cancelQueries({ queryKey: ['alerts'] });
       const now = new Date().toISOString();
-      const snapshots = qc.getQueriesData<Alert[]>({ queryKey: ['alerts'] });
+      const snapshots = qc.getQueriesData<AlertPages | Alert[]>({ queryKey: ['alerts'] });
       for (const [key, data] of snapshots) {
         if (!data) continue;
         const isOpenList = key[1] === 'open';
-        qc.setQueryData<Alert[]>(
+        qc.setQueryData(
           key,
-          isOpenList
-            ? data.filter((a) => String(a.id) !== String(id))
-            : data.map((a) => (String(a.id) === String(id) ? { ...a, acknowledged_at: now } : a)),
+          mapAlerts(data, (list) =>
+            isOpenList
+              ? list.filter((a) => String(a.id) !== String(id))
+              : list.map((a) => (String(a.id) === String(id) ? { ...a, acknowledged_at: now } : a)),
+          ),
         );
       }
       return { snapshots };
