@@ -15,6 +15,7 @@ export function hasUnrecorded(v: number | null | undefined): boolean {
 
 /** A nozzle that dispensed fuel, recorded a sale or shows unrecorded litres during the shift. */
 export function nozzleMoved(n: ShiftNozzle): boolean {
+  if (n.meter_reset) return true;
   const meter = toNum(n.meter_volume_l);
   const unrec = toNum(n.unrecorded_l);
   return n.tx_count > 0 || (meter !== null && Math.abs(meter) > UNRECORDED_EPS) || (unrec !== null && Math.abs(unrec) > UNRECORDED_EPS);
@@ -130,6 +131,12 @@ function NozzleRow({
       </Row>
       <ReadingLine testID={`${id}-open`} label="Opening totaliser" r={opening} missing="—" />
       <ReadingLine testID={`${id}-close`} label="Closing totaliser" r={closing} missing={closed ? '—' : 'shift still open'} />
+      {n.meter_reset ? (
+        <T variant="small" color={t.danger} testID={`${id}-meter-reset`}>
+          Meter went backwards: reset or replaced, or a reading is wrong. Litres unknown; check the pump and record its
+          reading.
+        </T>
+      ) : null}
       <KV k="By meter" v={formatLitres(n.meter_volume_l, 2)} />
       <KV k={`Recorded (${formatNumber(n.tx_count)} sales)`} v={formatLitres(n.recorded_volume_l, 2)} />
       <KV
@@ -151,6 +158,7 @@ export function ShiftSummary({ shift, testID = 'shift-summary' }: { shift: Shift
   const { totals, nozzles, cash_difference } = shift.summary;
   const closed = shift.status === 'closed';
   const unrec = hasUnrecorded(totals.unrecorded_l);
+  const resets = totals.meter_resets ?? 0;
   const cash = cashDiffStyle(t, cash_difference);
   const sorted = [...nozzles].sort((a, b) => a.pump_no - b.pump_no || a.nozzle_no - b.nozzle_no);
   const byNozzle = (rs: ShiftReading[] | undefined) => new Map((rs ?? []).map((r) => [`${r.pump_no}-${r.nozzle_no}`, r]));
@@ -199,8 +207,14 @@ export function ShiftSummary({ shift, testID = 'shift-summary' }: { shift: Shift
           testID="shift-unrecorded-l"
           label="Unrecorded"
           value={formatLitres(totals.unrecorded_l, 1)}
-          color={unrec ? t.danger : t.success}
-          sub={unrec ? 'dispensed without a sale' : 'all fuel recorded'}
+          color={unrec || resets ? t.danger : t.success}
+          sub={
+            resets
+              ? `${unrec ? 'dispensed without a sale' : 'none found'}; ${resets} ${resets === 1 ? 'meter' : 'meters'} went backwards, not counted`
+              : unrec
+                ? 'dispensed without a sale'
+                : 'all fuel recorded'
+          }
         />
         <StatTile testID="shift-amount" label="Sales" value={formatZmw(totals.recorded_amount)} sub={`${formatNumber(totals.tx_count)} sales, all payment types`} />
       </Row>

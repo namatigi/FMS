@@ -265,8 +265,15 @@ describe('pages with MSW mocks', () => {
   it('receipt tiles count every matching receipt, not just the page shown', async () => {
     await loginAs('zra@zra.local');
     const full = (await api.receipts({})) as { items: unknown[] };
+    const cursors: (string | null)[] = [];
     server.use(
-      http.get('*/api/v1/fiscal/receipts', () => HttpResponse.json({ items: full.items.slice(0, 2), next_cursor: 'more' })),
+      http.get('*/api/v1/fiscal/receipts', ({ request }) => {
+        const cursor = new URL(request.url).searchParams.get('cursor');
+        cursors.push(cursor);
+        return cursor
+          ? HttpResponse.json({ items: full.items.slice(2, 3), next_cursor: null })
+          : HttpResponse.json({ items: full.items.slice(0, 2), next_cursor: 'more' });
+      }),
       http.get('*/api/v1/fiscal/receipts/summary', () => HttpResponse.json({ total: 45729, pending: 3, signed: 45338, printed: 388, failed: 0 })),
     );
     try {
@@ -275,7 +282,14 @@ describe('pages with MSW mocks', () => {
       expect(screen.getByText('45,726')).toBeInTheDocument(); // signed + printed
       const pendingTile = screen.getAllByText('Pending').find((el) => el.classList.contains('kpi-label'))!;
       expect(pendingTile.parentElement).toHaveTextContent('Pending3');
-      expect(await screen.findByTestId('receipts-shown')).toHaveTextContent('Showing the newest 2 of 45,729 receipts');
+      expect(await screen.findByTestId('receipts-shown')).toHaveTextContent('Receipts 1–2 of 45,729, newest first');
+      // the next page asks the API with the cursor it was given
+      const user = userEvent.setup();
+      await user.click(screen.getByRole('button', { name: 'Next →' }));
+      expect(await screen.findByTestId('receipts-shown')).toHaveTextContent('Receipts 101–101 of 45,729');
+      expect(cursors).toContain('more');
+      expect(screen.getByRole('button', { name: 'Next →' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: '← Previous' })).toBeEnabled();
     } finally {
       server.resetHandlers();
     }

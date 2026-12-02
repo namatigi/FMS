@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -75,6 +76,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/analytics/v1/openapi.json",
     )
     app.state.settings = settings
+    origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
+    any_origin = settings.cors_origins in ("", "*")
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[] if any_origin else origins,
+        allow_origin_regex=".*" if any_origin else None,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "X-Request-Id"],
+        max_age=600,
+    )
     app.state.forecast_cache = TTLCache(settings.forecast_cache_ttl_s)
     app.state.pricing_config = load_pricing_config(settings.pricing_config)
 

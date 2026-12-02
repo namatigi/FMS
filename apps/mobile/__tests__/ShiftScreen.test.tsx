@@ -591,3 +591,21 @@ describe('manual shift readings', () => {
     expect(manualReadings(refs, { '1-1': 'abc' }).errors['1-1']).toMatch(/Enter the litres/);
   });
 });
+
+describe('ShiftSummary meters that went backwards', () => {
+  it('flags the nozzle and says the totals leave it out, instead of "all fuel recorded"', async () => {
+    const reset = { pump_no: 2, nozzle_no: 1, product_code: 'PETROL', meter_volume_l: null, recorded_volume_l: 40, recorded_amount: 1274, tx_count: 2, unrecorded_l: null, meter_reset: true };
+    const s = shift({
+      summary: {
+        ...shift().summary,
+        nozzles: [shift().summary.nozzles[1], reset],
+        totals: { meter_volume_l: 100, recorded_volume_l: 140, recorded_amount: 4519, tx_count: 6, unrecorded_l: 0, meter_resets: 1 },
+      },
+    });
+    await render(<SettingsProvider initial={{}}><ShiftSummary shift={s} /></SettingsProvider>);
+    expect(screen.getByTestId('shift-nozzle-2-1-meter-reset')).toHaveTextContent(/Meter went backwards/);
+    const total = screen.getAllByTestId('shift-unrecorded-l')[0];
+    expect(total).toHaveTextContent(/1 meter went backwards, not counted/);
+    expect(total).not.toHaveTextContent(/all fuel recorded/);
+  });
+});

@@ -104,6 +104,32 @@ def test_shift_open_close_with_meter_vs_recorded(core_client, T, db):
     )
 
 
+def test_a_meter_that_went_backwards_is_flagged_not_netted(core_client, T, db):
+    """A lower closing totaliser means a reset or replaced meter: its litres are unknown and must not
+    cancel another nozzle's unrecorded fuel in the shift totals."""
+    opening = [
+        {"pump_no": 1, "nozzle_no": 1, "total_volume_l": 1000.0},
+        {"pump_no": 1, "nozzle_no": 2, "total_volume_l": 5000.0},
+    ]
+    r = send(core_client, T["op"], "POST", f"/api/v1/stations/{ST['LUS']}/shifts", {"readings": opening})
+    assert r.status_code == 201, r.content
+    sid = r.json()["id"]
+    closing = [
+        {"pump_no": 1, "nozzle_no": 1, "total_volume_l": 1080.0},  # 80 L by meter, no sales: 80 L unrecorded
+        {"pump_no": 1, "nozzle_no": 2, "total_volume_l": 200.0},  # went backwards: reset or replaced
+    ]
+    body = {"readings": closing, "cash_declared": 0, "notes": "meter on 1/2 replaced", "approval": BY_PASSWORD}
+    r = send(core_client, T["op"], "POST", f"/api/v1/shifts/{sid}/close", body)
+    assert r.status_code == 200, r.content
+    summary = r.json()["summary"]
+    by = {(n["pump_no"], n["nozzle_no"]): n for n in summary["nozzles"]}
+    assert by[(1, 1)]["unrecorded_l"] == 80 and by[(1, 1)]["meter_reset"] is False
+    assert by[(1, 2)]["meter_reset"] is True
+    assert by[(1, 2)]["meter_volume_l"] is None and by[(1, 2)]["unrecorded_l"] is None
+    assert summary["totals"]["meter_resets"] == 1
+    assert summary["totals"]["unrecorded_l"] >= 80, "the reset nozzle does not cancel the 80 L"
+
+
 def test_shifts_are_scoped(core_client, T):
     erb = token_for("erb@erb.local")
     assert send(core_client, erb, "POST", f"/api/v1/stations/{ST['LUS']}/shifts", {}).status_code == 403

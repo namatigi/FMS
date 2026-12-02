@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Alert as RNAlert, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { showAlert } from '../lib/dialog';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError, errorMessage } from '../api/client';
 import { biometricAvailable, biometricPrompt, useAuth } from '../auth/AuthProvider';
@@ -21,7 +22,7 @@ export default function LoginScreen() {
   const offerBiometric = async () => {
     if (settings.biometricOffered || !(await biometricAvailable())) return;
     update({ biometricOffered: true });
-    RNAlert.alert('Use biometric unlock?', 'Next time, open the app with your fingerprint or face instead of your password.', [
+    showAlert('Use biometric unlock?', 'Next time, open the app with your fingerprint or face instead of your password.', [
       { text: 'Not now', style: 'cancel' },
       {
         text: 'Enable',

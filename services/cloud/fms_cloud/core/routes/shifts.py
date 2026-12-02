@@ -88,6 +88,10 @@ class ShiftsQuery(Schema):
     to: IsoDate | None = None
 
 
+# Totaliser drop treated as a meter reset (rounding of reported totalisers is far smaller).
+METER_RESET_EPS_L = 0.5
+
+
 def _take_readings(c: Conn, shift_id: int, station_id: str, kind: str, manual: list[Reading] | None) -> None:
     """Store one reading per nozzle: the operator's value where given, else the latest-sale totaliser."""
     by_key = {(r.pump_no, r.nozzle_no): r for r in (manual or [])}
@@ -158,7 +162,7 @@ def shift_detail(db: Conn, shift_id: int) -> dict[str, Any] | None:
                 current[(p["pump_no"], n["nozzle_no"])] = n
 
     nozzles = []
-    tot = {"meter_volume_l": 0.0, "recorded_volume_l": 0.0, "recorded_amount": 0.0, "tx_count": 0, "unrecorded_l": 0.0}
+    tot = {"meter_volume_l": 0.0, "recorded_volume_l": 0.0, "recorded_amount": 0.0, "tx_count": 0, "unrecorded_l": 0.0, "meter_resets": 0}
     for key in sorted(set(opening) | set(closing) | set(by_sale)):
         o, cl, sale = opening.get(key), closing.get(key), by_sale.get(key)
         end = cl["total_volume_l"] if cl else (current.get(key) or {}).get("total_volume_l")
@@ -166,6 +170,12 @@ def shift_detail(db: Conn, shift_id: int) -> dict[str, Any] | None:
         rec_v = round_(sale["volume_l"]) if sale else 0
         rec_a = round_(sale["amount"], 2) if sale else 0
         txc = sale["tx_count"] if sale else 0
+        # A totaliser never runs backwards: a lower reading means the meter was reset or replaced (or
+        # a reading is wrong). Its litres are unknown, and left out of the totals so they cannot
+        # cancel another nozzle's unrecorded fuel.
+        meter_reset = meter is not None and meter < -METER_RESET_EPS_L
+        if meter_reset:
+            meter = None
         unrec = round_(meter - rec_v) if meter is not None else None
         nozzles.append(
             {
@@ -177,6 +187,7 @@ def shift_detail(db: Conn, shift_id: int) -> dict[str, Any] | None:
                 "recorded_amount": rec_a,
                 "tx_count": txc,
                 "unrecorded_l": unrec,
+                "meter_reset": meter_reset,
             }
         )
         tot["meter_volume_l"] += meter or 0
@@ -184,7 +195,8 @@ def shift_detail(db: Conn, shift_id: int) -> dict[str, Any] | None:
         tot["recorded_amount"] += rec_a
         tot["tx_count"] += txc
         tot["unrecorded_l"] += unrec or 0
-    totals = {k: (v if k == "tx_count" else round_(v, 2 if k == "recorded_amount" else 3)) for k, v in tot.items()}
+        tot["meter_resets"] += int(meter_reset)
+    totals = {k: (v if k in ("tx_count", "meter_resets") else round_(v, 2 if k == "recorded_amount" else 3)) for k, v in tot.items()}
     pay = payments(s["cash_declared"], s["mobile_money_declared"], s["card_declared"], totals["recorded_amount"])
     # Sales tagged by payment type during the shift (migration 011): a guide for the declaration.
     pay["tagged"] = {
