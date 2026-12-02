@@ -72,6 +72,25 @@ export async function drain(sim: PtsControllerSim, opts: UploaderOptions): Promi
   return out;
 }
 
+/**
+ * Wait `ms`, or until `signal` aborts. The abort listener is removed when the timer fires: the run
+ * loop sleeps on one shared signal, and leftover listeners would grow with every upload.
+ */
+export function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise<void>((res) => {
+    if (ms <= 0 || signal.aborted) return res();
+    const onAbort = () => {
+      clearTimeout(t);
+      res();
+    };
+    const t = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      res();
+    }, ms);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 export interface RunningSim {
   stop(): Promise<void>;
   sims: PtsControllerSim[];
@@ -87,11 +106,7 @@ export function runSimulators(
 ): RunningSim & { done: Promise<void> } {
   let stopped = false;
   const abort = new AbortController();
-  const sleep = (ms: number) => new Promise<void>((res) => {
-    if (ms <= 0 || abort.signal.aborted) return res();
-    const t = setTimeout(res, ms);
-    abort.signal.addEventListener('abort', () => { clearTimeout(t); res(); }, { once: true });
-  });
+  const sleep = (ms: number) => abortableSleep(ms, abort.signal);
   const timers: NodeJS.Timeout[] = [];
   const loops: Promise<void>[] = [];
   for (const e of entries) {
