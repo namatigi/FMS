@@ -127,6 +127,19 @@ export interface SimStats {
   packetsResent: number;
 }
 
+/**
+ * What a real controller keeps across a power cycle: pump transaction numbers, non-resettable
+ * nozzle totalisers, the tanks' contents and the grade prices. Saved by the CLI (--state-file) so a
+ * restarted simulator continues where it stopped instead of jumping totalisers and tank levels.
+ */
+export interface ControllerSnapshot {
+  pts_id: string;
+  saved_at: string;
+  prices: Array<{ grade_id: number; price: number }>;
+  pumps: Array<{ no: number; next_transaction_no: number; nozzles: Array<{ no: number; total_volume: number; total_amount: number }> }>;
+  tanks: Array<{ no: number; volume: number; water_mm: number; temperature: number }>;
+}
+
 export const DEFAULT_GRADES: SimFuelGrade[] = [
   { id: 1, name: 'Unleaded Petrol', price: 31.85 },
   { id: 2, name: 'Diesel LSD', price: 29.95 },
@@ -239,6 +252,51 @@ export class PtsControllerSim {
   /** Current tank volumes (for test assertions). */
   tankVolumes(): Array<{ tankNo: number; volume: number }> {
     return this.tanks.map((t) => ({ tankNo: t.cfg.no, volume: round(t.volume) }));
+  }
+
+  /** The state a controller keeps across a restart (see ControllerSnapshot). */
+  snapshot(at = Date.now()): ControllerSnapshot {
+    return {
+      pts_id: this.ptsId,
+      saved_at: new Date(at).toISOString(),
+      prices: this.grades.map((g) => ({ grade_id: g.id, price: g.price })),
+      pumps: this.pumps.map((p) => ({
+        no: p.no,
+        next_transaction_no: p.nextTransactionNo,
+        nozzles: p.nozzles.map((n) => ({ no: n.no, total_volume: n.totalVolume, total_amount: n.totalAmount })),
+      })),
+      tanks: this.tanks.map((t) => ({ no: t.cfg.no, volume: t.volume, water_mm: t.waterMm, temperature: t.temperature })),
+    };
+  }
+
+  /**
+   * Continue from a saved snapshot. Pumps, nozzles, tanks and grades are matched by number; anything
+   * the snapshot does not know (a station layout that changed) keeps its fresh values.
+   */
+  restore(s: ControllerSnapshot): void {
+    for (const sp of s.prices ?? []) {
+      const g = this.grades.find((x) => x.id === sp.grade_id);
+      if (g && Number.isFinite(sp.price)) g.price = sp.price;
+    }
+    for (const sp of s.pumps ?? []) {
+      const pump = this.pumps.find((p) => p.no === sp.no);
+      if (!pump) continue;
+      if (Number.isInteger(sp.next_transaction_no) && sp.next_transaction_no > 0) pump.nextTransactionNo = sp.next_transaction_no;
+      for (const sn of sp.nozzles ?? []) {
+        const n = pump.nozzles.find((x) => x.no === sn.no);
+        if (n && Number.isFinite(sn.total_volume) && Number.isFinite(sn.total_amount)) {
+          n.totalVolume = sn.total_volume;
+          n.totalAmount = sn.total_amount;
+        }
+      }
+    }
+    for (const st of s.tanks ?? []) {
+      const t = this.tanks.find((x) => x.cfg.no === st.no);
+      if (!t || !Number.isFinite(st.volume)) continue;
+      t.volume = Math.min(Math.max(st.volume, 0), t.cfg.capacityL);
+      if (Number.isFinite(st.water_mm)) t.waterMm = st.water_mm;
+      if (Number.isFinite(st.temperature)) t.temperature = st.temperature;
+    }
   }
 
   /** Change grade prices (applied to subsequent transactions), as if the server sent a price update. */
