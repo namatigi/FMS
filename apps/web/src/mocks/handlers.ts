@@ -435,6 +435,15 @@ export const handlers = [
       .slice(0, 500);
     return HttpResponse.json({ items, next_cursor: null });
   })),
+  http.get(`${A}/fiscal/receipts/summary`, guard(['zra_auditor', 'platform_admin', 'owner', 'manager', 'operator'], ({ url, user }) => {
+    const sid = url.searchParams.get('station_id');
+    const status = url.searchParams.get('status');
+    const st = (user.role === 'zra_auditor' ? STATIONS : visibleStations(user)).filter((s) => !sid || s.id === sid);
+    const all = st.flatMap((s) => receiptsFor(s.id))
+      .filter((r) => inRange(r.tx_ended_at, url.searchParams.get('from'), url.searchParams.get('to')) && (!status || r.status === status));
+    const n = (x: string) => all.filter((r) => r.status === x).length;
+    return HttpResponse.json({ total: all.length, pending: n('pending'), signed: n('signed'), printed: n('printed'), failed: n('failed') });
+  })),
   http.post(`${A}/fiscal/receipts/:id/reprint`, guard(['platform_admin', 'owner', 'manager', 'operator'], () =>
     HttpResponse.json({ command_id: `cmd-${Date.now()}`, status: 'queued', requested_at: new Date().toISOString() }))),
 

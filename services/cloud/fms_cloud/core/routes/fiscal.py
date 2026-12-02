@@ -38,13 +38,8 @@ class ReceiptsQuery(Schema):
     cursor: str | None = None
 
 
-@router.get("/fiscal/receipts", summary="ZRA Smart Invoice fiscal receipts, newest first")
-def list_receipts(request: HttpRequest, q: Query[ReceiptsQuery]):
-    pr = require_user(request, RECEIPT_READERS)
-    db = ro()
-    if q.station_id:
-        assert_station_in_scope(db, pr, q.station_id)
-    p = Params()
+def _receipt_filters(pr, q: ReceiptsQuery, p: Params) -> list[str]:
+    """WHERE conditions (receipts `f`, stations `s`) shared by the list and its summary."""
     where = [station_scope(pr, p)]
     if q.station_id:
         where.append(f"f.station_id = {p.add(q.station_id)}")
@@ -58,6 +53,41 @@ def list_receipts(request: HttpRequest, q: Query[ReceiptsQuery]):
         where.append(f"f.tx_ended_at >= {p.add(q.from_)}::timestamptz")
     if q.to:
         where.append(f"f.tx_ended_at < {p.add(q.to)}::timestamptz")
+    return where
+
+
+@router.get("/fiscal/receipts/summary", summary="Receipt counts by status for the same filters as the list")
+def receipts_summary(request: HttpRequest, q: Query[ReceiptsQuery]):
+    """{total, pending, signed, printed, failed} over every receipt the filters match (the list
+    itself is paged, so its rows cannot be counted for totals). limit and cursor are ignored."""
+    pr = require_user(request, RECEIPT_READERS)
+    db = ro()
+    if q.station_id:
+        assert_station_in_scope(db, pr, q.station_id)
+    p = Params()
+    where = _receipt_filters(pr, q, p)
+    row = db.one(
+        f"""SELECT count(*)::int AS total,
+                   count(*) FILTER (WHERE f.status = 'pending')::int AS pending,
+                   count(*) FILTER (WHERE f.status = 'signed')::int AS signed,
+                   count(*) FILTER (WHERE f.status = 'printed')::int AS printed,
+                   count(*) FILTER (WHERE f.status = 'failed')::int AS failed
+              FROM fms.fiscal_receipts f
+              JOIN fms.stations s ON s.id = f.station_id
+             WHERE {" AND ".join(where)}""",
+        p.values,
+    )
+    return row
+
+
+@router.get("/fiscal/receipts", summary="ZRA Smart Invoice fiscal receipts, newest first")
+def list_receipts(request: HttpRequest, q: Query[ReceiptsQuery]):
+    pr = require_user(request, RECEIPT_READERS)
+    db = ro()
+    if q.station_id:
+        assert_station_in_scope(db, pr, q.station_id)
+    p = Params()
+    where = _receipt_filters(pr, q, p)
     kc = keyset_cursor(q.cursor, p, "(f.tx_ended_at, f.id)")
     if kc:
         where.append(kc)

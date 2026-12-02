@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/endpoints';
 import { asItems } from '../../api/client';
-import { formatDateTime, formatLitres, formatZMW, lusakaDate, lusakaDayEndISO, lusakaDayStartISO } from '../../lib/format';
+import { formatDateTime, formatLitres, formatNumber, formatZMW, lusakaDate, lusakaDayEndISO, lusakaDayStartISO } from '../../lib/format';
 import { downloadBlob, toCsv } from '../../lib/csv';
 import { productLabel, type FiscalReceipt, type ReprintStatus } from '../../types';
 import { Badge, Card, DateRange, Field, FiscalBadge, Kpi, PageHeader, QueryView } from '../../components/ui';
@@ -48,11 +48,14 @@ export default function Receipts() {
     },
   });
   const open = openId == null ? null : (q.data ?? []).find((r) => r.id === openId) ?? null;
-  const counts = useMemo(() => {
-    const c: Record<string, number> = {};
-    (q.data ?? []).forEach((r) => (c[r.status] = (c[r.status] ?? 0) + 1));
-    return c;
-  }, [q.data]);
+  // The list is paged (newest first), so the tiles count every matching receipt on the server.
+  const summary = useQuery({
+    queryKey: ['fiscal', 'summary', station, status, range],
+    queryFn: () =>
+      api.receiptsSummary({ station_id: station || undefined, status: status || undefined, from: lusakaDayStartISO(range.from), to: lusakaDayEndISO(range.to) }),
+    placeholderData: (p) => p,
+  });
+  const totals = summary.data;
   return (
     <>
       <PageHeader title="Fiscal receipts" subtitle="ZRA Smart Invoice (VSDC) signing status for every sale" />
@@ -76,13 +79,19 @@ export default function Receipts() {
             Export CSV
           </button>
         </div>
-        {q.data && (
+        {totals && (
           <div className="kpi-grid kpi-grid-4">
-            <Kpi label="Receipts" value={q.data.length} />
-            <Kpi label="Signed / printed" value={(counts.signed ?? 0) + (counts.printed ?? 0)} tone="good" />
-            <Kpi label="Pending" value={counts.pending ?? 0} tone={counts.pending ? 'warn' : 'good'} />
-            <Kpi label="Failed" value={counts.failed ?? 0} tone={counts.failed ? 'bad' : 'good'} />
+            <Kpi label="Receipts" value={formatNumber(totals.total)} />
+            <Kpi label="Signed / printed" value={formatNumber(totals.signed + totals.printed)} tone="good" />
+            <Kpi label="Pending" value={formatNumber(totals.pending)} tone={totals.pending ? 'warn' : 'good'} />
+            <Kpi label="Failed" value={formatNumber(totals.failed)} tone={totals.failed ? 'bad' : 'good'} />
           </div>
+        )}
+        {totals && q.data && totals.total > q.data.length && (
+          <p className="muted" data-testid="receipts-shown">
+            Showing the newest {formatNumber(q.data.length)} of {formatNumber(totals.total)} receipts. Narrow the dates, station or status to
+            see others; Export CSV saves the receipts shown.
+          </p>
         )}
         <QueryView q={q} isEmpty={() => false}>
           {(rows) => (

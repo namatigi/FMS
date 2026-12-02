@@ -139,7 +139,8 @@ the nozzle's latest sale (`source: auto`). At most one shift is open per station
 
 ### Fiscal
 
-`GET /fiscal/receipts?station_id=&status=&from=&to=`
+- `GET /fiscal/receipts?station_id=&status=&from=&to=&pump_no=&pts_transaction_no=&limit=&cursor=` returns a page of receipts, newest first (`limit` 100 by default, 500 at most).
+- `GET /fiscal/receipts/summary` takes the same filters and returns `{total, pending, signed, printed, failed}` counted over every matching receipt in the caller's scope (`limit` and `cursor` are ignored). Use it for totals: counting a page undercounts.
 
 ### Regulator (roles: erb_national, erb_provincial, platform_admin), base `/api/v1/regulator`
 

@@ -143,3 +143,36 @@ def test_staff_set_how_the_next_sale_on_a_pump_is_paid(core_client, T, db):
     assert (
         send(core_client, T["op"], "PUT", f"/api/v1/stations/{ST['COP']}/pumps/1/next-payment", {"payment_type": "card"}).status_code == 404
     )
+
+
+def test_summary_counts_every_matching_receipt_not_just_the_page(core_client, T, db):
+    """The receipts list is paged; GET /fiscal/receipts/summary counts all receipts the same filters match."""
+    by_status = {r["status"]: r["n"] for r in db.query("SELECT status, count(*)::int AS n FROM fms.fiscal_receipts GROUP BY status")}
+    total = sum(by_status.values())
+    assert total > 2, "the seed has receipts to count"
+
+    page = get(core_client, T["zra"], "/api/v1/fiscal/receipts?limit=2").json()
+    assert len(page["items"]) == 2
+    s = get(core_client, T["zra"], "/api/v1/fiscal/receipts/summary?limit=2&cursor=ignored").json()
+    assert s == {
+        "total": total,
+        "pending": by_status.get("pending", 0),
+        "signed": by_status.get("signed", 0),
+        "printed": by_status.get("printed", 0),
+        "failed": by_status.get("failed", 0),
+    }, "limit and cursor do not cut the counts"
+
+    # the same filters as the list: status and station
+    signed = get(core_client, T["zra"], "/api/v1/fiscal/receipts/summary?status=signed").json()
+    assert signed["total"] == signed["signed"] == by_status.get("signed", 0)
+    lus = db.scalar("SELECT count(*)::int FROM fms.fiscal_receipts WHERE station_id = $1", [ST["LUS"]])
+    assert get(core_client, T["owner"], f"/api/v1/fiscal/receipts/summary?station_id={ST['LUS']}").json()["total"] == lus
+
+
+def test_summary_follows_the_callers_scope(core_client, T, db):
+    own = db.scalar(
+        """SELECT count(*)::int FROM fms.fiscal_receipts f JOIN fms.stations s ON s.id = f.station_id
+            WHERE s.company_id = (SELECT company_id FROM fms.users WHERE email = 'owner@zambezi.local')"""
+    )
+    assert get(core_client, T["owner"], "/api/v1/fiscal/receipts/summary").json()["total"] == own, "an owner counts only their company"
+    assert get(core_client, T["manager"], f"/api/v1/fiscal/receipts/summary?station_id={ST['COP']}").status_code == 404
