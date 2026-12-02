@@ -77,3 +77,17 @@ test('reply and signatures', () => {
   assert.ok(!verifyPtsSignature('s3cret', body, undefined));
   assert.match(signWebhook('k', '{}', 1700000000), /^t=1700000000,v1=[0-9a-f]{64}$/);
 });
+
+test('a tank alarm reported by the probe is the tank alert (merges with the measurement flag)', () => {
+  const r = normalizeJsonPtsPacket('PTS-1', {
+    Id: 4, Type: 'UploadAlertRecord', Data: { DateTime: '2026-11-27T10:00:00', DeviceType: 'Probe', DeviceNumber: 2, Type: 'HighWater' },
+  });
+  assert.equal(r?.kind, 'alert');
+  const a = r!.data as { device_type: string; device_no: number | null };
+  assert.equal(a.device_type, 'tank');
+  assert.equal(a.device_no, 2);
+  const own = normalizeJsonPtsPacket('PTS-1', {
+    Id: 5, Type: 'UploadAlertRecord', Data: { DateTime: '2026-11-27T10:00:00', DeviceType: 'Probe', DeviceNumber: 2, Type: 'ProbeError' },
+  });
+  assert.equal((own!.data as { device_type: string }).device_type, 'probe', "a probe's own fault stays a probe alert");
+});

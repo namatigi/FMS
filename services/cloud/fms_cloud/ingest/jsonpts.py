@@ -231,6 +231,11 @@ def normalize_jsonpts_packet(pts_id: str, p: dict[str, Any], tz: str = "+02:00")
     if t == "UploadAlertRecord":
         code = text(pick(d, "Type", "Code", "AlertType")) or "Unknown"
         device_type = (text(pick(d, "DeviceType")) or "controller").lower()
+        if device_type == "probe" and code in ALARM_SEVERITY:
+            # A tank alarm reported by the tank's probe is also a flag on the tank measurement, from
+            # which alarms_to_alerts raises a 'tank' alert. As 'tank', the alerts dedupe key merges the
+            # two. Assumes probe N measures tank N (VERIFY against the jsonPTS specification).
+            device_type = "tank"
         sev = ALARM_SEVERITY.get(code) or ("warning" if _OFFLINE_OR_ERROR.search(code) else "info")
         return {
             "kind": "alert",

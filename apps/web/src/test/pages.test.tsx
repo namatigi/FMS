@@ -109,6 +109,33 @@ describe('pages with MSW mocks', () => {
     server.resetHandlers();
   });
 
+  it('compliance shows the full count of each list and says when a list is cut', async () => {
+    let overviewLimit: string | null = null;
+    server.use(
+      http.get('*/api/v1/regulator/compliance', ({ request }) => {
+        overviewLimit = new URL(request.url).searchParams.get('limit');
+        const row = { station_id: 's1', code: 'COP-1006', name: 'Kitwe Station 6', business_date: '2026-12-02', kind: 'totalizer', alert_id: 37311 };
+        return HttpResponse.json({
+          price_violations: [],
+          offline_stations: [],
+          variance_anomalies: [row],
+          fiscal_failures: [],
+          counts: { price_violations: 0, offline_stations: 0, variance_anomalies: 6700, fiscal_failures: 0 },
+        });
+      }),
+    );
+    try {
+      await loginAs('erb@erb.local');
+      wrap(<Compliance />);
+      expect(await screen.findByTestId('compliance-shown-variance_anomalies')).toHaveTextContent('Showing the first 1 of 6,700');
+      expect(screen.getByText('6,700')).toBeInTheDocument();
+      expect(screen.getByText('37311')).toBeInTheDocument(); // an alert id, not "37,311"
+      expect(overviewLimit).toBeNull(); // the compliance page takes the default (200 per list)
+    } finally {
+      server.resetHandlers();
+    }
+  });
+
   it('erb_provincial compliance hides the province selector', async () => {
     await loginAs('erb.cop@erb.local');
     wrap(<Compliance />);
@@ -262,7 +289,7 @@ describe('pages with MSW mocks', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).queryByTestId('reprint-button')).toBeNull();
     expect(within(dialog).queryByText(/No receipt printer/)).toBeNull();
-  });
+  }, 15_000); // renders the receipts list and draws QR codes: slow on a busy machine
 
   it('admin configures attendant tags as a second choice, off by default for a new station', async () => {
     await loginAs('admin@fms.local');

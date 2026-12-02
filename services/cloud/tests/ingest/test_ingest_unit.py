@@ -242,3 +242,26 @@ def test_reply_and_signatures():
     import re
 
     assert re.fullmatch(r"t=1700000000,v1=[0-9a-f]{64}", sign_webhook("k", "{}", 1700000000))
+
+
+def test_a_probe_tank_alarm_is_the_tank_alert():
+    """A tank alarm reported by the tank's probe maps to the tank, so it merges with the alert raised
+    from the same alarm flag on the tank measurement (one alert, one notification)."""
+    probe = normalize_jsonpts_packet(
+        PTS,
+        {
+            "Id": 4,
+            "Type": "UploadAlertRecord",
+            "Data": {"DateTime": "2026-11-27T10:00:00", "DeviceType": "Probe", "DeviceNumber": 2, "Type": "HighWater"},
+        },
+    )
+    assert probe and probe["data"]["device_type"] == "tank" and probe["data"]["device_no"] == 2
+    other = normalize_jsonpts_packet(
+        PTS,
+        {
+            "Id": 5,
+            "Type": "UploadAlertRecord",
+            "Data": {"DateTime": "2026-11-27T10:00:00", "DeviceType": "Probe", "DeviceNumber": 2, "Type": "ProbeError"},
+        },
+    )
+    assert other and other["data"]["device_type"] == "probe", "a probe's own fault stays a probe alert"

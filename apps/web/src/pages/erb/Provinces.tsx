@@ -3,7 +3,7 @@ import { Link, Navigate, useParams } from 'react-router-dom';
 import { api } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
 import { formatDate, formatDays, formatLitres, formatLitresCompact, formatNumber, formatPct, formatZMW, num } from '../../lib/format';
-import { PRODUCT_CODES, productLabel, provinceName, type RegProvince, type RegProvinceStation } from '../../types';
+import { complianceCount, PRODUCT_CODES, productLabel, provinceName, type ComplianceList, type RegProvince, type RegProvinceStation } from '../../types';
 import { Card, ConnectivityBadge, Empty, FillBar, Freshness, Kpi, PageHeader, QueryView, RiskBadge, riskTone } from '../../components/ui';
 import { DataTable } from '../../components/DataTable';
 import ProvinceMap, { provinceRisk } from '../../components/ProvinceMap';
@@ -68,7 +68,7 @@ export function ProvinceDetail() {
   const provinces = useQuery({ queryKey: ['regulator', 'provinces'], queryFn: api.regProvinces, refetchInterval: 60_000 });
   const overview = useQuery({ queryKey: ['regulator', 'overview', String(pid)], queryFn: () => api.regOverview(scope), refetchInterval: 60_000 });
   const stations = useQuery({ queryKey: ['regulator', 'province', pid], queryFn: () => api.regProvinceStations(pid), refetchInterval: 60_000 });
-  const comp = useQuery({ queryKey: ['regulator', 'compliance', String(pid)], queryFn: () => api.regCompliance(scope), refetchInterval: 120_000 });
+  const comp = useQuery({ queryKey: ['regulator', 'compliance', String(pid)], queryFn: () => api.regCompliance({ ...scope, limit: 0 }), refetchInterval: 120_000 });
   const so = useQuery({ queryKey: ['analytics', 'stockout', String(pid), ''], queryFn: () => api.stockout(scope), retry: 1 });
   const sales = useQuery({ queryKey: ['regulator', 'sales', pid, 7], queryFn: () => api.regSalesDaily({ province_id: pid, from: daysAgo(7) }) });
   if (user?.role === 'erb_provincial' && user.province_id !== pid) return <Navigate to={`/erb/provinces/${user.province_id}`} replace />;
@@ -76,7 +76,8 @@ export function ProvinceDetail() {
   const o = overview.data;
   const c = comp.data;
   const highRisk = (so.data ?? []).filter((r) => r.risk === 'high').length;
-  const issues = c ? c.price_violations.length + c.offline_stations.length + c.variance_anomalies.length + c.fiscal_failures.length : null;
+  const n = (list: ComplianceList) => (c ? complianceCount(c, list) : 0);
+  const issues = c ? n('price_violations') + n('offline_stations') + n('variance_anomalies') + n('fiscal_failures') : null;
   const products = PRODUCT_CODES.filter((pc) => (stations.data ?? []).some((s) => s.stock?.some((x) => x.product_code === pc)));
 
   // Daily sales: one row per business day, a column per product.
@@ -115,8 +116,8 @@ export function ProvinceDetail() {
         <Kpi
           label="Compliance issues"
           value={issues == null ? '…' : formatNumber(issues)}
-          sub={c ? <Link to="/erb/compliance">{c.price_violations.length} price · {c.offline_stations.length} offline · {c.variance_anomalies.length} variance · {c.fiscal_failures.length} fiscal</Link> : undefined}
-          tone={c && c.price_violations.length + c.variance_anomalies.length > 0 ? 'bad' : 'good'}
+          sub={c ? <Link to="/erb/compliance">{formatNumber(n('price_violations'))} price · {formatNumber(n('offline_stations'))} offline · {formatNumber(n('variance_anomalies'))} variance · {formatNumber(n('fiscal_failures'))} fiscal</Link> : undefined}
+          tone={c && n('price_violations') + n('variance_anomalies') > 0 ? 'bad' : 'good'}
         />
       </div>
 

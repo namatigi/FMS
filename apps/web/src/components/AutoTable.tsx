@@ -10,6 +10,8 @@ export function autoFormat(key: string, v: unknown): ReactNode {
   if (Array.isArray(v)) return v.join(', ');
   if (typeof v === 'object') return <code className="mono">{JSON.stringify(v)}</code>;
   if (key === 'product_code') return productLabel(String(v));
+  // Identifiers are labels, not quantities: no thousands separators (alert 37311, not 37,311).
+  if (/(^|_)(id|no)$/.test(key) && key !== 'province_id') return String(v);
   if (key === 'province_id') return provinceName(Number(v));
   if (key === 'connectivity') return <ConnectivityBadge value={String(v)} />;
   if (key === 'fiscal_status' || (key === 'status' && ['pending', 'signed', 'failed', 'printed'].includes(String(v)))) return <FiscalBadge value={String(v)} />;

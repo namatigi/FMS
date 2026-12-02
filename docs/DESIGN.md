@@ -200,6 +200,7 @@ The aim is no lost sale, no unfiscalised sale and no single point of failure.
 ## 12. Open items and assumptions to verify
 
 1. The **jsonPTS field names** for the upload packet types must be confirmed against Technotrade's jsonPTS specification. The adapter is tolerant, and raw packets are archived for re-processing.
+   - Also confirm that probe N measures tank N. A tank alarm (HighWater, LowProduct, …) that the controller reports as an `UploadAlertRecord` from a probe is stored as that tank's alert, so it merges with the alert raised from the same flag on the tank measurement instead of being stored and notified twice.
 2. The **ZRA Smart Invoice VSDC** endpoint paths, payload fields, tax category codes for fuel and the offline rules must be confirmed against the current ZRA VSDC specification, using ZRA sandbox credentials (TPIN, branch ID, device serial).
 3. **Fiscal printer:** confirm whether ZRA-certified fiscal printers or ESDs are required at stations, or whether VSDC-signed receipts on ESC/POS printers are enough. The printer layer is pluggable either way.
 4. **ERB data-exchange format:** the push format (webhook, SFTP or a portal) and the reporting frequency need to be agreed with ERB.
