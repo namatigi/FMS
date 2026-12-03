@@ -7,6 +7,10 @@ case "${FMS_SERVICE:-core}" in
     if [ "${RUN_MIGRATIONS:-true}" != "false" ]; then
       python manage.py fms_core_migrate
     fi
+    # First administrator of a new deployment (see fms_create_admin): does nothing once the user exists.
+    if [ -n "${FMS_ADMIN_EMAIL:-}" ]; then
+      python manage.py fms_create_admin --email "$FMS_ADMIN_EMAIL" --name "${FMS_ADMIN_NAME:-Administrator}"
+    fi
     exec gunicorn fms_cloud.wsgi -c gunicorn.conf.py
     ;;
   ingest)
