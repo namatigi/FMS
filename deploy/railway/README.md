@@ -84,7 +84,7 @@ The proxy (`deploy/railway/proxy`) has the same routes and limits as the local o
      never resets the password).
    - Add everyone else in the portal.
 7. **Check it:**
-   - `https://<domain>/nginx-health` answers `ok`;
+   - `https://<domain>/healthz` answers `ok`;
    - the portal loads at `https://<domain>/`;
    - you can sign in.
 
@@ -96,21 +96,28 @@ TZ=Africa/Lusaka
 LOG_LEVEL=info
 # 64 random characters, e.g. from: openssl rand -hex 32. Keep it secret; changing it signs everyone out.
 JWT_SECRET=<generate>
+```
+
+Shared variables don't reach a service by themselves: on each service, open **Variables** →
+**Shared Variable** and add the ones it uses (listed below).
+
+**The database and CORS settings go on each service, not here.** A shared variable that refers to
+another service (`${{Postgres.DATABASE_URL}}`) reaches the services empty, and they then try a
+database on `localhost`. Set these directly on every service that uses them (listed below):
+
+```env
 DATABASE_URL=${{Postgres.DATABASE_URL}}
 # No read replica on Railway: reads go to the same database.
 DATABASE_URL_RO=${{Postgres.DATABASE_URL}}
 CORS_ORIGINS=https://${{proxy.RAILWAY_PUBLIC_DOMAIN}}
 ```
 
-Shared variables don't reach a service by themselves: on each service, open **Variables** →
-**Shared Variable** and add the ones it uses (listed below).
-
 ### Per service
 
 **migrate**
 - Root Directory: `/`. Variable `RAILWAY_DOCKERFILE_PATH=deploy/migrate/Dockerfile`.
 - Restart policy: **Never**. Watch Paths: `db/**`.
-- Shared variables: `DATABASE_URL`.
+- Own variables: `DATABASE_URL` only.
 - Its default start runs the migrations only. **Redeploy it before the APIs whenever `db/migrations`
   changes.** For a private demo with sample data only, the start command `node db/migrate.mjs --seed`
   adds the demo stations and users. See the warning above.
@@ -119,19 +126,21 @@ Shared variables don't reach a service by themselves: on each service, open **Va
 - Root Directory: `services/cloud`. Healthcheck path: `/readyz`. Replicas: 2.
 - Watch Paths: `services/cloud/**`.
 - Shared variables: all of them.
-- Own variables: `FMS_SERVICE=core` and `PORT=8080`.
+- Own variables: `DATABASE_URL`, `DATABASE_URL_RO`, `CORS_ORIGINS` (as above), `FMS_SERVICE=core`
+  and `PORT=8080`.
 
 **ingest-api**
 - Root Directory: `services/cloud`. Healthcheck path: `/readyz`. Replicas: 2.
 - Watch Paths: `services/cloud/**`.
 - Shared variables: all of them.
-- Own variables: `FMS_SERVICE=ingest` and `PORT=8081`.
+- Own variables: `DATABASE_URL`, `DATABASE_URL_RO`, `CORS_ORIGINS`, `FMS_SERVICE=ingest` and
+  `PORT=8081`.
 
 **fiscal-worker**
 - Root Directory: `services/cloud`. No healthcheck path, since it serves no HTTP traffic.
 - Watch Paths: `services/cloud/**`.
 - Shared variables: all of them.
-- Own variables:
+- Own variables: `DATABASE_URL`, `DATABASE_URL_RO`, `CORS_ORIGINS`, and:
 
 ```env
 FMS_SERVICE=worker
@@ -154,7 +163,8 @@ SMTP_FROM=FMS Alerts <alerts@your-domain>
 - Root Directory: `services/analytics`. Healthcheck path: `/healthz`.
 - Watch Paths: `services/analytics/**`.
 - Shared variables: all of them.
-- Own variables: `PORT=8090` and `FORWARDED_ALLOW_IPS=*`. Only the proxy reaches analytics, and it
+- Own variables: `DATABASE_URL`, `DATABASE_URL_RO`, `CORS_ORIGINS`, `PORT=8090` and
+  `FORWARDED_ALLOW_IPS=*`. Only the proxy reaches analytics, and it
   sets the forwarded headers.
 
 **web**
@@ -163,7 +173,8 @@ SMTP_FROM=FMS Alerts <alerts@your-domain>
   through the proxy.
 
 **proxy**
-- Root Directory: `deploy/railway/proxy`. Healthcheck path: `/nginx-health`.
+- Root Directory: `deploy/railway/proxy`. Healthcheck path: `/healthz` (Railway refuses paths with
+  a hyphen, such as `/nginx-health`).
 - Watch Paths: `deploy/railway/proxy/**`.
 - Public domain, target port 8080.
 - No variables, unless the services have different names. If Railway sets `PORT` on this service,
@@ -182,14 +193,20 @@ SMTP_FROM=FMS Alerts <alerts@your-domain>
 - **Rolling back:** redeploy an earlier deployment from the service's Deployments list. Migrations
   are not rolled back, so a rollback across a schema change needs care.
 
-## Not verified on Railway itself
+## Confirmed on Railway (first staging deploy, December 2026)
 
-- **Tested locally:** the proxy image was built and run against the local stack. Its routes, login,
-  per-visitor limits and visitor-address handling matched the local proxy.
-- **Not yet confirmed on a live Railway project:**
-  - that the Postgres private `DATABASE_URL` connects without extra SSL settings;
-  - that a custom start command replaces the image's entrypoint (`mock-vsdc`);
-  - which healthcheck `Host` header Railway sends. `ALLOWED_HOSTS` is left at its default (any host),
-    so healthchecks aren't refused.
-
-Check these on the first deploy.
+- Migrations and the APIs reach Postgres through the private `DATABASE_URL` with no extra SSL
+  settings.
+- `mock-vsdc` starts with the custom start command above.
+- The `/readyz` and `/healthz` healthchecks pass with `ALLOWED_HOSTS` at its default (any host).
+- Through the public domain:
+  - the portal loads;
+  - `/api` answers from core-api and `/analytics` from analytics;
+  - a wrong login is refused with 401.
+- **Two settings work differently from what the dashboard suggests** (both reflected above):
+  - shared variables that refer to another service arrive empty;
+  - healthcheck paths can't contain a hyphen.
+- **Not yet checked on Railway:** the visitor address recorded for logins. It was tested locally
+  against the same proxy image.
+- **The fiscal worker writes its log to stderr,** so Railway labels every line `ERRO`. Read the
+  message, not the label.
