@@ -12,6 +12,7 @@ This runbook covers how the National Fuel Monitoring System is packaged, run, sc
 | `pts-simulator/Dockerfile` | PTS-2 simulator image |
 | `k8s/base`, `k8s/overlays/{staging,production}`, `k8s/components/custom-metrics-hpa`, `k8s/dr` | Production Kubernetes (Kustomize, CloudNativePG) |
 | `edge/` | Station installation kit: compose, systemd, keepalived, update, commissioning |
+| `railway/` | Staging or demo deployment on Railway: public proxy image and step-by-step guide |
 | `../.github/workflows/ci.yml` | CI: tests, image build, Trivy, GHCR push, cosign |
 | `../Makefile` | `make up / down / logs / migrate / seed / test / build-images / sim / sim-fleet` |
 
@@ -155,6 +156,17 @@ kubectl -n fms wait --for=condition=Ready cluster/fms-pg --timeout=20m
 kubectl -n fms wait --for=condition=complete job/fms-migrate --timeout=15m
 kubectl -n fms rollout status deploy/core-api deploy/ingest-api deploy/fiscal-worker deploy/analytics deploy/web
 ```
+
+A new database has no users (the demo seed is dev only). Create the first platform administrator; it
+asks for the password (10 to 200 characters) twice, and everyone else is then added in the portal:
+
+```bash
+kubectl -n fms exec -it deploy/core-api -- python manage.py fms_create_admin --email you@your-domain --name "Your Name"
+```
+
+It changes nothing if that e-mail already exists. Where there is no terminal (Railway, for
+example), set `FMS_ADMIN_EMAIL`, `FMS_ADMIN_NAME` and `FMS_ADMIN_PASSWORD` on core-api instead: it
+creates the user on start, then remove the password variable.
 
 On each release:
 1. CI sets the image tags or digests in the overlay (`kustomize edit set image`).
