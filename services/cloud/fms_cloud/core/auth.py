@@ -70,8 +70,17 @@ def user_of(request: HttpRequest) -> Principal:
 
 
 def client_ip(request: HttpRequest) -> str:
-    """trustProxy: first X-Forwarded-For hop, else REMOTE_ADDR."""
+    """The visitor's address: the LAST X-Forwarded-For entry, else REMOTE_ADDR.
+
+    The API is only reached through our own proxy, and the last entry is the one that proxy added
+    from the connection it accepted. Earlier entries come from the visitor and can be anything, so
+    they must not drive rate limits, lockout records or audit logs. Our proxies either append
+    (deploy/nginx: "$proxy_add_x_forwarded_for") or replace the header with the visitor's address
+    (deploy/railway/proxy, and ingress-nginx with its defaults): the last entry is right for both.
+    """
     fwd = request.headers.get("X-Forwarded-For")
     if fwd:
-        return fwd.split(",")[0].strip()
+        last = fwd.split(",")[-1].strip()
+        if last:
+            return last
     return request.META.get("REMOTE_ADDR", "")

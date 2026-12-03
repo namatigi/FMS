@@ -308,6 +308,10 @@ Grafana dashboard: **FMS overview** (`grafana/dashboards/fms-overview.json`, pro
   - Gateway → cloud is HTTPS only.
 - [ ] **NetworkPolicies.** Default-deny is applied, and only the documented paths are allowed (`k8s/base/security/networkpolicies.yaml`). Tighten the S3 egress to the object-store CIDR.
 - [ ] **WAF.** ModSecurity with OWASP CRS is on the interactive ingress. Per-IP rate limits are on the API and ingest. The partner API also has per-client limits in core-api. All of them are counted in Postgres, so they hold across replicas.
+- [ ] **Visitor addresses reach the ingress.** The per-address limits (on the ingress, and the login and API limits in core-api) and the IP in login records and the audit log are only as good as the address the ingress sees.
+  - **The ingress must see each visitor's real address**, not one shared load-balancer or node address. Set `externalTrafficPolicy: Local` on the controller's Service, or enable the PROXY protocol on both the load balancer and the controller (`use-proxy-protocol: "true"`). Otherwise every visitor shares one address, and a few wrong passwords could block everyone's logins.
+  - **Leave `use-forwarded-headers` off** in the controller ConfigMap, unless a trusted load balancer in front sets `X-Forwarded-For`; then also set `proxy-real-ip-cidr` to that load balancer's range. With the default range (`0.0.0.0/0`) any visitor could write their own address.
+  - core-api takes the **last** `X-Forwarded-For` entry, the one the proxy directly in front of it adds. That works with the controller's default (which replaces the header) and with `compute-full-forwarded-for` (which appends).
 - [ ] **Pod security.**
   - Non-root, read-only root filesystem, all capabilities dropped and seccomp `RuntimeDefault` for every workload. The exception is web on nginx:80; switch it to `nginx-unprivileged`.
   - The namespace enforces PSA `baseline` and warns on `restricted`.
