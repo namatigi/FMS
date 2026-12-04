@@ -118,8 +118,7 @@ CORS_ORIGINS=https://${{proxy.RAILWAY_PUBLIC_DOMAIN}}
 - Root Directory: `/`. Variable `RAILWAY_DOCKERFILE_PATH=deploy/migrate/Dockerfile`.
 - Restart policy: **Never**. Watch Paths: `db/**`.
 - Own variables: `DATABASE_URL` only.
-- Its default start runs the migrations only. **Redeploy it before the APIs whenever `db/migrations`
-  changes.** For a private demo with sample data only, the start command `node db/migrate.mjs --seed`
+- Its default start runs the migrations only. For a private demo with sample data only, the start command `node db/migrate.mjs --seed`
   adds the demo stations and users. See the warning above.
 
 **core-api**
@@ -188,8 +187,14 @@ SMTP_FROM=FMS Alerts <alerts@your-domain>
 ## Updating
 
 - Pushing to the watched branch redeploys the services whose Watch Paths changed.
-- **Database changes:** a change under `db/migrations` must reach the database before the new API
-  code runs. Redeploy `migrate` first and let it finish, then the APIs.
+- **Database changes:** a push that changes `db/migrations` and the services redeploys them all at
+  once, in no set order. That's safe:
+  - new core-api and ingest-api code answers "not ready" on `/readyz` until its migration has run,
+    so Railway keeps the previous version serving meanwhile;
+  - the new fiscal worker claims no jobs until then; its log says "waiting for database migration …".
+  If `migrate` fails, or takes longer than the healthcheck timeout (5 minutes by default), the new
+  API deployments fail and the old ones keep running. Fix the migration, then redeploy `migrate`
+  and the APIs.
 - **Rolling back:** redeploy an earlier deployment from the service's Deployments list. Migrations
   are not rolled back, so a rollback across a schema change needs care.
 

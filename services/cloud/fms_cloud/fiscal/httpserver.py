@@ -1,4 +1,4 @@
-"""/healthz (liveness), /readyz (DB reachable), /metrics (Prometheus) on METRICS_PORT
+"""/healthz (liveness), /readyz (DB reachable and migrated far enough), /metrics (Prometheus) on METRICS_PORT
 (services/fiscal-worker/src/http.ts), served by a small threaded http.server."""
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from django.db import connections
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from fms_cloud.common.db import ping
+from fms_cloud.common.schema import REQUIRED_MIGRATION, schema_ready
 
 from .core import Log
 from .metrics import Metrics
@@ -35,6 +36,8 @@ def _readyz_check(alias: str, timeout_s: float = 3.0) -> None:
     def run() -> None:
         try:
             ping(alias)
+            if not schema_ready(alias):
+                raise RuntimeError(f"waiting for database migration {REQUIRED_MIGRATION}")
         except BaseException as e:  # noqa: BLE001
             box["err"] = e
         finally:
