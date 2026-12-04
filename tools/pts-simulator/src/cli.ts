@@ -10,7 +10,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { DAY_PROFILE, PtsControllerSim, incrementPtsId, type SimFuelGrade, type SimTankConfig } from './generator.js';
+import { DAY_PROFILE, WEEK_PROFILE, PtsControllerSim, incrementPtsId, type SimFuelGrade, type SimTankConfig } from './generator.js';
 import { backfill } from './backfill.js';
 import { runSimulators, type UploaderOptions } from './client.js';
 import { loadState, restoreAll, saveState } from './state.js';
@@ -36,6 +36,7 @@ Options:
   --fault-rate <p>       probability per sale of a jump when --fault-inject is set (default 0.02)
   --alert-probability <p> chance per second that a pump goes offline for 1-10 min (default 0.002)
   --day-profile          vary the sales rate over the day (quiet nights, morning and evening peaks)
+  --week-profile         vary it over the week too (busier Friday and Saturday, quiet Sunday)
   --backfill-days <n>    controllers with no saved state first simulate the last n days, so a new
                          environment starts with history (uploaded like a backlog after an outage)
   --seed <n>             PRNG seed
@@ -73,6 +74,7 @@ function main(): void {
       'fault-inject': { type: 'boolean', default: false },
       'fault-rate': { type: 'string', default: '0.02' },
       'day-profile': { type: 'boolean', default: false },
+      'week-profile': { type: 'boolean', default: false },
       'alert-probability': { type: 'string', default: '0.002' },
       'backfill-days': { type: 'string', default: '0' },
       seed: { type: 'string' },
@@ -111,6 +113,7 @@ function main(): void {
       statusIntervalS: Number(values['status-interval']),
       faultInject: fault,
       dayProfile: values['day-profile'] ? DAY_PROFILE : undefined,
+      weekProfile: values['week-profile'] ? WEEK_PROFILE : undefined,
       alertProbability: Number(values['alert-probability']),
       seed: baseSeed !== undefined ? baseSeed + i : undefined,
     });

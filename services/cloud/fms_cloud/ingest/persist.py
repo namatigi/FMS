@@ -460,39 +460,46 @@ class Persister:
             if not is_newer:
                 continue
             latest.append(newest)
-            # Low stock: crossing from >= low_level_l (or unknown) to below it.
+            # Low stock: each crossing from >= low_level_l (or unknown) to below it, checked on every
+            # reading newer than tank_latest in time order, so a dip and a refill within one upload (a
+            # backlog after an outage) still raise it; _resolve_tank_alarms closes it at the refill.
             tank = st.tanks.get(newest["tank_no"])
             low = tank.low_level_l if tank else None
-            vol = newest["product_volume_l"]
             prev_vol = None if prev is None or prev.get("product_volume_l") is None else num_out(float(prev["product_volume_l"]))
-            if low is not None and vol is not None and vol < low and (prev_vol is None or prev_vol >= low):
-                product = tank.product_code if tank else None
-                self.alerts.append(
-                    _PendingAlert(
-                        station=st,
-                        webhook_event="stock_low",
-                        rec={
-                            "pts_id": g[0][0].rec["data"]["pts_id"],
-                            "occurred_at": newest["measured_at"],
-                            "device_type": "tank",
-                            "device_no": newest["tank_no"],
-                            "code": "LowStock",
-                            "severity": "warning",
-                            "message": (
-                                f"Tank {newest['tank_no']} ({product if product is not None else '?'}) below reorder level: "
-                                f"{js_string(vol)} L < {js_string(low)} L"
-                            ),
-                            "data": {
-                                "tank_no": newest["tank_no"],
-                                "product_code": product,
-                                "product_volume_l": vol,
-                                "low_level_l": low,
-                                "capacity_l": tank.capacity_l if tank else None,
-                                "previous_volume_l": prev_vol,
+            for _item, row in g:
+                if prev is not None and parse_iso(row["measured_at"]) <= prev["measured_at"]:
+                    continue  # older than what we already have: says nothing about a crossing now
+                vol = row["product_volume_l"]
+                if low is not None and vol is not None and vol < low and (prev_vol is None or prev_vol >= low):
+                    product = tank.product_code if tank else None
+                    self.alerts.append(
+                        _PendingAlert(
+                            station=st,
+                            webhook_event="stock_low",
+                            rec={
+                                "pts_id": g[0][0].rec["data"]["pts_id"],
+                                "occurred_at": row["measured_at"],
+                                "device_type": "tank",
+                                "device_no": row["tank_no"],
+                                "code": "LowStock",
+                                "severity": "warning",
+                                "message": (
+                                    f"Tank {row['tank_no']} ({product if product is not None else '?'}) below reorder level: "
+                                    f"{js_string(vol)} L < {js_string(low)} L"
+                                ),
+                                "data": {
+                                    "tank_no": row["tank_no"],
+                                    "product_code": product,
+                                    "product_volume_l": vol,
+                                    "low_level_l": low,
+                                    "capacity_l": tank.capacity_l if tank else None,
+                                    "previous_volume_l": prev_vol,
+                                },
                             },
-                        },
+                        )
                     )
-                )
+                if vol is not None:
+                    prev_vol = vol
         if not latest:
             return
         latest.sort(key=lambda r: f"{r['station_id']}{r['tank_no']}")  # stable lock order

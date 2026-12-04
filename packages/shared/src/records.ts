@@ -34,7 +34,8 @@ export interface TankMeasurementRecord {
   measured_at: string;
   pts_grade_id: number | null;
   probe_status: string | null;
-  alarms: string[];
+  /** null: the reading had no alarm list, so it says nothing about alarms (cannot show one has cleared). */
+  alarms: string[] | null;
   product_height_mm: number | null;
   water_height_mm: number | null;
   temperature_c: number | null;

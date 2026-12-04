@@ -180,7 +180,7 @@ export function normalizeJsonPtsPacket(ptsId: string, p: JsonPtsPacket, tz = '+0
         measured_at: reqTime(pick(d, 'DateTime'), 'DateTime', tz),
         pts_grade_id: num(pick(d, 'FuelGradeId')),
         probe_status: str(pick(d, 'Status')),
-        alarms: Array.isArray(alarmsRaw) ? alarmsRaw.map(String) : [],
+        alarms: Array.isArray(alarmsRaw) ? alarmsRaw.map(String) : null,
         product_height_mm: num(pick(d, 'ProductHeight')),
         water_height_mm: num(pick(d, 'WaterHeight')),
         temperature_c: num(pick(d, 'Temperature')),
@@ -254,7 +254,7 @@ export function normalizeJsonPtsPacket(ptsId: string, p: JsonPtsPacket, tz = '+0
 
 /** Alerts derived from tank alarm flags on a measurement (PTS-2 reports them inline). */
 export function alarmsToAlerts(m: TankMeasurementRecord): AlertRecord[] {
-  return m.alarms.map((a) => ({
+  return (m.alarms ?? []).map((a) => ({
     pts_id: m.pts_id,
     occurred_at: m.measured_at,
     device_type: 'tank',
