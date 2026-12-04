@@ -20,7 +20,7 @@
       "channel": "preview",
       "env": {
         "APP_VARIANT": "preview",
-        "EXPO_PUBLIC_API_URL": "https://staging.fms.example.zm"
+        "EXPO_PUBLIC_API_URL": "https://proxy-production-b723f013.up.railway.app"
       },
       "android": { "buildType": "apk" }
     },

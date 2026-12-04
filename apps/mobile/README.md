@@ -36,7 +36,7 @@ Operators can't set prices or see other stations; the API enforces this (`docs/a
 |---|---|
 | `EXPO_PUBLIC_API_URL` | The origin that serves `/api/v1`, and `/analytics/v1` behind the reverse proxy. The default is `http://localhost:8080`. |
 | `EXPO_PUBLIC_ANALYTICS_URL` | Optional. A separate origin for analytics, for example `http://<host>:8090` in development without the proxy. |
-| `EAS_PROJECT_ID` | Set after `eas init`. It enables Expo push tokens; without it the app registers the raw FCM or APNs token. |
+| `EAS_PROJECT_ID` | Overrides the EAS project. The default is `@hypax-company-limited/fms-zambia`, set in `app.config.ts`. It enables Expo push tokens. |
 | `APP_VARIANT` | `development`, `preview` or `production`. It sets the bundle id suffix and the app name. |
 
 Copy `.env.example` to `.env.local`. On a physical phone, use your PC's LAN IP rather than `localhost`.
@@ -71,9 +71,22 @@ npx expo export --platform web   # bundling smoke test
 
 ## Build and release (EAS)
 
+The EAS project is `@hypax-company-limited/fms-zambia` (`owner` and `extra.eas.projectId` in
+`app.config.ts`). Android signing keys are stored by Expo.
+
+**Upload only this folder.** By default EAS clones the whole monorepo from git, which hung on
+Windows and would also pick up local tooling. Set `EAS_NO_VCS=1`: the root `.easignore` then
+uploads `apps/mobile` alone, about 90 files and under 1 MB.
+
+```powershell
+# from apps/mobile
+$env:EAS_NO_VCS = '1'
+npx eas-cli@latest build --platform android --profile preview   # APK on the staging API, for testers
+```
+
 ```bash
 npm i -g eas-cli          # or: npx eas-cli@latest <cmd>
-eas login && eas init     # creates the project id; export it as EAS_PROJECT_ID
+eas login                 # once per machine
 eas build --profile development --platform android   # dev client APK
 eas build --profile preview --platform all           # internal testers (APK / ad-hoc)
 eas build --profile production --platform android    # AAB for the Play Store
@@ -82,7 +95,8 @@ eas submit --profile production --platform android   # needs secrets/play-servic
 eas submit --profile production --platform ios       # set ascAppId in eas.json
 ```
 
-Edit the API URLs for each profile in `eas.json` before building preview or production.
+The `preview` profile points at Railway staging (`deploy/railway`). Set the production URL in
+`eas.json` before building production.
 
 ## Proposed core-api contract additions
 
