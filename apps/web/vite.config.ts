@@ -64,6 +64,12 @@ export default defineConfig(({ mode }) => {
       globals: true,
       setupFiles: ['./src/test/setup.ts'],
       css: false,
+      // Every worker runs its own jsdom. One per core (vitest's default) on a machine also running the
+      // dev stack slowed each test ~6x, past its timeout: 10 of 52 failed locally. Half the cores and a
+      // 20 s default keep the suite reliable; it is barely slower overall.
+      minWorkers: 1,
+      maxWorkers: '50%',
+      testTimeout: 20_000,
     },
   };
 });
