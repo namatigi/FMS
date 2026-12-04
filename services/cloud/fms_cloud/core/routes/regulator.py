@@ -178,7 +178,7 @@ def overview(request: HttpRequest, q: Query[ProvinceQuery]):
         p.values,
     )
     al = db.query(
-        f"SELECT count(*)::int AS n FROM fms.alerts WHERE acknowledged_at IS NULL AND station_id IN (SELECT id FROM ({sc2}) x)",
+        f"SELECT count(*)::int AS n FROM fms.alerts WHERE acknowledged_at IS NULL AND resolved_at IS NULL AND station_id IN (SELECT id FROM ({sc2}) x)",
         p2.values,
     )
     total = st[0]["total"] if st else 0

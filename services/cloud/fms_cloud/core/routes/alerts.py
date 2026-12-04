@@ -20,13 +20,13 @@ router = Router(tags=["alerts"])
 
 ALERT_COLUMNS = """a.id, a.station_id, s.code AS station_code, s.name AS station_name, s.province_id,
   a.occurred_at, a.device_type, a.device_no, a.code, a.severity, a.message, a.data,
-  a.acknowledged_at, a.acknowledged_by, a.received_at,
-  CASE WHEN a.acknowledged_at IS NULL THEN 'open' ELSE 'acknowledged' END AS status"""
+  a.acknowledged_at, a.acknowledged_by, a.received_at, a.resolved_at,
+  CASE WHEN a.acknowledged_at IS NOT NULL THEN 'acknowledged' WHEN a.resolved_at IS NOT NULL THEN 'resolved' ELSE 'open' END AS status"""
 
 
 class AlertsQuery(Schema):
     station_id: str | None = None
-    status: Literal["open", "all", "acknowledged"] = "open"
+    status: Literal["open", "all", "acknowledged", "resolved"] = "open"
     severity: Literal["info", "warning", "critical"] | None = None
     from_: IsoDateTime | None = Field(None, alias="from")
     to: IsoDateTime | None = None
@@ -48,8 +48,10 @@ def list_alerts(request: HttpRequest, q: Query[AlertsQuery]):
     where = [station_scope(pr, p)]
     if q.station_id:
         where.append(f"a.station_id = {p.add(q.station_id)}")
-    if q.status == "open":
-        where.append("a.acknowledged_at IS NULL")
+    if q.status == "open":  # needs attention: nobody acknowledged it and the device has not cleared it
+        where.append("a.acknowledged_at IS NULL AND a.resolved_at IS NULL")
+    if q.status == "resolved":
+        where.append("a.acknowledged_at IS NULL AND a.resolved_at IS NOT NULL")
     if q.status == "acknowledged":
         where.append("a.acknowledged_at IS NOT NULL")
     if q.severity:

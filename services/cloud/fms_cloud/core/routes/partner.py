@@ -235,7 +235,7 @@ def alerts(request: HttpRequest, q: Query[AlertsQuery]):
     p = Params()
     where = [station_scope(pr, p)]
     if q.status == "open":
-        where.append("a.acknowledged_at IS NULL")
+        where.append("a.acknowledged_at IS NULL AND a.resolved_at IS NULL")
     if q.severity:
         where.append(f"a.severity = {p.add(q.severity)}")
     if q.since:

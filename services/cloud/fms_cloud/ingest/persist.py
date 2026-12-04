@@ -602,6 +602,9 @@ class Persister:
             [dumps(rows)],
         )
         ids = {key(r["station_id"], ms(r["occurred_at"]), r["device_type"], r["device_no"], r["code"]): r["id"] for r in res}
+        if res:
+            # A pump back online, an alarm reported Cleared: resolve what they answer (migration 021).
+            self.c.scalar("SELECT fms.resolve_cleared_alerts($1::bigint[])", [[r["id"] for r in res]])
         for a in uniq:
             aid = ids.get(akey(a))
             if a.key is not None:

@@ -480,7 +480,7 @@ def station_detail(request: HttpRequest, id: str):
     )
     health = db.query(
         """SELECT h.connectivity, h.controller_last_seen_at, h.gateway_last_seen_at, h.gateway_backlog,
-                (SELECT count(*)::int FROM fms.alerts a WHERE a.station_id = $1 AND a.acknowledged_at IS NULL) AS open_alerts,
+                (SELECT count(*)::int FROM fms.alerts a WHERE a.station_id = $1 AND a.acknowledged_at IS NULL AND a.resolved_at IS NULL) AS open_alerts,
                 (SELECT count(*)::int FROM fms.pump_transactions pt WHERE pt.station_id = $1 AND pt.fiscal_status IN ('pending','failed')
                    AND pt.ended_at >= now() - interval '30 days') AS fiscal_backlog,
                 (SELECT json_agg(json_build_object('pts_id', c.pts_id, 'firmware', c.firmware, 'last_seen_at', c.last_seen_at) ORDER BY c.pts_id)

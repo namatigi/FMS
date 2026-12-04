@@ -17,7 +17,7 @@ from .db import Conn
 
 # The newest file in db/migrations. Update it with every new migration (tests/test_schema.py fails
 # until you do).
-REQUIRED_MIGRATION = "020_edge_command_notify.sql"
+REQUIRED_MIGRATION = "021_alert_resolution.sql"
 
 _ready = False  # once the migration is there it stays there: stop asking
 
