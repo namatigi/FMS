@@ -197,12 +197,15 @@ export async function persistRecord(c: PoolClient, rec: TelemetryRecord, ctx: Pe
             water_height_mm, temperature_c, product_volume_l, ullage_l)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
          ON CONFLICT (pts_id, tank_no) DO UPDATE SET measured_at=EXCLUDED.measured_at, pts_grade_id=EXCLUDED.pts_grade_id,
-            probe_status=EXCLUDED.probe_status, alarms=EXCLUDED.alarms, product_height_mm=EXCLUDED.product_height_mm,
+            probe_status=EXCLUDED.probe_status,
+            -- a reading without an alarm list (null) keeps the alarms last known
+            alarms=CASE WHEN $12::boolean THEN EXCLUDED.alarms ELSE edge.tank_latest.alarms END,
+            product_height_mm=EXCLUDED.product_height_mm,
             water_height_mm=EXCLUDED.water_height_mm, temperature_c=EXCLUDED.temperature_c,
             product_volume_l=EXCLUDED.product_volume_l, ullage_l=EXCLUDED.ullage_l
          WHERE edge.tank_latest.measured_at < EXCLUDED.measured_at`,
         [m.pts_id, m.tank_no, m.measured_at, m.pts_grade_id, m.probe_status, m.alarms ?? [], m.product_height_mm, m.water_height_mm,
-          m.temperature_c, m.product_volume_l, m.ullage_l],
+          m.temperature_c, m.product_volume_l, m.ullage_l, m.alarms !== null],
       );
       // Local copy of alarm alerts; the cloud derives the same alerts from the measurement (alarmsToAlerts).
       for (const a of alarmsToAlerts(m)) await insertAlert(c, a, 'tank_alarm', false);

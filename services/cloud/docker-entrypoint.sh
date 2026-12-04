@@ -11,7 +11,7 @@ case "${FMS_SERVICE:-core}" in
     # A mistake in the FMS_ADMIN_* variables (say, a short password) is logged but must not keep the
     # API from starting; a failed migration above still does.
     if [ -n "${FMS_ADMIN_EMAIL:-}" ]; then
-      if ! python manage.py fms_create_admin --email "$FMS_ADMIN_EMAIL" --name "${FMS_ADMIN_NAME:-Administrator}"; then
+      if ! python manage.py fms_create_admin --only-if-no-admin --email "$FMS_ADMIN_EMAIL" --name "${FMS_ADMIN_NAME:-Administrator}"; then
         echo "fms_create_admin failed (see above): starting without creating the administrator; fix FMS_ADMIN_* and restart" >&2
       fi
     fi
@@ -21,6 +21,8 @@ case "${FMS_SERVICE:-core}" in
         echo "fms_load_demo failed (see above): starting without the demo data; fix FMS_DEMO_* and restart" >&2
       fi
     fi
+    # The API process never needs these: keep them out of its environment (/proc/<pid>/environ).
+    unset FMS_ADMIN_PASSWORD FMS_DEMO_PASSWORD FMS_DEMO_GATEWAY_KEY FMS_DEMO_PTS_SECRET
     exec gunicorn fms_cloud.wsgi -c gunicorn.conf.py
     ;;
   ingest)

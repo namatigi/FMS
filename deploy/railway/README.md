@@ -52,8 +52,9 @@ Not deployed here:
 The proxy (`deploy/railway/proxy`) has the same routes and limits as the local one
 (`deploy/nginx/nginx.conf`):
 - `/api` goes to core-api, `/ingest` to ingest-api, `/analytics` to analytics, and everything else to web;
-- it uses the visitor address that Railway's edge adds to `X-Forwarded-For`, so the login limit
-  (10 a minute) applies per visitor, not to everyone at once;
+- it takes the visitor's address from `X-Real-IP`, which Railway's edge sets, so the login limit
+  (10 a minute) applies per visitor, not to everyone at once. It does not use `X-Forwarded-For`: on
+  Railway its last entry is an edge node, not the visitor;
 - it passes only that address on to the APIs, so a visitor can't fake it.
 
 ## Steps
@@ -339,5 +340,7 @@ alert e-mails.
 - **Two settings work differently from what the dashboard suggests** (both reflected above):
   - shared variables that refer to another service arrive empty;
   - healthcheck paths can't contain a hyphen.
-- **Not yet checked on Railway:** the visitor address recorded for logins. It was tested locally
-  against the same proxy image.
+- **The visitor address.** Probing staging showed that the last `X-Forwarded-For` entry is one of
+  Railway's edge nodes (46.151.193.x), so the proxy reads `X-Real-IP` instead.
+  - **Still to confirm** after deploying that change: a visitor-sent `X-Real-IP` is replaced by
+    Railway's edge.

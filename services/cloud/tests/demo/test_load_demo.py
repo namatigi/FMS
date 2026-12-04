@@ -196,3 +196,19 @@ def test_the_edge_gateway_registers_and_its_batches_are_accepted(monkeypatch, db
     assert db.scalar("SELECT product_volume_l::float FROM fms.tank_latest WHERE station_id = $1 AND tank_no = 1", [sid]) == 21000
     bad = post(ingest_client, EDGE_URL, edge_batch(f, []), headers={**edge_headers(f), "authorization": "Bearer wrong-key-0123456789"})
     assert bad.status_code == 401
+
+
+def test_refuses_a_live_database(monkeypatch, db):
+    # a station that is not in the demo file has sold fuel recently: a live system, never load the demo
+    sid = db.scalar("SELECT id FROM fms.stations WHERE code = 'LUS-0001'")
+    db.execute(
+        """INSERT INTO fms.pump_transactions (station_id, pts_id, pts_transaction_no, pump_no, nozzle_no, pts_grade_id, product_code,
+                                              tank_no, ended_at, volume_l, price, amount)
+           VALUES ($1, 'LIVE-CHECK', 1, 1, 1, 1, 'PETROL', 1, now() - interval '1 day', 20, 31.85, 637)""",
+        [sid],
+    )
+    try:
+        with pytest.raises(CommandError, match="live system"):
+            load(monkeypatch)
+    finally:
+        db.execute("DELETE FROM fms.pump_transactions WHERE pts_id = 'LIVE-CHECK'")
