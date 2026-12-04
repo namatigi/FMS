@@ -10,6 +10,7 @@ The FMS gives real-time monitoring of every filling station in Zambia:
 Everything is stored in **PostgreSQL**.
 
 - Design and architecture: [docs/DESIGN.md](docs/DESIGN.md)
+- Showing the staging demo to ERB, ZRA or a station owner: [docs/demo-walkthrough.md](docs/demo-walkthrough.md)
 - Service contracts: [docs/api/CONTRACTS.md](docs/api/CONTRACTS.md)
 - Operations runbook: [deploy/README.md](deploy/README.md)
 
