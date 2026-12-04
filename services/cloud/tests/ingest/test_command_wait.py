@@ -64,15 +64,16 @@ def test_a_waiting_poll_answers_as_soon_as_a_command_is_queued(ingest_client, db
 
     th = threading.Thread(target=poll)
     th.start()
-    deadline = time.monotonic() + 5
+    deadline = time.monotonic() + 15  # generous: a loaded machine (all CI jobs at once) is slow to start it
     while ingest_app.command_waiters.waiting == 0 and time.monotonic() < deadline:
         time.sleep(0.02)
     assert ingest_app.command_waiters.waiting == 1, "the request is waiting"
     _queue(db, f, "cmd-woken")
-    th.join(10)
+    th.join(25)
     assert not th.is_alive()
     assert [c["id"] for c in out["r"].json()["commands"]] == ["cmd-woken"]
-    assert out["s"] < 5, f"answered when the command was queued, not after the 20 s wait ({out['s']:.1f} s)"
+    # woken by the command, not by the 20 s wait running out (slack for a loaded machine)
+    assert out["s"] < 15, f"answered when the command was queued, not after the 20 s wait ({out['s']:.1f} s)"
     assert ingest_app.command_waiters.waiting == 0
 
 

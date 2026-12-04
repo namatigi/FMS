@@ -90,8 +90,11 @@ test('retryable errors back off and then succeed', async () => {
   assert.equal(row.attempts, 1);
   assert.equal(row.last_error, 'VSDC timeout');
   assert.equal(row.deferred, true);
-  // not due yet -> nothing claimed
+  // not due yet -> nothing claimed. The retry is pushed an hour out first: with the tests' 50 ms
+  // backoff a slow (loaded) machine could otherwise reach it before runOnce runs.
+  await gw.pool.query(`UPDATE edge.fiscal_receipts SET next_attempt_at = now() + interval '1 hour'`);
   assert.equal(await gw.pipeline.runOnce(), 0);
+  await gw.pool.query(`UPDATE edge.fiscal_receipts SET next_attempt_at = now()`);
   await drainPipeline();
   row = (await gw.pool.query(`SELECT status, attempts, last_error FROM edge.fiscal_receipts`)).rows[0];
   assert.equal(row.status, 'printed');
