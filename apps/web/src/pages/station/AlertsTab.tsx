@@ -13,7 +13,7 @@ export function AlertsTable({ stationId, showStation }: { stationId?: string; sh
   const { hasRole } = useAuth();
   const canAck = hasRole('owner', 'manager', 'operator', 'platform_admin');
   const qc = useQueryClient();
-  const [status, setStatus] = useState<'open' | 'acknowledged' | 'all'>('open');
+  const [status, setStatus] = useState<'open' | 'resolved' | 'acknowledged' | 'all'>('open');
   const [severity, setSeverity] = useState('');
   const q = useQuery({
     queryKey: ['alerts', { stationId, status, severity }],
@@ -30,7 +30,7 @@ export function AlertsTable({ stationId, showStation }: { stationId?: string; sh
   return (
     <Card>
       <div className="toolbar">
-        <Segmented label="Status" value={status} onChange={setStatus} options={[{ value: 'open', label: 'Open' }, { value: 'acknowledged', label: 'Acknowledged' }, { value: 'all', label: 'All' }]} />
+        <Segmented label="Status" value={status} onChange={setStatus} options={[{ value: 'open', label: 'Open' }, { value: 'resolved', label: 'Cleared' }, { value: 'acknowledged', label: 'Acknowledged' }, { value: 'all', label: 'All' }]} />
         <Field label="Severity">
           {(id) => (
             <select id={id} value={severity} onChange={(e) => setSeverity(e.target.value)}>
@@ -49,8 +49,8 @@ export function AlertsTable({ stationId, showStation }: { stationId?: string; sh
             caption="Alerts"
             rows={rows}
             rowKey={(r) => String(r.id)}
-            emptyTitle={status === 'open' ? 'No open alerts' : status === 'acknowledged' ? 'No acknowledged alerts' : 'No alerts'}
-            rowClassName={(r) => (r.severity === 'critical' && !r.acknowledged_at ? 'row-bad' : undefined)}
+            emptyTitle={status === 'open' ? 'No open alerts' : status === 'resolved' ? 'No cleared alerts' : status === 'acknowledged' ? 'No acknowledged alerts' : 'No alerts'}
+            rowClassName={(r) => (r.severity === 'critical' && !r.acknowledged_at && !r.resolved_at ? 'row-bad' : undefined)}
             columns={[
               { key: 'occurred_at', header: 'When', render: (r) => <span title={formatDateTime(r.occurred_at)}>{timeAgo(r.occurred_at)}</span> },
               { key: 'severity', header: 'Severity', render: (r) => <SeverityBadge value={r.severity} /> },
@@ -63,6 +63,9 @@ export function AlertsTable({ stationId, showStation }: { stationId?: string; sh
                 render: (r) =>
                   r.acknowledged_at ? (
                     <Badge tone="good" title={formatDateTime(r.acknowledged_at)}>acknowledged</Badge>
+                  ) : r.resolved_at ? (
+                    // the device reported it gone (pump back online, alarm cleared): nothing to act on
+                    <Badge tone="good" title={`Cleared by the device ${formatDateTime(r.resolved_at)}`}>cleared</Badge>
                   ) : canAck ? (
                     <button type="button" className="btn btn-sm" disabled={ack.isPending && ack.variables === r.id} onClick={() => ack.mutate(r.id)}>
                       Acknowledge

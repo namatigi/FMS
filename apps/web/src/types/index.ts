@@ -292,6 +292,8 @@ export interface Alert {
   severity: 'info' | 'warning' | 'critical';
   message: string | null;
   acknowledged_at: string | null;
+  /** When the device reported the condition gone (a pump back online, an alarm cleared). */
+  resolved_at?: string | null;
 }
 
 /** GET /fiscal/receipts/summary: counts over every receipt the filters match (the list is paged). */

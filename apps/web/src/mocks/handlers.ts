@@ -416,7 +416,7 @@ export const handlers = [
     const sid = url.searchParams.get('station_id');
     const status = url.searchParams.get('status') ?? 'open';
     const sev = url.searchParams.get('severity');
-    const items = ALERTS.filter((a) => ids.has(a.station_id) && (!sid || a.station_id === sid) && (status === 'all' || (status === 'acknowledged' ? !!a.acknowledged_at : !a.acknowledged_at)) && (!sev || a.severity === sev));
+    const items = ALERTS.filter((a) => ids.has(a.station_id) && (!sid || a.station_id === sid) && (status === 'all' || (status === 'acknowledged' ? !!a.acknowledged_at : status === 'resolved' ? !a.acknowledged_at && !!a.resolved_at : !a.acknowledged_at && !a.resolved_at)) && (!sev || a.severity === sev));
     return HttpResponse.json({ items, next_cursor: null });
   })),
   http.post(`${A}/alerts/:id/ack`, guard(OWN, ({ params, user }) => {

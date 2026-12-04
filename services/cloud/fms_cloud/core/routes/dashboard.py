@@ -59,7 +59,7 @@ def overview(request: HttpRequest):
     e, e_sc = scoped()
     ar = db.query(
         f"""SELECT count(*) FILTER (WHERE severity = 'critical')::int AS critical, count(*) FILTER (WHERE severity = 'warning')::int AS warning
-           FROM fms.alerts WHERE acknowledged_at IS NULL AND station_id IN ({e_sc})""",
+           FROM fms.alerts WHERE acknowledged_at IS NULL AND resolved_at IS NULL AND station_id IN ({e_sc})""",
         e.values,
     )
 
