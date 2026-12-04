@@ -208,5 +208,3 @@ SMTP_FROM=FMS Alerts <alerts@your-domain>
   - healthcheck paths can't contain a hyphen.
 - **Not yet checked on Railway:** the visitor address recorded for logins. It was tested locally
   against the same proxy image.
-- **The fiscal worker writes its log to stderr,** so Railway labels every line `ERRO`. Read the
-  message, not the label.
