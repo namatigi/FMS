@@ -22,7 +22,7 @@ Commands are at-least-once: redelivered until the gateway's 'received' command_a
 
 from __future__ import annotations
 
-from typing import Any, Literal, TypedDict
+from typing import Any, Literal, NotRequired, TypedDict
 
 RecordKind = Literal[
     "pump_transaction",
@@ -70,6 +70,7 @@ class TankMeasurementRecord(TypedDict):
     pts_grade_id: int | None
     probe_status: str | None
     alarms: list[str]
+    alarms_known: NotRequired[bool]  # False: the reading had no alarm list (set by validate.py)
     product_height_mm: float | None
     water_height_mm: float | None
     temperature_c: float | None

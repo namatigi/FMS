@@ -180,7 +180,8 @@ def normalize_jsonpts_packet(pts_id: str, p: dict[str, Any], tz: str = "+02:00")
                 "measured_at": _req_time(pick(d, "DateTime"), "DateTime", tz),
                 "pts_grade_id": num(pick(d, "FuelGradeId")),
                 "probe_status": text(pick(d, "Status")),
-                "alarms": [js_string(a) for a in alarms_raw] if isinstance(alarms_raw, list) else [],
+                # None when the reading has no alarm list: it then cannot show an alarm has cleared (validate.py)
+                "alarms": [js_string(a) for a in alarms_raw] if isinstance(alarms_raw, list) else None,
                 "product_height_mm": num(pick(d, "ProductHeight")),
                 "water_height_mm": num(pick(d, "WaterHeight")),
                 "temperature_c": num(pick(d, "Temperature")),
