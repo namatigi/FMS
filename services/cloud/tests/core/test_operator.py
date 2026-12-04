@@ -14,6 +14,17 @@ def T():
     return {"op": token_for(OPERATOR), "owner": token_for("owner@zambezi.local"), "admin": token_for("admin@fms.local")}
 
 
+def _backdate(db, shift_id: int) -> None:
+    """Move a test shift's opening 30 s into the past.
+
+    Sales are put just after the opening, and the shift counts sales up to the database's now().
+    Docker's VM steps its clock back when it resyncs with the host (after the PC sleeps), so with
+    only milliseconds between the two a sale could fall "after" now() and not be counted. 30 s is
+    well beyond those steps, and still after the newest seeded sale (seed_telemetry: 60 s old).
+    """
+    db.execute("UPDATE fms.shifts SET opened_at = opened_at - interval '30 seconds' WHERE id = $1", [shift_id])
+
+
 @pytest.fixture(autouse=True)
 def _clean(db):
     db.execute("DELETE FROM fms.shifts WHERE station_id = $1", [ST["LUS"]])
@@ -51,6 +62,7 @@ def test_shift_open_close_with_meter_vs_recorded(core_client, T, db):
     r = send(core_client, T["op"], "POST", f"/api/v1/stations/{ST['LUS']}/shifts", {"readings": readings, "notes": "morning"})
     assert r.status_code == 201, r.content
     shift = r.json()
+    _backdate(db, shift["id"])
     assert shift["status"] == "open" and shift["opened_by"]["name"] == "Cairo Road Shift Supervisor"
     p1n1 = next(x for x in shift["readings"]["open"] if x["pump_no"] == 1 and x["nozzle_no"] == 1)
     assert p1n1["source"] == "manual" and p1n1["total_volume_l"] == 1000
@@ -157,8 +169,11 @@ def test_admin_operator_needs_exactly_one_station(core_client, T):
 
 
 def _open(core_client, T):
+    from fms_cloud.common.db import primary
+
     r = send(core_client, T["op"], "POST", f"/api/v1/stations/{ST['LUS']}/shifts", {})
     assert r.status_code in (200, 201), r.content
+    _backdate(primary, r.json()["id"])
     return r.json()["id"]
 
 
@@ -200,8 +215,7 @@ def test_close_locked_after_repeated_wrong_passwords(core_client, T, db):
 
 
 def _diag(db, shift_id: int) -> dict:
-    """Shift and sale times, for a failure message (two tests below have failed rarely: the sale
-    was not counted in the shift; not reproduced since)."""
+    """Shift and sale times, for a failure message if a sale is not counted in its shift (see _backdate)."""
     return {
         "shift": db.one(
             "SELECT id, status, opened_at, closed_at, now() AS db_now, clock_timestamp() AS db_clock FROM fms.shifts WHERE id = $1",
@@ -362,9 +376,11 @@ def test_shift_list_for_owner_reports(core_client, T, db):
     assert by_id[second]["gap_tx_count"] >= 1 and by_id[second]["gap_amount"] >= 318.5
     assert by_id[second]["cash_difference"] is None  # still open
     assert by_id[first]["cash_note_threshold"] == 50 and by_id[first]["close_approval"] == "password"
-    # business-date range on the opening time (Africa/Lusaka)
-    today = db.scalar("SELECT to_char((now() AT TIME ZONE 'Africa/Lusaka')::date, 'YYYY-MM-DD')")
-    assert {r["id"] for r in get(core_client, T["owner"], url + f"?from={today}&to={today}").json()} >= {first, second}
+    # business-date range on the opening time (Africa/Lusaka); dates taken from the shifts, which may
+    # straddle midnight
+    day = "SELECT to_char((opened_at AT TIME ZONE 'Africa/Lusaka')::date, 'YYYY-MM-DD') FROM fms.shifts WHERE id = $1"
+    since, until = db.scalar(day, [first]), db.scalar(day, [second])
+    assert {r["id"] for r in get(core_client, T["owner"], url + f"?from={since}&to={until}").json()} >= {first, second}
     assert get(core_client, T["owner"], url + "?from=2001-01-01&to=2001-01-02").json() == []
 
 
