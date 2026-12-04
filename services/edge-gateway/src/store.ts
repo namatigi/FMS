@@ -188,7 +188,7 @@ export async function persistRecord(c: PoolClient, rec: TelemetryRecord, ctx: Pe
             water_height_mm, temperature_c, product_volume_l, water_volume_l, ullage_l, tc_volume_l, density_kg_m3, mass_kg, record)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
          ON CONFLICT (pts_id, tank_no, measured_at) DO NOTHING RETURNING id`,
-        [m.pts_id, m.tank_no, m.measured_at, m.pts_grade_id, m.probe_status, m.alarms, m.product_height_mm, m.water_height_mm,
+        [m.pts_id, m.tank_no, m.measured_at, m.pts_grade_id, m.probe_status, m.alarms ?? [], m.product_height_mm, m.water_height_mm,
           m.temperature_c, m.product_volume_l, m.water_volume_l, m.ullage_l, m.tc_volume_l, m.density_kg_m3, m.mass_kg, JSON.stringify(m)],
       );
       if (!ins.rowCount) return { inserted: false };
@@ -201,7 +201,7 @@ export async function persistRecord(c: PoolClient, rec: TelemetryRecord, ctx: Pe
             water_height_mm=EXCLUDED.water_height_mm, temperature_c=EXCLUDED.temperature_c,
             product_volume_l=EXCLUDED.product_volume_l, ullage_l=EXCLUDED.ullage_l
          WHERE edge.tank_latest.measured_at < EXCLUDED.measured_at`,
-        [m.pts_id, m.tank_no, m.measured_at, m.pts_grade_id, m.probe_status, m.alarms, m.product_height_mm, m.water_height_mm,
+        [m.pts_id, m.tank_no, m.measured_at, m.pts_grade_id, m.probe_status, m.alarms ?? [], m.product_height_mm, m.water_height_mm,
           m.temperature_c, m.product_volume_l, m.ullage_l],
       );
       // Local copy of alarm alerts; the cloud derives the same alerts from the measurement (alarmsToAlerts).

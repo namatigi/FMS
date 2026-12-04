@@ -43,6 +43,16 @@ test('tolerates lower-case keys and string numbers', () => {
   assert.equal(alerts[0].severity, 'warning');
 });
 
+test('a reading without an alarm list says nothing about alarms (null, not [])', () => {
+  const none = normalizeJsonPtsPacket(PTS, { Id: 9, Type: 'UploadTankMeasurement', Data: { DateTime: '2026-11-27T10:00:00', Tank: 1, ProductVolume: 9000 } });
+  assert.ok(none && none.kind === 'tank_measurement');
+  assert.equal(none.data.alarms, null); // the cloud then clears no alarm with it
+  assert.deepEqual(alarmsToAlerts(none.data), []);
+  const empty = normalizeJsonPtsPacket(PTS, { Id: 10, Type: 'UploadTankMeasurement', Data: { DateTime: '2026-11-27T10:01:00', Tank: 1, Alarms: [] } });
+  assert.ok(empty && empty.kind === 'tank_measurement');
+  assert.deepEqual(empty.data.alarms, []); // reported: no alarms active
+});
+
 test('in-tank delivery accepts nested and flat formats', () => {
   const nested = normalizeJsonPtsPacket(PTS, {
     Id: 3, Type: 'UploadInTankDelivery',
