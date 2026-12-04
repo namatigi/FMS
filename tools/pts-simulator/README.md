@@ -44,7 +44,7 @@ options are `--status-interval`, `--upload-interval`, `--duration`, `--seed` (de
 
 `--state-file <path>` keeps what a real controller keeps across a power cycle: each pump's next
 transaction number, the nozzles' non-resettable totalisers, the tanks' contents and the grade prices.
-The file is loaded at start, saved every 10 s and on exit (written atomically), with one entry per PTS
+The file is loaded at start, saved every 2 s and on exit (written atomically), with one entry per PTS
 id. Without it a restarted simulator starts with new random totalisers and tank levels, which shows
 up in the FMS as meters running backwards, unrecorded fuel and stock jumps. The compose services use
 it with the `pts-sim-state` volume.

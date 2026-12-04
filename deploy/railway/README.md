@@ -340,7 +340,9 @@ alert e-mails.
 - **Two settings work differently from what the dashboard suggests** (both reflected above):
   - shared variables that refer to another service arrive empty;
   - healthcheck paths can't contain a hyphen.
-- **The visitor address.** Probing staging showed that the last `X-Forwarded-For` entry is one of
-  Railway's edge nodes (46.151.193.x), so the proxy reads `X-Real-IP` instead.
-  - **Still to confirm** after deploying that change: a visitor-sent `X-Real-IP` is replaced by
-    Railway's edge.
+- **The visitor address.** Railway's edge sends `X-Forwarded-For: <visitor>, <edge node>`, so its
+  last entry is the edge (46.151.193.x), not the visitor. The proxy reads `X-Real-IP` instead.
+  Checked on staging (December 2026):
+  - a visitor-sent `X-Real-IP` and `X-Forwarded-For` are both replaced;
+  - nginx logs the real address;
+  - the login limit answers 429 per visitor.

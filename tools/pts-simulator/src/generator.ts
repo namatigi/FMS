@@ -156,6 +156,13 @@ export interface ControllerSnapshot {
   prices: Array<{ grade_id: number; price: number }>;
   pumps: Array<{ no: number; next_transaction_no: number; nozzles: Array<{ no: number; total_volume: number; total_amount: number }> }>;
   tanks: Array<{ no: number; volume: number; water_mm: number; temperature: number }>;
+  /**
+   * Packets not yet confirmed by the server, and the next packet Id. The counters above already
+   * include these sales, so without them a restart would lose them for good (a backlog cut short),
+   * and the next sale would show a totaliser jump: the theft pattern.
+   */
+  queue?: JsonPtsPacket[];
+  next_packet_id?: number;
 }
 
 export const DEFAULT_GRADES: SimFuelGrade[] = [
@@ -298,6 +305,8 @@ export class PtsControllerSim {
         nozzles: p.nozzles.map((n) => ({ no: n.no, total_volume: n.totalVolume, total_amount: n.totalAmount })),
       })),
       tanks: this.tanks.map((t) => ({ no: t.cfg.no, volume: t.volume, water_mm: t.waterMm, temperature: t.temperature })),
+      queue: this.queue.map((p) => ({ ...p })),
+      next_packet_id: this.nextPacketId,
     };
   }
 
@@ -328,6 +337,15 @@ export class PtsControllerSim {
       t.volume = Math.min(Math.max(st.volume, 0), t.cfg.capacityL);
       if (Number.isFinite(st.water_mm)) t.waterMm = st.water_mm;
       if (Number.isFinite(st.temperature)) t.temperature = st.temperature;
+    }
+    // Unsent packets go back first, resent with their Ids (the server dedupes any it already has).
+    if (Array.isArray(s.queue) && s.queue.length) {
+      this.queue = [...s.queue.map((p) => ({ ...p })), ...this.queue];
+      this.stats.packetsQueued += s.queue.length;
+    }
+    const maxId = (s.queue ?? []).reduce((m, p) => Math.max(m, p.Id), 0); // no spread: a backlog can be 100k packets
+    if (Number.isInteger(s.next_packet_id) && (s.next_packet_id as number) > 0) {
+      this.nextPacketId = Math.max(this.nextPacketId, s.next_packet_id as number, maxId + 1);
     }
   }
 

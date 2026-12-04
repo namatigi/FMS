@@ -41,7 +41,8 @@ Options:
                          environment starts with history (uploaded like a backlog after an outage)
   --seed <n>             PRNG seed
   --state-file <path>    keep totalisers, transaction numbers, tank contents and prices across
-                         restarts: loaded at start, saved every 10 s and on exit
+                         restarts: loaded at start, saved every 2 s and on exit,
+                         unsent packets included
   --basic-auth user:pass send HTTP basic auth
   --quiet                only print the summary
   --help`;
@@ -154,7 +155,7 @@ function main(): void {
   }
   if (stateFile) {
     save(); // the backfilled state, before uploading: a restart must not backfill again
-    setInterval(save, 10_000).unref();
+    setInterval(save, 2_000).unref(); // a crash loses at most ~2 s of sales
   }
 
   const durationMs = values.duration ? Number(values.duration) * 1000 : undefined;
