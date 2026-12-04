@@ -8,8 +8,12 @@ case "${FMS_SERVICE:-core}" in
       python manage.py fms_core_migrate
     fi
     # First administrator of a new deployment (see fms_create_admin): does nothing once the user exists.
+    # A mistake in the FMS_ADMIN_* variables (say, a short password) is logged but must not keep the
+    # API from starting; a failed migration above still does.
     if [ -n "${FMS_ADMIN_EMAIL:-}" ]; then
-      python manage.py fms_create_admin --email "$FMS_ADMIN_EMAIL" --name "${FMS_ADMIN_NAME:-Administrator}"
+      if ! python manage.py fms_create_admin --email "$FMS_ADMIN_EMAIL" --name "${FMS_ADMIN_NAME:-Administrator}"; then
+        echo "fms_create_admin failed (see above): starting without creating the administrator; fix FMS_ADMIN_* and restart" >&2
+      fi
     fi
     exec gunicorn fms_cloud.wsgi -c gunicorn.conf.py
     ;;
