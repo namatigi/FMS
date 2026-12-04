@@ -72,7 +72,34 @@ def test_escalation_closes_the_milder_alarm_and_a_delivery_closes_the_rest(inges
         reading(20, 2500, ["CriticalLowProduct"]),  # LowProduct gives way to CriticalLowProduct
         reading(40, 27000, []),  # the delivery
     )
-    assert alerts(db, s) == [("LowProduct", 10, 20), ("CriticalLowProduct", 20, 40)]
+    assert alerts(db, s) == [
+        ("LowProduct", 10, 20),
+        ("LowStock", 10, 40),  # below the 6 000 L reorder level until the delivery, all within the upload
+        ("CriticalLowProduct", 20, 40),
+    ]
+
+
+def test_each_dip_below_the_reorder_level_in_one_upload_is_its_own_alert(ingest_client, db):
+    s = station(db)
+    upload(ingest_client, s, reading(0, 9000, []))
+    # a backlog after an outage: two dips, each followed by a delivery
+    upload(
+        ingest_client,
+        s,
+        reading(10, 5000, []),
+        reading(20, 4000, []),  # still the same dip: no second alert
+        reading(30, 25000, []),
+        reading(40, 5800, []),
+        reading(50, 24000, []),
+    )
+    assert alerts(db, s) == [("LowStock", 10, 30), ("LowStock", 40, 50)]
+
+
+def test_readings_older_than_the_latest_raise_no_low_stock(ingest_client, db):
+    s = station(db)
+    upload(ingest_client, s, reading(30, 9000, []))
+    upload(ingest_client, s, reading(10, 5000, []))  # late, out of order
+    assert alerts(db, s) == []
 
 
 def test_low_stock_closes_when_a_delivery_lifts_stock_above_the_reorder_level(ingest_client, db):
