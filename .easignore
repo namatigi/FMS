@@ -1,0 +1,14 @@
+# What EAS Build uploads from this monorepo: only the mobile app (apps/mobile has no dependencies
+# outside its folder). Everything else - other services, local tooling (.claude, .ci-local), PDFs -
+# stays on this machine. Dependencies are installed on the build server.
+/*
+!/apps
+/apps/*
+!/apps/mobile
+/apps/mobile/node_modules/
+/apps/mobile/.expo/
+/apps/mobile/dist/
+/apps/mobile/web-build/
+/apps/mobile/coverage/
+/apps/mobile/.env.local
+*.log

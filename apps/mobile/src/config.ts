@@ -20,6 +20,8 @@ export const API_ENVIRONMENTS: { key: string; label: string; url: string; analyt
   { key: 'default', label: 'Build default', url: DEFAULT_API_URL, analyticsUrl: DEFAULT_ANALYTICS_URL },
   { key: 'localhost', label: 'Localhost (iOS sim / web)', url: 'http://localhost:8080', analyticsUrl: 'http://localhost:8090' },
   { key: 'android-emu', label: 'Android emulator host', url: 'http://10.0.2.2:8080', analyticsUrl: 'http://10.0.2.2:8090' },
+  // Railway staging (deploy/railway): one proxy serves /api and /analytics, so no separate analytics origin
+  { key: 'staging', label: 'Staging (Railway)', url: 'https://proxy-production-b723f013.up.railway.app' },
 ];
 
 export const AUTO_REFRESH_MS = 30_000;
