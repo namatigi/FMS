@@ -8,6 +8,8 @@ OpenStreetMap. The same file is the PTS simulator's --station-map, so the simula
 match these stations exactly; they sign their uploads with FMS_DEMO_PTS_SECRET.
 
 The demo accounts are created only when FMS_DEMO_PASSWORD is set; they all get that password.
+An edge-mode station's gateway is registered only when FMS_DEMO_GATEWAY_KEY is set (the key the
+staging edge-gateway service authenticates with; only its SHA-256 is stored).
 Passwords are never stored in the repository (unlike the dev seed's), so this can run on a public
 staging environment.
 
@@ -24,7 +26,7 @@ from pathlib import Path
 
 from django.core.management.base import BaseCommand, CommandError
 
-from fms_cloud.common.crypto import hash_password
+from fms_cloud.common.crypto import hash_password, sha256_hex
 from fms_cloud.common.db import tx
 from fms_cloud.core.audit import audit
 
@@ -47,6 +49,9 @@ class Command(BaseCommand):
         if len(secret) < MIN_SECRET:
             raise CommandError(f"set FMS_DEMO_PTS_SECRET ({MIN_SECRET}+ characters): the simulated controllers sign with it")
         password = os.environ.get("FMS_DEMO_PASSWORD")
+        gateway_key = os.environ.get("FMS_DEMO_GATEWAY_KEY") or None
+        if gateway_key is not None and len(gateway_key) < MIN_SECRET:
+            raise CommandError(f"FMS_DEMO_GATEWAY_KEY must be {MIN_SECRET}+ characters")
         if password is not None and not MIN_PASSWORD <= len(password) <= MAX_PASSWORD:
             raise CommandError(f"FMS_DEMO_PASSWORD must be {MIN_PASSWORD} to {MAX_PASSWORD} characters")
 
@@ -60,7 +65,7 @@ class Command(BaseCommand):
                 )
             station_ids = {}
             for s in doc["stations"]:
-                n["stations"] += self._station(c, s, secret)
+                n["stations"] += self._station(c, s, secret, gateway_key)
                 station_ids[s["code"]] = c.scalar("SELECT id FROM fms.stations WHERE code = $1", [s["code"]])
             for cap in doc["erb_caps"]:
                 n["caps"] += c.execute(
@@ -82,12 +87,14 @@ class Command(BaseCommand):
         )
         if password is None:
             self.stdout.write("demo accounts skipped: set FMS_DEMO_PASSWORD to create them")
+        if gateway_key is None and any(s.get("connection_mode") == "edge" for s in doc["stations"]):
+            self.stdout.write("edge gateways skipped: set FMS_DEMO_GATEWAY_KEY to register them")
 
-    def _station(self, c, s: dict, secret: str) -> int:
+    def _station(self, c, s: dict, secret: str, gateway_key: str | None) -> int:
         added = c.execute(
             """INSERT INTO fms.stations (company_id, code, name, province_id, district, town, latitude, longitude,
                                          erb_licence_no, zra_branch_id, connection_mode)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'direct') ON CONFLICT (code) DO NOTHING""",
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (code) DO NOTHING""",
             [
                 s["company_id"],
                 s["code"],
@@ -99,6 +106,7 @@ class Command(BaseCommand):
                 s["longitude"],
                 s["erb_licence_no"],
                 s["zra_branch_id"],
+                s.get("connection_mode", "direct"),
             ],
         )
         sid = c.scalar("SELECT id FROM fms.stations WHERE code = $1", [s["code"]])
@@ -109,6 +117,14 @@ class Command(BaseCommand):
                 WHERE fms.controllers.station_id = excluded.station_id""",
             [sid, s["pts_id"], secret],
         )
+        if s.get("gateway_code") and gateway_key is not None:
+            # The key may be rotated: update its hash, but only on this station's own gateway.
+            c.execute(
+                """INSERT INTO fms.edge_gateways (station_id, gateway_code, api_key_hash) VALUES ($1, $2, $3)
+                   ON CONFLICT (gateway_code) DO UPDATE SET api_key_hash = excluded.api_key_hash
+                    WHERE fms.edge_gateways.station_id = excluded.station_id""",
+                [sid, s["gateway_code"], sha256_hex(gateway_key)],
+            )
         for t in s["tanks_config"]:
             product = PRODUCTS[t["gradeId"]][0]
             c.execute(

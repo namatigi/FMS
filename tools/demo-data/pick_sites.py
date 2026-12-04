@@ -24,8 +24,11 @@ for e in osm:
     if lat is None: continue
     t=e.get("tags",{})
     pts.append({"osm":f'{e["type"]}/{e["id"]}',"lat":lat,"lon":lon,"street":t.get("addr:street") or "","suburb":t.get("addr:suburb") or ""})
+# Added later, so they go at the end: codes and PTS ids follow the order, and staging already has the
+# stations above. Edge-mode stations run behind an edge gateway (receipt printing, offline buffering).
+EXTRA = [("Lusaka",5,-15.4167,28.2833,1,"city","edge")]
 used=set(); out=[]
-for town,pid,la,lo,n,size in TOWNS:
+for town,pid,la,lo,n,size,*mode in [*TOWNS, *EXTRA]:
     near=sorted((km(la,lo,p["lat"],p["lon"]),i) for i,p in enumerate(pts) if i not in used)
     near=[(d,i) for d,i in near if d<12]
     # spread them out within a town: skip sites within 1.5 km of one already picked there
@@ -36,7 +39,8 @@ for town,pid,la,lo,n,size in TOWNS:
         chosen.append(i)
     for i in chosen:
         used.add(i); p=pts[i]
-        out.append({"town":town,"province_id":pid,"size":size,**p,"dist_km":round(km(la,lo,p["lat"],p["lon"]),1)})
+        out.append({"town":town,"province_id":pid,"size":size,**p,"dist_km":round(km(la,lo,p["lat"],p["lon"]),1),
+                    **({"connection_mode":mode[0]} if mode else {})})
     if len(chosen)<n: print(f"# {town}: only {len(chosen)} of {n} within 12 km", file=sys.stderr)
 json.dump(out, open(sys.argv[2],"w",encoding="utf-8"), indent=1)
 print(len(out),"sites picked")

@@ -34,16 +34,19 @@ def where(s, centre_lat, centre_lon, n_in_town):
     return " " + ["East", "North-East", "North", "North-West", "West", "South-West", "South", "South-East"][int(((a + 22.5) % 360) // 45)]
 
 by_town = defaultdict(list)
-for s in sites: by_town[s["town"]].append(s)
+for s in sites:
+    if "connection_mode" not in s:  # the later additions don't change the original stations' names
+        by_town[s["town"]].append(s)
 stations, seq, used_names = [], defaultdict(int), set()
 for k, s in enumerate(sites):
     town = by_town[s["town"]]
     clat, clon = sum(x["lat"] for x in town) / len(town), sum(x["lon"] for x in town) / len(town)
-    key = company(s, k); co = CO[key]
+    edge = s.get("connection_mode") == "edge"
+    key = "zambezi" if edge else company(s, k); co = CO[key]
     pumps, rate, pet, dsl = SIZE[s["size"]]
     seq[s["province_id"]] += 1
     i = len(stations) + 1
-    name = f'{co[2]} {s["town"]}{where(s, clat, clon, len(town))}'
+    name = f'{co[2]} {s["town"]} {s["street"] or "Gateway"}' if edge else f'{co[2]} {s["town"]}{where(s, clat, clon, len(town))}'
     while name in used_names: name += " II"
     used_names.add(name)
     bump = 0.30 if s["town"] in ABOVE_CAP else -round(((k * 7) % 5) * 0.05, 2)
@@ -54,6 +57,9 @@ for k, s in enumerate(sites):
         "latitude": round(s["lat"], 6), "longitude": round(s["lon"], 6), "osm": s["osm"],
         "erb_licence_no": f"ERB/RS/D{100 + i}", "zra_branch_id": f"{i:03d}",
         "pts_id": f"0D3E{i:020X}",
+        **({"connection_mode": "edge", "gateway_code": f"GW-{PROV[s['province_id']]}-{2000 + seq[s['province_id']]}",
+            # the simulator uploads to the station's edge gateway, not to the cloud
+            "url": "http://edge-gateway.railway.internal:8100/jsonPTS"} if edge else {}),
         "pumps": pumps, "tanks": 2, "rate": rate,
         "grades": [{"id": 1, "name": "Unleaded Petrol", "price": round(CAPS["PETROL"] + bump, 2)},
                    {"id": 2, "name": "Diesel LSD", "price": round(CAPS["DIESEL"] + bump, 2)}],

@@ -36,6 +36,7 @@ deprecated those ("Config as Code") and they stop working for existing services 
 | `proxy` | `deploy/railway/proxy/Dockerfile` | **Yes: the only public domain** |
 | `mock-vsdc` (staging only) | `services/edge-gateway/Dockerfile` | No. A stand-in for ZRA's VSDC |
 | `pts-simulator` (staging only) | `deploy/railway/simulator/Dockerfile` | No. The demo stations' controllers: see [Demo data](#demo-data-staging-only) |
+| `edge-gateway` + `edge-db` (staging only) | `services/edge-gateway/Dockerfile`, Railway Postgres | No. One demo station's on-site gateway: see [Demo data](#demo-data-staging-only) |
 
 **Use exactly these service names.** The proxy reaches the others as `<name>.railway.internal`. If
 you name them differently, set `CORE_API_HOST`, `INGEST_API_HOST`, `ANALYTICS_HOST` or `WEB_HOST` on
@@ -189,7 +190,7 @@ SMTP_FROM=FMS Alerts <alerts@your-domain>
 
 ## Demo data (staging only)
 
-Staging can run 39 demo stations across all ten provinces:
+Staging can run 40 demo stations across all ten provinces:
 - **Sites:** real fuel-station sites from OpenStreetMap.
 - **Everything else is fictional:** the operators (five companies), station names, licences, prices
   and sales.
@@ -214,7 +215,7 @@ it was made. **Never set any of this on production.**
    ```
 
    - On start, core-api loads the stations; its log says
-     "demo data: 39 station(s), … added".
+     "demo data: 40 station(s), … added".
    - The loader changes nothing that already exists, and never resets an account's password. That
      makes it safe to leave the variables set.
    - After that first start you can delete `FMS_DEMO_PASSWORD`.
@@ -229,9 +230,51 @@ it was made. **Never set any of this on production.**
    - Watch Paths: `tools/pts-simulator/**`, `packages/shared/**`, `deploy/railway/simulator/**` and
      `services/cloud/fms_cloud/core/demo/**`.
 
-   Its log says "backfill: 7 day(s) for 39 new controller(s), … packets to upload". The backlog
+   Its log says "backfill: 7 day(s) for 40 new controller(s), … packets to upload". The backlog
    takes a few minutes to upload, and the fiscal worker then signs every sale with mock-vsdc. Later
-   starts say "restored 39 of 39 controller(s)" and continue live.
+   starts say "restored 40 of 40 controller(s)" and continue live.
+
+3. **The edge-mode station** (LUS-2009 Zambezi Lusaka Dedan Kimathi Road) shows the on-site part of the system. Its
+   controller uploads to an **edge gateway** at the station, not straight to the cloud. The gateway
+   signs each sale with the VSDC, prints the receipt (to its log on staging), keeps working through
+   a WAN outage, and forwards everything to ingest-api.
+   - **On core-api,** add `FMS_DEMO_GATEWAY_KEY` (32+ random characters) and redeploy. The loader
+     then registers gateway `GW-LUS-2009`, storing only the key's SHA-256.
+   - **Add a Postgres** named **`edge-db`**. It's the station's own database; the gateway migrates
+     it on start.
+   - **Add an `edge-gateway` service:**
+     - Root Directory `/`, with `RAILWAY_DOCKERFILE_PATH=services/edge-gateway/Dockerfile`.
+     - Watch Paths `services/edge-gateway/**`, `packages/**`.
+     - Healthcheck path `/healthz`.
+     - No domain.
+     - Variables:
+
+   ```env
+   DATABASE_URL=${{edge-db.DATABASE_URL}}
+   # Railway's healthcheck calls PORT; the gateway serves /healthz on its PTS port
+   PORT=8100
+   EDGE_PTS_PORT=8100
+   EDGE_UI_PORT=8101
+   TZ=Africa/Lusaka
+   STATION_CODE=LUS-2009
+   STATION_NAME=Zambezi Lusaka Dedan Kimathi Road
+   GATEWAY_CODE=GW-LUS-2009
+   GATEWAY_KEY=${{core-api.FMS_DEMO_GATEWAY_KEY}}
+   PTS_ID=0D3E00000000000000000028
+   PTS_SECRET=${{core-api.FMS_DEMO_PTS_SECRET}}
+   # The gateway appends /ingest/v1/edge/batches itself
+   CLOUD_INGEST_URL=http://ingest-api.railway.internal:8081
+   FISCAL_DRIVER=zra
+   ZRA_VSDC_URL=http://mock-vsdc.railway.internal:8200
+   ZRA_TPIN=1000000000
+   ZRA_BHF_ID=040
+   ZRA_DEVICE_SERIAL=FMS-STAGING-EDGE-01
+   PRINTER_DRIVER=console
+   HA_MODE=always
+   ```
+
+   The simulator already sends this station's controller to
+   `http://edge-gateway.railway.internal:8100/jsonPTS`, set in the data file.
 
 **Load:**
 - **Sales:** about 8,000 a day across the network.
@@ -242,6 +285,8 @@ it was made. **Never set any of this on production.**
 minutes.
 
 ### Demo accounts
+
+To present the demo, follow [docs/demo-walkthrough.md](../../docs/demo-walkthrough.md).
 
 All use `FMS_DEMO_PASSWORD`. `@demo.example` is a reserved domain, so no real mailbox gets their
 alert e-mails.

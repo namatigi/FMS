@@ -21,8 +21,15 @@ SECRET = "test-demo-pts-secret-0123456789"
 PASSWORD = "Demo-Pass-2026"
 
 
-def load(monkeypatch, password: str | None = PASSWORD, secret: str = SECRET) -> str:
+GATEWAY_KEY = "test-demo-gateway-key-0123456789"
+
+
+def load(monkeypatch, password: str | None = PASSWORD, secret: str = SECRET, gateway_key: str | None = GATEWAY_KEY) -> str:
     monkeypatch.setenv("FMS_DEMO_PTS_SECRET", secret)
+    if gateway_key is None:
+        monkeypatch.delenv("FMS_DEMO_GATEWAY_KEY", raising=False)
+    else:
+        monkeypatch.setenv("FMS_DEMO_GATEWAY_KEY", gateway_key)
     if password is None:
         monkeypatch.delenv("FMS_DEMO_PASSWORD", raising=False)
     else:
@@ -54,6 +61,9 @@ def test_the_data_file_is_consistent():
             assert len(u["stations"]) == 1
         assert set(u.get("stations", [])) <= codes
     assert "OpenStreetMap" in DOC["source"] and "ODbL" in DOC["source"]
+    edge = [s for s in st if s.get("connection_mode") == "edge"]
+    assert len(edge) == 1 and edge[0]["gateway_code"].startswith("GW-") and edge[0]["url"].endswith("/jsonPTS")
+    assert st[-1] is edge[0], "added last: codes and PTS ids follow the order, and staging has the others"
 
 
 # --------------------------------------------------------------------------- loading
@@ -82,7 +92,7 @@ def test_loads_stations_wired_like_the_simulator(monkeypatch, db):
                 WHERE st.code = $1""",
             [s["code"], s["pts_id"]],
         )
-        assert row["connection_mode"] == "direct" and row["hmac_secret"] == SECRET
+        assert row["connection_mode"] == s.get("connection_mode", "direct") and row["hmac_secret"] == SECRET
         assert (row["tanks"], row["nozzles"]) == (2, 2 * s["pumps"])
     # nozzle n on every pump is grade n, from that grade's tank (the simulator's wiring)
     s = DOC["stations"][0]
@@ -160,3 +170,29 @@ def test_a_demo_controller_upload_is_accepted(monkeypatch, db, ingest_client):
         [s["code"]],
     )
     assert row == {"product_code": "DIESEL", "tank_no": 2}
+
+
+# --------------------------------------------------------------------------- the edge-mode station
+
+EDGE = next(s for s in DOC["stations"] if s.get("connection_mode") == "edge")
+
+
+def test_without_a_gateway_key_the_edge_station_has_no_gateway(monkeypatch, db):
+    out = load(monkeypatch, gateway_key=None)
+    assert "edge gateways skipped" in out
+    assert db.scalar("SELECT connection_mode FROM fms.stations WHERE code = $1", [EDGE["code"]]) == "edge"
+
+
+def test_the_edge_gateway_registers_and_its_batches_are_accepted(monkeypatch, db, ingest_client):
+    from ingest.ingest_helpers import EDGE_URL, Fixture, edge_batch, edge_headers, post, tank_measurement
+
+    load(monkeypatch)
+    sid = db.scalar("SELECT id FROM fms.stations WHERE code = $1", [EDGE["code"]])
+    f = Fixture(stationId=str(sid), code=EDGE["code"], ptsId=EDGE["pts_id"], gw=EDGE["gateway_code"], gwKey=GATEWAY_KEY)
+    r = post(
+        ingest_client, EDGE_URL, edge_batch(f, [{"seq": 1, **tank_measurement(f.ptsId, product_volume_l=21000)}]), headers=edge_headers(f)
+    )
+    assert r.status_code == 200 and r.json()["accepted"] == [1], r.content
+    assert db.scalar("SELECT product_volume_l::float FROM fms.tank_latest WHERE station_id = $1 AND tank_no = 1", [sid]) == 21000
+    bad = post(ingest_client, EDGE_URL, edge_batch(f, []), headers={**edge_headers(f), "authorization": "Bearer wrong-key-0123456789"})
+    assert bad.status_code == 401
