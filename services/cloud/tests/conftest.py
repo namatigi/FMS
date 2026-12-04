@@ -71,6 +71,12 @@ def _create_database() -> None:
         )
         for f in sorted((ROOT / "fms_cloud" / "core" / "sql").glob("*.sql")):
             c.execute("INSERT INTO fms.core_api_migrations(name) VALUES (%s) ON CONFLICT DO NOTHING", [f.name])
+        # Recorded like db/migrate.mjs does: /readyz and the worker check it (fms_cloud/common/schema.py).
+        c.execute(
+            "CREATE TABLE IF NOT EXISTS public.schema_migrations (name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+        )
+        for f in sorted((REPO / "db" / "migrations").glob("*.sql")):
+            c.execute("INSERT INTO public.schema_migrations(name) VALUES (%s) ON CONFLICT DO NOTHING", [f.name])
     _reset_database()
 
 

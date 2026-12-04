@@ -20,6 +20,7 @@ from django.db import connections
 from prometheus_client import disable_created_metrics
 
 from fms_cloud.common.jsonutil import iso
+from fms_cloud.common.schema import wait_for_schema
 from fms_cloud.fiscal.app import create_app
 from fms_cloud.fiscal.config import load_config
 from fms_cloud.fiscal.core import Log, error_message
@@ -52,7 +53,11 @@ class Command(BaseCommand):
         worker, scheduler = app.worker, app.scheduler
         started_at = dt.datetime.now(dt.UTC)
 
+        waiting = threading.Event()  # set while waiting for the schema (alive, but not ready)
+
         def is_alive() -> bool:
+            if waiting.is_set():
+                return True
             # Alive while the poll loop iterates (allow for one long poll/backoff cycle).
             return worker.running and (time.time() - worker.last_loop_at) * 1000 < max(60_000, config.poll_interval_ms * 10)
 
@@ -71,6 +76,13 @@ class Command(BaseCommand):
             ),
         )
         log.info("health/metrics server listening", port=config.metrics_port)
+
+        # Claim no jobs until the central schema is new enough for this code (see common/schema.py).
+        waiting.set()
+        try:
+            wait_for_schema(lambda msg: log.info(msg))
+        finally:
+            waiting.clear()
 
         worker.start()
         if config.scheduler.enabled:
