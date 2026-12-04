@@ -77,7 +77,8 @@ def test_cors_preflight_from_another_origin(client):
     )
     assert r.status_code == 200
     assert r.headers["access-control-allow-origin"] == "http://localhost:8082"
-    assert r.headers["access-control-allow-credentials"] == "true"
+    # any origin (CORS_ORIGINS unset): no credentials; the apps send a bearer token, not cookies
+    assert "access-control-allow-credentials" not in r.headers
     assert "authorization" in r.headers["access-control-allow-headers"].lower()
     plain = client.get("/healthz", headers={"Origin": "http://localhost:8082"})
     assert plain.headers["access-control-allow-origin"] == "http://localhost:8082"

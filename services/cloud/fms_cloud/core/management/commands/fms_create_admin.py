@@ -36,6 +36,12 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument("--email", required=True)
         parser.add_argument("--name", required=True, help="full name shown in the portal")
+        parser.add_argument(
+            "--only-if-no-admin",
+            action="store_true",
+            help="do nothing if any platform administrator exists (docker-entrypoint.sh: a forgotten FMS_ADMIN_* "
+            "must not re-create an admin after the first one changed their e-mail)",
+        )
 
     def handle(self, *args, **opts):
         email = opts["email"].strip().lower()
@@ -46,6 +52,9 @@ class Command(BaseCommand):
             raise CommandError("--name must not be empty")
 
         with tx() as c:
+            if opts.get("only_if_no_admin") and c.scalar("SELECT count(*)::int FROM fms.users WHERE role = 'platform_admin'"):
+                self.stdout.write("a platform administrator already exists: nothing changed")
+                return
             existing = c.one("SELECT role FROM fms.users WHERE email = $1", [email])
         if existing:
             self.stdout.write(f"user {email} already exists (role {existing['role']}): nothing changed")

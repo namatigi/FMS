@@ -82,7 +82,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         CORSMiddleware,
         allow_origins=[] if any_origin else origins,
         allow_origin_regex=".*" if any_origin else None,
-        allow_credentials=True,
+        # Bearer tokens, not cookies: never allow credentials from any origin (CORS_ORIGINS unset or *).
+        allow_credentials=not any_origin,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "X-Request-Id"],
         max_age=600,

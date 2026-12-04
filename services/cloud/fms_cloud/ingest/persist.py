@@ -52,6 +52,12 @@ class PersistResult:
     jobs: int
 
 
+def _is_clearing(rec: dict[str, Any]) -> bool:
+    """Python twin of fms.alert_cleared_code(code, data) IS NOT NULL (migration 021)."""
+    state = str(((rec.get("data") or {}).get("State")) or "").lower()
+    return str(rec.get("code") or "").endswith("Online") or state in ("cleared", "inactive", "normal")
+
+
 @dataclass
 class _TankReading:
     at: dt.datetime
@@ -368,7 +374,8 @@ class Persister:
                     "measured_at": m["measured_at"],
                     "product_code": tank.product_code if tank else None,
                     "probe_status": m["probe_status"],
-                    "alarms": m["alarms"],
+                    # None when the reading did not report its alarms (validate.py): not "no alarms"
+                    "alarms": m["alarms"] if m.get("alarms_known", True) else None,
                     "product_height_mm": m["product_height_mm"],
                     "water_height_mm": m["water_height_mm"],
                     "temperature_c": m["temperature_c"],
@@ -443,14 +450,19 @@ class Persister:
             tank = st.tanks.get(g[0][1]["tank_no"])
             readings = self.tank_readings.setdefault((st.id, g[0][1]["tank_no"]), [])
             for item, row in g:
+                known = item.rec["data"].get("alarms_known", True)
                 for a in alarms_to_alerts(item.rec["data"]):
                     if a["code"] not in prev_alarms:
                         self.alerts.append(_PendingAlert(station=st, rec=a))
-                prev_alarms = set(item.rec["data"]["alarms"])
+                if known:  # a reading that says nothing about alarms leaves the onset baseline alone
+                    prev_alarms = set(item.rec["data"]["alarms"])
+                at = parse_iso(row["measured_at"])
+                if prev is not None and at <= prev["measured_at"]:
+                    continue  # a late reading: what we already have is newer, so it closes nothing
                 readings.append(
                     _TankReading(
-                        at=parse_iso(row["measured_at"]),
-                        alarms=prev_alarms if item.rec["data"].get("alarms_known", True) else None,
+                        at=at,
+                        alarms=prev_alarms if known else None,
                         volume_l=row["product_volume_l"],
                         low_level_l=tank.low_level_l if tank else None,
                     )
@@ -515,7 +527,8 @@ class Persister:
               water_volume_l numeric, ullage_l numeric, tc_volume_l numeric)
        ON CONFLICT (station_id, tank_no) DO UPDATE SET
               measured_at = EXCLUDED.measured_at, product_code = EXCLUDED.product_code,
-              probe_status = EXCLUDED.probe_status, alarms = EXCLUDED.alarms,
+              -- a reading without an alarm list keeps the alarms we last knew of
+              probe_status = EXCLUDED.probe_status, alarms = COALESCE(EXCLUDED.alarms, tl.alarms),
               product_height_mm = EXCLUDED.product_height_mm, water_height_mm = EXCLUDED.water_height_mm,
               temperature_c = EXCLUDED.temperature_c, product_volume_l = EXCLUDED.product_volume_l,
               water_volume_l = EXCLUDED.water_volume_l, ullage_l = EXCLUDED.ullage_l, tc_volume_l = EXCLUDED.tc_volume_l
@@ -692,7 +705,8 @@ class Persister:
                 "data": a.rec.get("data"),
             }
             base = {"station_id": st.id, "station_code": st.code, "province_id": st.province_id, "company_id": st.company_id}
-            if a.rec["severity"] == "critical":
+            # a clearing record ("back online", "alarm cleared") reports good news: no critical fan-out
+            if a.rec["severity"] == "critical" and not _is_clearing(a.rec):
                 self.jobs.append(
                     {"kind": "notify", "dedupe_key": f"notify:alert:{aid}", "payload": {**base, "alert_id": aid, "alert": alert}}
                 )

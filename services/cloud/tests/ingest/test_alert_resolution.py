@@ -113,3 +113,37 @@ def test_open_counts_and_lists_leave_out_what_the_device_cleared(ingest_client, 
         "SELECT count(*)::int FROM fms.alerts WHERE station_id = $1 AND acknowledged_at IS NULL AND resolved_at IS NULL", [LUS["stationId"]]
     )
     assert detail["health"]["open_alerts"] == still_open
+
+
+def test_a_cleared_critical_alarm_sends_no_critical_notification(ingest_client, db, pump_no):
+    t1 = random_recent()
+    alarm = {"DeviceType": "Pump", "DeviceNumber": pump_no, "Type": "PowerLoss", "Message": "power"}
+    upload(ingest_client, {**alarm, "DateTime": pts_local(t1), "State": "Active"})
+    upload(ingest_client, {**alarm, "DateTime": pts_local(t1 + dt.timedelta(minutes=2)), "State": "Cleared"})
+    ids = [
+        r["id"] for r in db.query("SELECT id FROM fms.alerts WHERE device_type = 'pump' AND device_no = $1 ORDER BY occurred_at", [pump_no])
+    ]
+    jobs = db.scalar(
+        "SELECT count(*)::int FROM fms.jobs WHERE kind = 'notify' AND dedupe_key = ANY($1::text[])", [[f"notify:alert:{i}" for i in ids]]
+    )
+    assert jobs == 1, "the power loss is notified, its all-clear is not"
+
+
+def test_the_worker_sweep_settles_a_pair_that_ingest_missed(db, pump_no):
+    # Two batches stored at the same time cannot see each other's rows: here the pair is stored with
+    # resolution skipped, as each batch would have seen it, and only the sweep's query settles it.
+    t1 = random_recent()
+    for code, at, st in (("PumpOffline", t1, "Active"), ("PumpOnline", t1 + dt.timedelta(minutes=1), "Cleared")):
+        db.execute(
+            """INSERT INTO fms.alerts (station_id, occurred_at, device_type, device_no, code, severity, message, data)
+               VALUES ($1, $2, 'pump', $3, $4, 'warning', 'x', $5::jsonb)""",
+            [LUS["stationId"], at, pump_no, code, json.dumps({"State": st})],
+        )
+    assert [r[2] for r in state(db, pump_no)] == [None, None]
+    from types import SimpleNamespace
+
+    from fms_cloud.fiscal.scheduler import Scheduler
+
+    out = Scheduler.resolve_recent_alerts(SimpleNamespace(deps=SimpleNamespace(db=db)))  # what the 5-min sweep runs
+    assert out["alerts_resolved"] >= 2
+    assert [r[2] is not None for r in state(db, pump_no)] == [True, True]

@@ -55,6 +55,24 @@ class Command(BaseCommand):
         if password is not None and not MIN_PASSWORD <= len(password) <= MAX_PASSWORD:
             raise CommandError(f"FMS_DEMO_PASSWORD must be {MIN_PASSWORD} to {MAX_PASSWORD} characters")
 
+        # Never on a live system: refuse a database where stations that are not in the demo file have
+        # sold fuel recently. The demo's national ERB caps and accounts would otherwise mix with real
+        # ones (an operator setting FMS_DEMO_DATA on production by mistake).
+        codes = [st["code"] for st in doc["stations"]]
+        with tx() as c:
+            live = c.scalar(
+                """SELECT count(DISTINCT s.id)::int FROM fms.stations s
+                    WHERE NOT (s.code = ANY($1::text[]))
+                      AND EXISTS (SELECT 1 FROM fms.pump_transactions t
+                                   WHERE t.station_id = s.id AND t.ended_at > now() - interval '90 days')""",
+                [codes],
+            )
+        if live:
+            raise CommandError(
+                f"refusing to load demo data: {live} station(s) not in the demo file sold fuel in the last 90 days, "
+                "so this is a live system. Unset FMS_DEMO_DATA."
+            )
+
         n = {"companies": 0, "stations": 0, "users": 0, "caps": 0}
         with tx() as c:
             for co in doc["companies"]:

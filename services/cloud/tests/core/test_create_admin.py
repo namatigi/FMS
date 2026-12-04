@@ -64,3 +64,10 @@ def test_without_a_password_or_terminal_it_explains(monkeypatch, db):
     monkeypatch.setattr("sys.stdin", io.StringIO())  # not a terminal
     with pytest.raises(CommandError, match="FMS_ADMIN_PASSWORD"):
         run(monkeypatch, None, email="c@example.org", name="C")
+
+
+def test_the_entrypoint_creates_no_admin_once_any_exists(monkeypatch, db):
+    # the seed has admin@fms.local; a forgotten FMS_ADMIN_* must not add another on restart
+    out = run(monkeypatch, "Some-Long-Pass-2026", email="second.admin@example.org", name="Second", only_if_no_admin=True)
+    assert "already exists: nothing changed" in out
+    assert db.scalar("SELECT count(*)::int FROM fms.users WHERE email = 'second.admin@example.org'") == 0

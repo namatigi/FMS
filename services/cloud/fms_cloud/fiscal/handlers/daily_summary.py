@@ -192,6 +192,7 @@ def handle(ctx: HandlerContext) -> None:
              FROM fms.alerts
             WHERE station_id = ANY($2::uuid[])
               AND occurred_at >= ($1::date)::timestamp AT TIME ZONE $3 AND occurred_at < ($1::date + 1)::timestamp AT TIME ZONE $3
+              AND fms.alert_cleared_code(code, data) IS NULL  -- "pump back online", "alarm cleared": not problems
             GROUP BY station_id""",
         [date, ids, tz],
     )

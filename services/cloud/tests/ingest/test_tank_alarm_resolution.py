@@ -125,3 +125,21 @@ def test_other_tanks_are_untouched(ingest_client, db):
     upload(ingest_client, s, reading(0, 9000, []), reading(10, 7000, ["HighWater"]))
     upload(ingest_client, s, reading(20, 9000, [], tank=2))  # tank 2 reports no alarms
     assert alerts(db, s) == [("HighWater", 10, None)]
+
+
+def test_a_reading_without_an_alarm_list_does_not_raise_the_alarm_again(ingest_client, db):
+    s = station(db)
+    upload(ingest_client, s, reading(0, 9000, []), reading(10, 8000, ["HighWater"]))
+    upload(ingest_client, s, reading(20, 7900, None), reading(30, 7800, ["HighWater"]))  # silent, then still on
+    assert alerts(db, s) == [("HighWater", 10, None)]  # one alert, not a second "onset"
+    latest = db.scalar("SELECT alarms FROM fms.tank_latest WHERE station_id = $1 AND tank_no = 1", [s.stationId])
+    assert latest == ["HighWater"]
+    upload(ingest_client, s, reading(40, 7700, None))  # silent again: the tank page keeps showing the alarm
+    assert db.scalar("SELECT alarms FROM fms.tank_latest WHERE station_id = $1 AND tank_no = 1", [s.stationId]) == ["HighWater"]
+
+
+def test_a_late_reading_does_not_close_an_alarm_that_is_still_on(ingest_client, db):
+    s = station(db)
+    upload(ingest_client, s, reading(0, 9000, []), reading(10, 8000, ["HighWater"]), reading(30, 7900, ["HighWater"]))
+    upload(ingest_client, s, reading(20, 7950, []))  # arrives late, older than the latest (still alarmed) reading
+    assert alerts(db, s) == [("HighWater", 10, None)]

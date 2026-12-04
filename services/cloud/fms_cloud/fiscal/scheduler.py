@@ -11,6 +11,9 @@ Tasks:
   every 5 min   fiscal sweep (direct-mode pending > 2 min, edge-mode pending > FISCAL_CLOUD_FALLBACK_MINUTES)
                 + GatewayOffline alerts for edge gateways not seen for 15 min
                 + expire unacknowledged edge commands (CommandExpired alerts)
+                + re-resolve alerts received in the last 15 min (resolve_cleared_alerts): ingest resolves as
+                  it stores, but two batches in flight at once, or an old replica during a deploy, can miss
+                  a pair; this settles them within minutes
 """
 
 from __future__ import annotations
@@ -100,6 +103,7 @@ class Scheduler:
                     self.sweep_fiscal()
                     self.check_gateways()
                     self.expire_commands()
+                    self.resolve_recent_alerts()
 
                 self._every("sweep", s.fiscal_sweep_every_ms, now, sweep)
                 local = zoned_now(s.time_zone, now)
@@ -179,6 +183,14 @@ class Scheduler:
                     pass
 
     # -------------------------------------------------------------------- tasks
+
+    def resolve_recent_alerts(self) -> dict[str, int]:
+        """Settle alert pairs ingest missed (see the module docstring); idempotent."""
+        n = self.deps.db.scalar(
+            """SELECT fms.resolve_cleared_alerts(ARRAY(
+                 SELECT id FROM fms.alerts WHERE received_at > now() - interval '15 minutes'))"""
+        )
+        return {"alerts_resolved": n or 0}
 
     def ensure_partitions(self) -> dict[str, int]:
         db = self.deps.db
