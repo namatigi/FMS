@@ -195,7 +195,8 @@ Staging can run 39 demo stations across all ten provinces:
   and sales.
 - **Accounts:** one demo account per role.
 - **Live data:** a simulator plays each station's PTS-2 controller. It sends sales, tank readings,
-  deliveries and the odd pump outage or theft pattern, busiest in the mornings and evenings.
+  deliveries and the odd pump outage or theft pattern. It's busiest in the mornings and evenings,
+  and on Fridays and Saturdays.
 - **History:** the first start uploads a week of history, so the dashboards and reports aren't
   empty.
 

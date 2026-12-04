@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DAY_PROFILE, PtsControllerSim, type JsonPtsPacket } from './generator.js';
+import { DAY_PROFILE, WEEK_PROFILE, PtsControllerSim, type JsonPtsPacket } from './generator.js';
 import { backfill } from './backfill.js';
 
 const PTS = '0D3E00000000000000000001';
@@ -69,7 +69,29 @@ test('the day profile moves sales from the night to the rush hours, keeping the 
   assert.ok(rush(shaped) > rush(flat) * 1.5, `rush ${rush(shaped)} vs ${rush(flat)}`);
 });
 
-test('a bad day profile is refused', () => {
+test('a bad day or week profile is refused', () => {
   assert.throws(() => new PtsControllerSim({ ptsId: PTS, dayProfile: [1, 2, 3] }), /24 non-negative/);
   assert.throws(() => new PtsControllerSim({ ptsId: PTS, dayProfile: new Array(24).fill(0) }), /not all zero/);
+  assert.throws(() => new PtsControllerSim({ ptsId: PTS, weekProfile: [1, 1] }), /weekProfile needs 7/);
+});
+
+test('the week profile makes Fridays busier than Sundays, keeping the weekly total', () => {
+  const byDay = (weekProfile?: number[]) => {
+    // four weeks from a Monday 00:00 Lusaka (2026-11-02 is a Monday)
+    const sim = new PtsControllerSim({ ptsId: PTS, pumps: 8, tanks: 2, rate: 0.02, seed: 5, weekProfile, refillBelow: 0 });
+    backfill(sim, Date.UTC(2026, 10, 1, 22, 0, 0), Date.UTC(2026, 10, 29, 22, 0, 0));
+    const days = new Array<number>(7).fill(0);
+    for (const p of drainAll(sim)) {
+      if (p.Type !== 'UploadPumpTransaction') continue;
+      const d = new Date(`${String(p.Data.DateTime)}Z`).getUTCDay(); // the local wall-clock date
+      days[(d + 6) % 7]++;
+    }
+    return days;
+  };
+  const flat = byDay();
+  const shaped = byDay(WEEK_PROFILE);
+  const total = (d: number[]) => d.reduce((a, b) => a + b, 0);
+  assert.ok(Math.abs(total(shaped) - total(flat)) / total(flat) < 0.03, `${total(shaped)} vs ${total(flat)}`);
+  assert.ok(shaped[4] > shaped[6] * 1.15, `Friday ${shaped[4]} vs Sunday ${shaped[6]}`);
+  assert.ok(Math.abs(flat[4] - flat[6]) / flat[6] < 0.08, `flat: Friday ${flat[4]} vs Sunday ${flat[6]}`);
 });

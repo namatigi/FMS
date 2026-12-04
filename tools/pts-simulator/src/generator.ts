@@ -68,9 +68,17 @@ export interface ControllerSimOptions {
    * and evening peaks. Normalised to average 1, so the daily total stays `rate` x 86 400.
    */
   dayProfile?: number[];
+  /** 7 multipliers of `rate`, Monday..Sunday (local time), e.g. WEEK_PROFILE. Normalised to average 1. */
+  weekProfile?: number[];
 }
 
 /** A Zambian forecourt's day (local time): quiet nights, morning and evening rush (relative; normalised). */
+/**
+ * A forecourt's week, Monday..Sunday: busier Friday and Saturday, quiet Sunday. The same factors as
+ * services/analytics/scripts/generate_history.py, so simulated history matches what forecasts expect.
+ */
+export const WEEK_PROFILE = [0.98, 0.96, 0.97, 1.0, 1.12, 1.1, 0.87];
+
 export const DAY_PROFILE = [
   0.15, 0.1, 0.1, 0.1, 0.15, 0.4, 0.9, 1.5, 1.8, 1.5, 1.3, 1.3, 1.4, 1.3, 1.2, 1.3, 1.5, 1.9, 2.0, 1.6, 1.1, 0.7, 0.45, 0.25,
 ];
@@ -169,6 +177,16 @@ export function createRng(seed: number): () => number {
 
 const round = (v: number, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
 
+/** A profile scaled to average 1 (null when not given); throws on a wrong length or no positive value. */
+function normalisedProfile(p: number[] | undefined, len: number, name: string): number[] | null {
+  if (!p) return null;
+  if (p.length !== len || p.some((v) => !(v >= 0)) || !p.some((v) => v > 0)) {
+    throw new Error(`${name} needs ${len} non-negative numbers, not all zero`);
+  }
+  const mean = p.reduce((a, b) => a + b, 0) / len;
+  return p.map((v) => v / mean);
+}
+
 /** Format as PTS-2 local wall-clock time "YYYY-MM-DDTHH:mm:ss" (no offset). */
 export function ptsLocalTime(ms: number, tzOffsetMinutes = 120): string {
   const d = new Date(ms + tzOffsetMinutes * 60_000);
@@ -189,8 +207,9 @@ export class PtsControllerSim {
     statuses: 0, faultsInjected: 0, packetsQueued: 0, packetsConfirmed: 0, packetsResent: 0,
   };
   private readonly rng: () => number;
-  private readonly opts: Required<Omit<ControllerSimOptions, 'tankConfigs' | 'grades' | 'ptsId' | 'dayProfile'>>;
+  private readonly opts: Required<Omit<ControllerSimOptions, 'tankConfigs' | 'grades' | 'ptsId' | 'dayProfile' | 'weekProfile'>>;
   private readonly dayProfile: number[] | null;
+  private readonly weekProfile: number[] | null;
   private readonly pumps: PumpState[] = [];
   private readonly tanks: TankState[] = [];
   private queue: JsonPtsPacket[] = [];
@@ -221,12 +240,8 @@ export class PtsControllerSim {
       tzOffsetMinutes: options.tzOffsetMinutes ?? 120,
     };
     this.rng = createRng(this.opts.seed);
-    const prof = options.dayProfile;
-    if (prof && (prof.length !== 24 || prof.some((v) => !(v >= 0)) || !prof.some((v) => v > 0))) {
-      throw new Error('dayProfile needs 24 non-negative numbers, not all zero');
-    }
-    const mean = prof ? prof.reduce((a, b) => a + b, 0) / 24 : 1;
-    this.dayProfile = prof ? prof.map((v) => v / mean) : null;
+    this.dayProfile = normalisedProfile(options.dayProfile, 24, 'dayProfile');
+    this.weekProfile = normalisedProfile(options.weekProfile, 7, 'weekProfile');
 
     const tankCfgs: SimTankConfig[] = options.tankConfigs ?? Array.from({ length: this.opts.tanks }, (_, i) => ({
       no: i + 1,
@@ -534,8 +549,10 @@ export class PtsControllerSim {
       }
     }
 
-    const hour = new Date(now + this.opts.tzOffsetMinutes * 60_000).getUTCHours();
-    const n = this.poisson(this.opts.rate * (this.dayProfile ? this.dayProfile[hour] : 1) * dtS);
+    const local = new Date(now + this.opts.tzOffsetMinutes * 60_000);
+    const byHour = this.dayProfile ? this.dayProfile[local.getUTCHours()] : 1;
+    const byDay = this.weekProfile ? this.weekProfile[(local.getUTCDay() + 6) % 7] : 1; // Monday = 0
+    const n = this.poisson(this.opts.rate * byHour * byDay * dtS);
     for (let i = 0; i < n; i++) this.doTransaction(now);
 
     // temperature drift, slow water ingress

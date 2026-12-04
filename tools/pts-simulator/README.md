@@ -26,7 +26,18 @@ node dist/cli.js --url http://localhost:8081/ingest/pts --controllers 50 --rate 
 node dist/cli.js --station-map stations.json --fault-inject
 ```
 
-`--rate` is the average number of pump transactions per second per controller (Poisson). Other
+`--rate` is the average number of pump transactions per second per controller (Poisson).
+- `--day-profile` spreads it over the day: quiet nights, with morning and evening peaks.
+- `--week-profile` spreads it over the week: busier Fridays and Saturdays, a quiet Sunday.
+- Neither option changes the daily or weekly total.
+
+`--backfill-days <n>` gives controllers with no saved state the last n days of history first. That
+history is simulated in moments and uploaded as a backlog. `--alert-probability <p>` is the chance
+per second that a pump goes offline for 1 to 10 minutes. `--station-map` also accepts an object
+with a `stations` array, such as the staging demo data, and `PTS_SIM_SECRET` can stand in for
+`--secret`.
+
+Other
 options are `--status-interval`, `--upload-interval`, `--duration`, `--seed` (deterministic),
 `--basic-auth user:pass` and `--quiet`. Run `--help` for the full list. It prints a summary on exit
 (Ctrl+C).
