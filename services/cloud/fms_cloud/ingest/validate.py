@@ -145,6 +145,7 @@ def validate_record(inp: Any) -> dict[str, Any]:
         }
     elif kind == "tank_measurement":
         alarms = d.get("alarms")
+        alarms_known = alarms is not None  # a reading without an alarm list says nothing about alarms
         if alarms is None:
             alarms = []
         if not isinstance(alarms, list) or not all(isinstance(a, str) for a in alarms):
@@ -156,6 +157,7 @@ def validate_record(inp: Any) -> dict[str, Any]:
             "pts_grade_id": _opt_int(d, "pts_grade_id"),
             "probe_status": _opt_str(d, "probe_status"),
             "alarms": list(alarms),
+            "alarms_known": alarms_known,
             "product_height_mm": _opt_num(d, "product_height_mm"),
             "water_height_mm": _opt_num(d, "water_height_mm"),
             "temperature_c": _opt_num(d, "temperature_c"),

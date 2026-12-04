@@ -16,7 +16,7 @@ from typing import Any, Literal
 
 from fms_cloud.common.db import Conn
 
-from .jsonpts import alarms_to_alerts
+from .jsonpts import ALARM_SEVERITY, alarms_to_alerts
 from .jsutil import dumps, js_string, num_out, parse_iso, to_iso
 from .refdata import StationRef, local_date
 
@@ -50,6 +50,14 @@ class PersistResult:
     outcome: dict[int, Outcome]
     alerts: list[RaisedAlert]
     jobs: int
+
+
+@dataclass
+class _TankReading:
+    at: dt.datetime
+    alarms: set[str] | None  # None: the reading did not report its alarms
+    volume_l: float | None
+    low_level_l: float | None
 
 
 @dataclass
@@ -97,6 +105,8 @@ class Persister:
         self.jobs: list[dict[str, Any]] = []
         self.rollups: dict[str, dict[str, str]] = {}
         self.raised: list[RaisedAlert] = []
+        # Tank readings of this batch, per tank in time order, for _resolve_tank_alarms.
+        self.tank_readings: dict[tuple[str, int], list[_TankReading]] = {}
 
     def run(self, items: list[PersistItem]) -> PersistResult:
         def by(kind: str) -> list[PersistItem]:
@@ -109,6 +119,7 @@ class Persister:
             self.alerts.append(_PendingAlert(station=it.station, rec=it.rec["data"], key=it.key))
         self._command_acks(by("command_ack"))
         self._insert_alerts()
+        self._resolve_tank_alarms()
         self._statuses(by("status"))
         self._heartbeats(by("heartbeat"))
         self._fiscal_receipts(by("fiscal_receipt"))
@@ -429,11 +440,21 @@ class Persister:
             st = g[0][0].station
             # Alarm onset: raise an alert only when a flag appears that the previous reading did not have.
             prev_alarms = set((prev or {}).get("alarms") or [])
-            for item, _row in g:
+            tank = st.tanks.get(g[0][1]["tank_no"])
+            readings = self.tank_readings.setdefault((st.id, g[0][1]["tank_no"]), [])
+            for item, row in g:
                 for a in alarms_to_alerts(item.rec["data"]):
                     if a["code"] not in prev_alarms:
                         self.alerts.append(_PendingAlert(station=st, rec=a))
                 prev_alarms = set(item.rec["data"]["alarms"])
+                readings.append(
+                    _TankReading(
+                        at=parse_iso(row["measured_at"]),
+                        alarms=prev_alarms if item.rec["data"].get("alarms_known", True) else None,
+                        volume_l=row["product_volume_l"],
+                        low_level_l=tank.low_level_l if tank else None,
+                    )
+                )
             newest = g[-1][1]
             is_newer = prev is None or prev["measured_at"] < parse_iso(newest["measured_at"])
             if not is_newer:
@@ -561,6 +582,44 @@ class Persister:
             self.outcome[dup.key] = "duplicate"
 
     # ---------------------------------------------------------------- alerts
+    def _resolve_tank_alarms(self) -> None:
+        """Close tank alerts a later reading of the same tank shows are over (migration 021: resolved_at).
+
+        A probe alarm (LowProduct, HighWater, ...) is over when a reading that reports its alarm list
+        no longer has it; LowStock when the stock is back at or above the reorder level (a delivery).
+        Each alert closes at the first such reading at or after it.
+        """
+        if not self.tank_readings:
+            return
+        tanks = [{"station_id": sid, "tank_no": no} for sid, no in self.tank_readings]
+        rows = self.c.query(
+            """SELECT a.id, a.station_id, a.device_no, a.code, a.occurred_at
+                 FROM fms.alerts a
+                 JOIN json_to_recordset($1::json) AS r(station_id uuid, tank_no int)
+                   ON a.station_id = r.station_id AND a.device_no = r.tank_no
+                WHERE a.device_type = 'tank' AND a.resolved_at IS NULL AND a.code = ANY($2::text[])""",
+            [dumps(tanks), [*ALARM_SEVERITY, "LowStock"]],
+        )
+        done = []
+        for a in rows:
+            for r in self.tank_readings.get((str(a["station_id"]), a["device_no"]), []):
+                if r.at < a["occurred_at"]:
+                    continue
+                if a["code"] == "LowStock":
+                    over = r.volume_l is not None and r.low_level_l is not None and r.volume_l >= r.low_level_l
+                else:
+                    over = r.alarms is not None and a["code"] not in r.alarms
+                if over:
+                    done.append({"id": a["id"], "at": r.at.isoformat()})
+                    break
+        if done:
+            self.c.execute(
+                """UPDATE fms.alerts a SET resolved_at = u.at
+                     FROM json_to_recordset($1::json) AS u(id bigint, at timestamptz)
+                    WHERE a.id = u.id AND a.resolved_at IS NULL""",
+                [dumps(done)],
+            )
+
     def _insert_alerts(self) -> None:
         if not self.alerts:
             return
