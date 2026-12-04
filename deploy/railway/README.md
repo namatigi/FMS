@@ -19,7 +19,8 @@ deprecated those ("Config as Code") and they stop working for existing services 
 - **Data location.** Railway runs in the US, Europe and Asia, not in Zambia. Check whether ZRA or the
   client requires fiscal data to be hosted in-country before putting real station data here.
 - **Never run the demo seed on a public environment.** It creates demo users with passwords that are
-  in this repository.
+  in this repository. For demo stations and accounts on staging, use [Demo data](#demo-data-staging-only)
+  instead: its passwords and secrets are never in the repository.
 
 ## What runs where
 
@@ -34,6 +35,7 @@ deprecated those ("Config as Code") and they stop working for existing services 
 | `web` | `apps/web/Dockerfile` | No |
 | `proxy` | `deploy/railway/proxy/Dockerfile` | **Yes: the only public domain** |
 | `mock-vsdc` (staging only) | `services/edge-gateway/Dockerfile` | No. A stand-in for ZRA's VSDC |
+| `pts-simulator` (staging only) | `deploy/railway/simulator/Dockerfile` | No. The demo stations' controllers: see [Demo data](#demo-data-staging-only) |
 
 **Use exactly these service names.** The proxy reaches the others as `<name>.railway.internal`. If
 you name them differently, set `CORE_API_HOST`, `INGEST_API_HOST`, `ANALYTICS_HOST` or `WEB_HOST` on
@@ -42,7 +44,8 @@ the proxy.
 Not deployed here:
 - **The edge gateway** runs on hardware at each station; point its `CLOUD_INGEST_URL` at the proxy's
   domain.
-- **The PTS simulators and Mailpit** are dev tools.
+- **The dev PTS simulators and Mailpit** are dev tools. Staging has its own simulator for the demo
+  stations (see [Demo data](#demo-data-staging-only)).
 - **Prometheus and Grafana**: use Railway's built-in metrics and logs.
 
 The proxy (`deploy/railway/proxy`) has the same routes and limits as the local one
@@ -183,6 +186,85 @@ SMTP_FROM=FMS Alerts <alerts@your-domain>
 - Root Directory: `/`. Variable `RAILWAY_DOCKERFILE_PATH=services/edge-gateway/Dockerfile`.
 - Start command: `node /repo/packages/zra-client/bin/mock-vsdc.js`.
 - Own variables: `PORT=8200`.
+
+## Demo data (staging only)
+
+Staging can run 39 demo stations across all ten provinces:
+- **Sites:** real fuel-station sites from OpenStreetMap.
+- **Everything else is fictional:** the operators (five companies), station names, licences, prices
+  and sales.
+- **Accounts:** one demo account per role.
+- **Live data:** a simulator plays each station's PTS-2 controller. It sends sales, tank readings,
+  deliveries and the odd pump outage or theft pattern, busiest in the mornings and evenings.
+- **History:** the first start uploads a week of history, so the dashboards and reports aren't
+  empty.
+
+The data is `services/cloud/fms_cloud/core/demo/zambia.json`; `tools/demo-data/README.md` says how
+it was made. **Never set any of this on production.**
+
+1. **On core-api, add these variables and redeploy:**
+
+   ```env
+   FMS_DEMO_DATA=true
+   # 32+ random characters, e.g. openssl rand -hex 32. The simulated controllers sign with it.
+   FMS_DEMO_PTS_SECRET=<generate>
+   # Optional: the password of every demo account (10 to 200 characters). Without it, no accounts.
+   FMS_DEMO_PASSWORD=<choose one>
+   ```
+
+   - On start, core-api loads the stations; its log says
+     "demo data: 39 station(s), … added".
+   - The loader changes nothing that already exists, and never resets an account's password. That
+     makes it safe to leave the variables set.
+   - After that first start you can delete `FMS_DEMO_PASSWORD`.
+2. **Add a `pts-simulator` service** (New → GitHub Repo → this repository):
+   - Root Directory `/`. Variable `RAILWAY_DOCKERFILE_PATH=deploy/railway/simulator/Dockerfile`.
+   - Variables: `PTS_SIM_SECRET=${{core-api.FMS_DEMO_PTS_SECRET}}`, plus `RAILWAY_RUN_UID=0` so the
+     simulator can write to the volume, which Railway mounts as root.
+   - A **volume** mounted at `/var/lib/pts-sim`. It keeps each controller's totalisers and tank
+     contents, so a redeploy carries on where it stopped instead of starting again with jumping
+     meters.
+   - No domain, no healthcheck.
+   - Watch Paths: `tools/pts-simulator/**`, `packages/shared/**`, `deploy/railway/simulator/**` and
+     `services/cloud/fms_cloud/core/demo/**`.
+
+   Its log says "backfill: 7 day(s) for 39 new controller(s), … packets to upload". The backlog
+   takes a few minutes to upload, and the fiscal worker then signs every sale with mock-vsdc. Later
+   starts say "restored 39 of 39 controller(s)" and continue live.
+
+**Load:**
+- **Sales:** about 8,000 a day across the network.
+- **Fuel:** about 11,000 L a day at a busy city station and 3,000 L at a small one.
+- **Database growth:** roughly 0.5 to 1 GB a month, counting the raw uploads, receipts and jobs.
+
+**Stopping it:** delete the `pts-simulator` service. The stations stay, and show as offline after 5
+minutes.
+
+### Demo accounts
+
+All use `FMS_DEMO_PASSWORD`. `@demo.example` is a reserved domain, so no real mailbox gets their
+alert e-mails.
+
+| Account | Role | Sees |
+|---|---|---|
+| `owner.zambezi@demo.example` | owner | Zambezi Petroleum Ltd (all its stations) |
+| `manager.zambezi@demo.example` | manager | LUS-2001, LUS-2003 |
+| `operator.zambezi@demo.example` | operator | LUS-2001 |
+| `owner.copperfuels@demo.example` | owner | Copper Fuels Ltd (all its stations) |
+| `manager.copperfuels@demo.example` | manager | COP-2001, COP-2002 |
+| `operator.copperfuels@demo.example` | operator | COP-2001 |
+| `owner.kafueoil@demo.example` | owner | Kafue Oil Ltd (all its stations) |
+| `manager.kafueoil@demo.example` | manager | LUS-2002, LUS-2004 |
+| `operator.kafueoil@demo.example` | operator | LUS-2002 |
+| `owner.luangwa@demo.example` | owner | Luangwa Energy Ltd (all its stations) |
+| `manager.luangwa@demo.example` | manager | EAS-2001, EAS-2002 |
+| `operator.luangwa@demo.example` | operator | EAS-2001 |
+| `owner.barotse@demo.example` | owner | Barotse Petroleum Ltd (all its stations) |
+| `manager.barotse@demo.example` | manager | SOU-2001, SOU-2002 |
+| `operator.barotse@demo.example` | operator | SOU-2001 |
+| `erb.national@demo.example` | erb national | all stations |
+| `erb.copperbelt@demo.example` | erb provincial | Copperbelt province |
+| `zra.auditor@demo.example` | zra auditor | all stations |
 
 ## Updating
 

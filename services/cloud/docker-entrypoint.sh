@@ -15,6 +15,12 @@ case "${FMS_SERVICE:-core}" in
         echo "fms_create_admin failed (see above): starting without creating the administrator; fix FMS_ADMIN_* and restart" >&2
       fi
     fi
+    # Staging/demo only: the demo stations and accounts (see fms_load_demo). Never set in production.
+    if [ "${FMS_DEMO_DATA:-false}" = "true" ]; then
+      if ! python manage.py fms_load_demo; then
+        echo "fms_load_demo failed (see above): starting without the demo data; fix FMS_DEMO_* and restart" >&2
+      fi
+    fi
     exec gunicorn fms_cloud.wsgi -c gunicorn.conf.py
     ;;
   ingest)
