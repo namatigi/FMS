@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/endpoints';
 import { asItems } from '../../api/client';
@@ -31,15 +31,25 @@ function StationPicker({ value, onChange, allowAll = true }: { value: string; on
 }
 
 export default function Receipts() {
-  const [station, setStation] = useState('');
-  const [status, setStatus] = useState('');
-  const [range, setRange] = useState({ from: lusakaDate(-1), to: lusakaDate(0) });
+  const [station, setStationRaw] = useState('');
+  const [status, setStatusRaw] = useState('');
+  const [range, setRangeRaw] = useState({ from: lusakaDate(-1), to: lusakaDate(0) });
   const [openId, setOpenId] = useState<FiscalReceipt['id'] | null>(null);
   const [sent, setSent] = useState<{ id: FiscalReceipt['id']; status: ReprintStatus } | null>(null);
   // Pages of PAGE_SIZE, newest first: a cursor stack [undefined, c1, c2, …]; the current page is the last.
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
   const cursor = cursors[cursors.length - 1];
-  useEffect(() => setCursors([undefined]), [station, status, range]);
+  // A new filter starts again at page 1, in the same update: an effect would run after the render and
+  // fetch once with the old filters' page cursor.
+  const refilter =
+    <V,>(set: (v: V) => void) =>
+    (v: V) => {
+      setCursors([undefined]);
+      set(v);
+    };
+  const setStation = refilter(setStationRaw);
+  const setStatus = refilter(setStatusRaw);
+  const setRange = refilter(setRangeRaw);
   const q = useQuery({
     queryKey: ['fiscal', station, status, range, cursor],
     queryFn: async (): Promise<Page<FiscalReceipt>> => {

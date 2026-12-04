@@ -86,3 +86,18 @@ test('the state file saves, loads back, and starts fresh when missing or corrupt
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('unsent packets survive a restart and are resent with their Ids', () => {
+  const first = new PtsControllerSim({ ptsId: PTS, pumps: 2, tanks: 2, rate: 2, seed: 9, refillBelow: 0 });
+  for (let i = 0; i < 30; i++) first.tick(T0 + i * 1000); // a backlog nobody has confirmed yet
+  const pending = first.takeRequest(10_000)!.Packets;
+  assert.ok(pending.length > 20);
+  const second = new PtsControllerSim({ ptsId: PTS, pumps: 2, tanks: 2, rate: 2, seed: 10, refillBelow: 0 });
+  restoreAll([second], { [PTS]: JSON.parse(JSON.stringify(first.snapshot(T0 + 30_000))) });
+  const resent = second.takeRequest(10_000)!.Packets;
+  assert.deepEqual(resent.slice(0, pending.length), pending, 'same packets, same Ids, same data, oldest first');
+  second.tick(T0 + 31_000);
+  second.tick(T0 + 32_000);
+  const next = second.takeRequest(10_000)!.Packets.slice(pending.length);
+  assert.ok(next.every((p) => p.Id > Math.max(...pending.map((x) => x.Id))), 'new packets get new Ids');
+});

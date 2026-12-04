@@ -36,7 +36,12 @@ function AlertRow({ a, onPress }: { a: Alert; onPress: () => void }) {
         {a.device_no != null ? ` ${a.device_no}` : ''} · {formatRelative(a.occurred_at)}
       </T>
       {a.message ? <T numberOfLines={2}>{a.message}</T> : null}
-      {a.acknowledged_at ? <T variant="small">Acknowledged {formatRelative(a.acknowledged_at)}</T> : null}
+      {a.acknowledged_at ? (
+        <T variant="small">Acknowledged {formatRelative(a.acknowledged_at)}</T>
+      ) : a.resolved_at ? (
+        // the device reported it over (pump back online, tank refilled): nothing to act on
+        <T variant="small">Cleared {formatRelative(a.resolved_at)}</T>
+      ) : null}
     </Card>
   );
 }
@@ -122,6 +127,7 @@ export function AlertDetailScreen({ id }: { id: string }) {
   }
   const color = severityColor(t, alert.severity);
   const acknowledged = !!alert.acknowledged_at || ack.isSuccess;
+  const cleared = !acknowledged && !!alert.resolved_at; // the device reported it over: nothing to acknowledge
 
   const onAck = () => {
     showAlert('Acknowledge alert?', `${humanizeCode(alert.code)} at ${alert.station_name ?? 'station'}`, [
@@ -147,7 +153,17 @@ export function AlertDetailScreen({ id }: { id: string }) {
         <KV k="Station" v={alert.station_name ?? alert.station_code ?? alert.station_id} />
         <KV k="Device" v={`${alert.device_type}${alert.device_no != null ? ` ${alert.device_no}` : ''}`} />
         <KV k="Occurred" v={formatDateTime(alert.occurred_at)} />
-        <KV k="Status" v={acknowledged ? `Acknowledged ${formatRelative(alert.acknowledged_at ?? new Date())}` : 'Open'} vColor={acknowledged ? t.success : color} />
+        <KV
+          k="Status"
+          v={
+            acknowledged
+              ? `Acknowledged ${formatRelative(alert.acknowledged_at ?? new Date())}`
+              : cleared
+                ? `Cleared ${formatRelative(alert.resolved_at ?? new Date())}`
+                : 'Open'
+          }
+          vColor={acknowledged || cleared ? t.success : color}
+        />
       </Card>
       {alert.data && Object.keys(alert.data).length ? (
         <Card>
@@ -157,7 +173,7 @@ export function AlertDetailScreen({ id }: { id: string }) {
           ))}
         </Card>
       ) : null}
-      {!acknowledged ? <Button testID="ack-button" title="Acknowledge" onPress={onAck} loading={ack.isPending} /> : null}
+      {!acknowledged && !cleared ? <Button testID="ack-button" title="Acknowledge" onPress={onAck} loading={ack.isPending} /> : null}
       <Button title="Open station" variant="secondary" onPress={() => router.push(`/station/${alert.station_id}`)} />
     </Screen>
   );

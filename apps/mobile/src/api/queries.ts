@@ -43,7 +43,9 @@ export const qk = {
   sales: (id: string, group: string, day: string) => ['station', id, 'sales', group, day] as const,
   deliveries: (id: string) => ['station', id, 'deliveries'] as const,
   stockout: (id: string) => ['station', id, 'stockout'] as const,
-  alerts: (status: 'open' | 'all', stationId?: string) => ['alerts', status, stationId ?? 'any'] as const,
+  // 'paged': the list became an infinite query (pages). A new key, so an alerts list persisted by an
+  // older version (a plain array under the old key) is never read as pages, which crashed the screen.
+  alerts: (status: 'open' | 'all', stationId?: string) => ['alerts', 'paged', status, stationId ?? 'any'] as const,
   alert: (id: string) => ['alert', id] as const,
   erbCaps: ['erb-caps'] as const,
   /** Prefix of every shift query of a station (current + history). */

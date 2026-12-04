@@ -9,7 +9,9 @@ import type { PtsControllerSim } from './generator.js';
  * Tick `sim` from `fromMs` to `toMs` every `stepMs` (no UploadStatus packets: those describe the
  * present). Returns the number of packets queued. Continue live with sim.tick() afterwards.
  */
-export function backfill(sim: PtsControllerSim, fromMs: number, toMs: number, stepMs = 60_000): number {
+// 10 s steps: a pump makes at most one sale per step (sales in a step share its time), so longer
+// steps clip the busiest hours.
+export function backfill(sim: PtsControllerSim, fromMs: number, toMs: number, stepMs = 10_000): number {
   if (!(stepMs > 0) || !(fromMs < toMs)) throw new Error('backfill needs fromMs < toMs and stepMs > 0');
   const before = sim.pending;
   for (let t = fromMs; t < toMs; t += stepMs) sim.tick(t, { status: false });
