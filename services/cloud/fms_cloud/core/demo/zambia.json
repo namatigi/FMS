@@ -1,0 +1,1802 @@
+{
+ "about": "Staging/demo data: fictional operators on real station sites. Loaded by `manage.py fms_load_demo`; also the PTS simulator's --station-map. Never load into production.",
+ "source": "Station sites (latitude, longitude, osm) from OpenStreetMap (amenity=fuel), (c) OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright. Operators, station names, licences, prices and sales are fictional.",
+ "companies": [
+  {
+   "id": "11111111-1111-1111-1111-111111111111",
+   "name": "Zambezi Petroleum Ltd",
+   "zra_tpin": "1000000001",
+   "erb_licence_no": "ERB/OMC/001",
+   "contact_email": "ops@zambezi.example"
+  },
+  {
+   "id": "22222222-2222-2222-2222-222222222222",
+   "name": "Copper Fuels Ltd",
+   "zra_tpin": "1000000002",
+   "erb_licence_no": "ERB/OMC/002",
+   "contact_email": "ops@copperfuels.example"
+  },
+  {
+   "id": "33333333-3333-3333-3333-333333333333",
+   "name": "Kafue Oil Ltd",
+   "zra_tpin": "1000000003",
+   "erb_licence_no": "ERB/OMC/003",
+   "contact_email": "ops@kafueoil.example"
+  },
+  {
+   "id": "44444444-4444-4444-4444-444444444444",
+   "name": "Luangwa Energy Ltd",
+   "zra_tpin": "1000000004",
+   "erb_licence_no": "ERB/OMC/004",
+   "contact_email": "ops@luangwa.example"
+  },
+  {
+   "id": "55555555-5555-5555-5555-555555555555",
+   "name": "Barotse Petroleum Ltd",
+   "zra_tpin": "1000000005",
+   "erb_licence_no": "ERB/OMC/005",
+   "contact_email": "ops@barotse.example"
+  }
+ ],
+ "erb_caps": [
+  {
+   "product_code": "PETROL",
+   "price": 32.15,
+   "effective_at": "2026-11-01T00:00:00+02:00"
+  },
+  {
+   "product_code": "DIESEL",
+   "price": 30.29,
+   "effective_at": "2026-11-01T00:00:00+02:00"
+  },
+  {
+   "product_code": "KEROSENE",
+   "price": 26.8,
+   "effective_at": "2026-11-01T00:00:00+02:00"
+  }
+ ],
+ "stations": [
+  {
+   "code": "LUS-2001",
+   "name": "Zambezi Lusaka Central",
+   "company_id": "11111111-1111-1111-1111-111111111111",
+   "province_id": 5,
+   "district": "Lusaka",
+   "town": "Lusaka",
+   "latitude": -15.413678,
+   "longitude": 28.280787,
+   "osm": "node/1168404259",
+   "erb_licence_no": "ERB/RS/D101",
+   "zra_branch_id": "001",
+   "pts_id": "0D3E00000000000000000001",
+   "pumps": 6,
+   "tanks": 2,
+   "rate": 0.004,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 32.15
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.29
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 40000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 50000
+    }
+   ]
+  },
+  {
+   "code": "LUS-2002",
+   "name": "Kafue Oil Lusaka South",
+   "company_id": "33333333-3333-3333-3333-333333333333",
+   "province_id": 5,
+   "district": "Lusaka",
+   "town": "Lusaka",
+   "latitude": -15.429719,
+   "longitude": 28.28204,
+   "osm": "node/11648714535",
+   "erb_licence_no": "ERB/RS/D102",
+   "zra_branch_id": "002",
+   "pts_id": "0D3E00000000000000000002",
+   "pumps": 6,
+   "tanks": 2,
+   "rate": 0.004,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 32.05
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.19
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 40000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 50000
+    }
+   ]
+  },
+  {
+   "code": "LUS-2003",
+   "name": "Zambezi Lusaka North",
+   "company_id": "11111111-1111-1111-1111-111111111111",
+   "province_id": 5,
+   "district": "Lusaka",
+   "town": "Lusaka",
+   "latitude": -15.400945,
+   "longitude": 28.285728,
+   "osm": "way/552674496",
+   "erb_licence_no": "ERB/RS/D103",
+   "zra_branch_id": "003",
+   "pts_id": "0D3E00000000000000000003",
+   "pumps": 6,
+   "tanks": 2,
+   "rate": 0.004,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 31.95
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.09
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 40000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 50000
+    }
+   ]
+  },
+  {
+   "code": "LUS-2004",
+   "name": "Kafue Oil Lusaka West",
+   "company_id": "33333333-3333-3333-3333-333333333333",
+   "province_id": 5,
+   "district": "Lusaka",
+   "town": "Lusaka",
+   "latitude": -15.417286,
+   "longitude": 28.26497,
+   "osm": "node/900772920",
+   "erb_licence_no": "ERB/RS/D104",
+   "zra_branch_id": "004",
+   "pts_id": "0D3E00000000000000000004",
+   "pumps": 6,
+   "tanks": 2,
+   "rate": 0.004,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 32.1
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.24
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 40000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 50000
+    }
+   ]
+  },
+  {
+   "code": "LUS-2005",
+   "name": "Zambezi Lusaka North-East",
+   "company_id": "11111111-1111-1111-1111-111111111111",
+   "province_id": 5,
+   "district": "Lusaka",
+   "town": "Lusaka",
+   "latitude": -15.405795,
+   "longitude": 28.299208,
+   "osm": "node/13728045322",
+   "erb_licence_no": "ERB/RS/D105",
+   "zra_branch_id": "005",
+   "pts_id": "0D3E00000000000000000005",
+   "pumps": 6,
+   "tanks": 2,
+   "rate": 0.004,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 32.0
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.14
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 40000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 50000
+    }
+   ]
+  },
+  {
+   "code": "LUS-2006",
+   "name": "Kafue Oil Lusaka South-East",
+   "company_id": "33333333-3333-3333-3333-333333333333",
+   "province_id": 5,
+   "district": "Lusaka",
+   "town": "Lusaka",
+   "latitude": -15.43028,
+   "longitude": 28.302855,
+   "osm": "node/11898017312",
+   "erb_licence_no": "ERB/RS/D106",
+   "zra_branch_id": "006",
+   "pts_id": "0D3E00000000000000000006",
+   "pumps": 6,
+   "tanks": 2,
+   "rate": 0.004,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 32.15
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.29
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 40000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 50000
+    }
+   ]
+  },
+  {
+   "code": "LUS-2007",
+   "name": "Kafue Oil Kafue",
+   "company_id": "33333333-3333-3333-3333-333333333333",
+   "province_id": 5,
+   "district": "Kafue",
+   "town": "Kafue",
+   "latitude": -15.770059,
+   "longitude": 28.180203,
+   "osm": "node/900772914",
+   "erb_licence_no": "ERB/RS/D107",
+   "zra_branch_id": "007",
+   "pts_id": "0D3E00000000000000000007",
+   "pumps": 4,
+   "tanks": 2,
+   "rate": 0.002,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 32.05
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.19
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 30000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 40000
+    }
+   ]
+  },
+  {
+   "code": "LUS-2008",
+   "name": "Kafue Oil Chongwe",
+   "company_id": "33333333-3333-3333-3333-333333333333",
+   "province_id": 5,
+   "district": "Chongwe",
+   "town": "Chongwe",
+   "latitude": -15.327314,
+   "longitude": 28.684534,
+   "osm": "node/902312320",
+   "erb_licence_no": "ERB/RS/D108",
+   "zra_branch_id": "008",
+   "pts_id": "0D3E00000000000000000008",
+   "pumps": 2,
+   "tanks": 2,
+   "rate": 0.001,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 31.95
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.09
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 20000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 30000
+    }
+   ]
+  },
+  {
+   "code": "COP-2001",
+   "name": "Copper Fuels Kitwe South",
+   "company_id": "22222222-2222-2222-2222-222222222222",
+   "province_id": 2,
+   "district": "Kitwe",
+   "town": "Kitwe",
+   "latitude": -12.80918,
+   "longitude": 28.210244,
+   "osm": "node/3729970393",
+   "erb_licence_no": "ERB/RS/D109",
+   "zra_branch_id": "009",
+   "pts_id": "0D3E00000000000000000009",
+   "pumps": 6,
+   "tanks": 2,
+   "rate": 0.004,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 32.1
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.24
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 40000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 50000
+    }
+   ]
+  },
+  {
+   "code": "COP-2002",
+   "name": "Copper Fuels Kitwe North",
+   "company_id": "22222222-2222-2222-2222-222222222222",
+   "province_id": 2,
+   "district": "Kitwe",
+   "town": "Kitwe",
+   "latitude": -12.795386,
+   "longitude": 28.207997,
+   "osm": "node/4621728091",
+   "erb_licence_no": "ERB/RS/D110",
+   "zra_branch_id": "010",
+   "pts_id": "0D3E0000000000000000000A",
+   "pumps": 6,
+   "tanks": 2,
+   "rate": 0.004,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 32.0
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.14
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 40000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 50000
+    }
+   ]
+  },
+  {
+   "code": "COP-2003",
+   "name": "Copper Fuels Ndola North",
+   "company_id": "22222222-2222-2222-2222-222222222222",
+   "province_id": 2,
+   "district": "Ndola",
+   "town": "Ndola",
+   "latitude": -12.956003,
+   "longitude": 28.631945,
+   "osm": "node/6472180887",
+   "erb_licence_no": "ERB/RS/D111",
+   "zra_branch_id": "011",
+   "pts_id": "0D3E0000000000000000000B",
+   "pumps": 6,
+   "tanks": 2,
+   "rate": 0.004,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 32.15
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.29
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 40000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 50000
+    }
+   ]
+  },
+  {
+   "code": "COP-2004",
+   "name": "Copper Fuels Ndola South",
+   "company_id": "22222222-2222-2222-2222-222222222222",
+   "province_id": 2,
+   "district": "Ndola",
+   "town": "Ndola",
+   "latitude": -12.968828,
+   "longitude": 28.627571,
+   "osm": "node/4484681524",
+   "erb_licence_no": "ERB/RS/D112",
+   "zra_branch_id": "012",
+   "pts_id": "0D3E0000000000000000000C",
+   "pumps": 6,
+   "tanks": 2,
+   "rate": 0.004,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 32.05
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.19
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 40000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 50000
+    }
+   ]
+  },
+  {
+   "code": "COP-2005",
+   "name": "Copper Fuels Chingola",
+   "company_id": "22222222-2222-2222-2222-222222222222",
+   "province_id": 2,
+   "district": "Chingola",
+   "town": "Chingola",
+   "latitude": -12.548299,
+   "longitude": 27.85848,
+   "osm": "node/9326503543",
+   "erb_licence_no": "ERB/RS/D113",
+   "zra_branch_id": "013",
+   "pts_id": "0D3E0000000000000000000D",
+   "pumps": 4,
+   "tanks": 2,
+   "rate": 0.002,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 31.95
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.09
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 30000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 40000
+    }
+   ]
+  },
+  {
+   "code": "COP-2006",
+   "name": "Copper Fuels Mufulira",
+   "company_id": "22222222-2222-2222-2222-222222222222",
+   "province_id": 2,
+   "district": "Mufulira",
+   "town": "Mufulira",
+   "latitude": -12.565936,
+   "longitude": 28.238562,
+   "osm": "node/10095329799",
+   "erb_licence_no": "ERB/RS/D114",
+   "zra_branch_id": "014",
+   "pts_id": "0D3E0000000000000000000E",
+   "pumps": 4,
+   "tanks": 2,
+   "rate": 0.002,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 32.1
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.24
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 30000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 40000
+    }
+   ]
+  },
+  {
+   "code": "COP-2007",
+   "name": "Copper Fuels Luanshya",
+   "company_id": "22222222-2222-2222-2222-222222222222",
+   "province_id": 2,
+   "district": "Luanshya",
+   "town": "Luanshya",
+   "latitude": -13.142037,
+   "longitude": 28.418263,
+   "osm": "node/6506168586",
+   "erb_licence_no": "ERB/RS/D115",
+   "zra_branch_id": "015",
+   "pts_id": "0D3E0000000000000000000F",
+   "pumps": 4,
+   "tanks": 2,
+   "rate": 0.002,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 32.0
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.14
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 30000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 40000
+    }
+   ]
+  },
+  {
+   "code": "CEN-2001",
+   "name": "Zambezi Kabwe East",
+   "company_id": "11111111-1111-1111-1111-111111111111",
+   "province_id": 1,
+   "district": "Kabwe",
+   "town": "Kabwe",
+   "latitude": -14.441906,
+   "longitude": 28.446742,
+   "osm": "node/12123939941",
+   "erb_licence_no": "ERB/RS/D116",
+   "zra_branch_id": "016",
+   "pts_id": "0D3E00000000000000000010",
+   "pumps": 4,
+   "tanks": 2,
+   "rate": 0.002,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 32.15
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.29
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 30000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 40000
+    }
+   ]
+  },
+  {
+   "code": "CEN-2002",
+   "name": "Zambezi Kabwe West",
+   "company_id": "11111111-1111-1111-1111-111111111111",
+   "province_id": 1,
+   "district": "Kabwe",
+   "town": "Kabwe",
+   "latitude": -14.446977,
+   "longitude": 28.429659,
+   "osm": "way/658703513",
+   "erb_licence_no": "ERB/RS/D117",
+   "zra_branch_id": "017",
+   "pts_id": "0D3E00000000000000000011",
+   "pumps": 4,
+   "tanks": 2,
+   "rate": 0.002,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 32.05
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.19
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 30000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 40000
+    }
+   ]
+  },
+  {
+   "code": "CEN-2003",
+   "name": "Zambezi Kapiri Mposhi",
+   "company_id": "11111111-1111-1111-1111-111111111111",
+   "province_id": 1,
+   "district": "Kapiri Mposhi",
+   "town": "Kapiri Mposhi",
+   "latitude": -13.971716,
+   "longitude": 28.679028,
+   "osm": "way/658303399",
+   "erb_licence_no": "ERB/RS/D118",
+   "zra_branch_id": "018",
+   "pts_id": "0D3E00000000000000000012",
+   "pumps": 4,
+   "tanks": 2,
+   "rate": 0.003,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 31.95
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.09
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 30000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 60000
+    }
+   ]
+  },
+  {
+   "code": "CEN-2004",
+   "name": "Zambezi Mkushi",
+   "company_id": "11111111-1111-1111-1111-111111111111",
+   "province_id": 1,
+   "district": "Mkushi",
+   "town": "Mkushi",
+   "latitude": -13.624498,
+   "longitude": 29.395229,
+   "osm": "way/1000647122",
+   "erb_licence_no": "ERB/RS/D119",
+   "zra_branch_id": "019",
+   "pts_id": "0D3E00000000000000000013",
+   "pumps": 2,
+   "tanks": 2,
+   "rate": 0.001,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 32.1
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.24
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 20000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 30000
+    }
+   ]
+  },
+  {
+   "code": "EAS-2001",
+   "name": "Luangwa Chipata South-East",
+   "company_id": "44444444-4444-4444-4444-444444444444",
+   "province_id": 3,
+   "district": "Chipata",
+   "town": "Chipata",
+   "latitude": -13.640542,
+   "longitude": 32.646317,
+   "osm": "way/317916710",
+   "erb_licence_no": "ERB/RS/D120",
+   "zra_branch_id": "020",
+   "pts_id": "0D3E00000000000000000014",
+   "pumps": 4,
+   "tanks": 2,
+   "rate": 0.002,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 32.0
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.14
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 30000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 40000
+    }
+   ]
+  },
+  {
+   "code": "EAS-2002",
+   "name": "Luangwa Chipata North-West",
+   "company_id": "44444444-4444-4444-4444-444444444444",
+   "province_id": 3,
+   "district": "Chipata",
+   "town": "Chipata",
+   "latitude": -13.632494,
+   "longitude": 32.629485,
+   "osm": "node/2546464581",
+   "erb_licence_no": "ERB/RS/D121",
+   "zra_branch_id": "021",
+   "pts_id": "0D3E00000000000000000015",
+   "pumps": 4,
+   "tanks": 2,
+   "rate": 0.002,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 32.15
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.29
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 30000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 40000
+    }
+   ]
+  },
+  {
+   "code": "EAS-2003",
+   "name": "Luangwa Petauke",
+   "company_id": "44444444-4444-4444-4444-444444444444",
+   "province_id": 3,
+   "district": "Petauke",
+   "town": "Petauke",
+   "latitude": -14.254763,
+   "longitude": 31.328583,
+   "osm": "node/10895375600",
+   "erb_licence_no": "ERB/RS/D122",
+   "zra_branch_id": "022",
+   "pts_id": "0D3E00000000000000000016",
+   "pumps": 2,
+   "tanks": 2,
+   "rate": 0.001,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 32.05
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.19
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 20000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 30000
+    }
+   ]
+  },
+  {
+   "code": "EAS-2004",
+   "name": "Luangwa Katete",
+   "company_id": "44444444-4444-4444-4444-444444444444",
+   "province_id": 3,
+   "district": "Katete",
+   "town": "Katete",
+   "latitude": -14.055235,
+   "longitude": 32.041967,
+   "osm": "node/4894011752",
+   "erb_licence_no": "ERB/RS/D123",
+   "zra_branch_id": "023",
+   "pts_id": "0D3E00000000000000000017",
+   "pumps": 2,
+   "tanks": 2,
+   "rate": 0.001,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 31.95
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.09
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 20000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 30000
+    }
+   ]
+  },
+  {
+   "code": "LUA-2001",
+   "name": "Luangwa Mansa",
+   "company_id": "44444444-4444-4444-4444-444444444444",
+   "province_id": 4,
+   "district": "Mansa",
+   "town": "Mansa",
+   "latitude": -11.198558,
+   "longitude": 28.889451,
+   "osm": "node/11871380105",
+   "erb_licence_no": "ERB/RS/D124",
+   "zra_branch_id": "024",
+   "pts_id": "0D3E00000000000000000018",
+   "pumps": 4,
+   "tanks": 2,
+   "rate": 0.002,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 32.1
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.24
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 30000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 40000
+    }
+   ]
+  },
+  {
+   "code": "LUA-2002",
+   "name": "Luangwa Samfya",
+   "company_id": "44444444-4444-4444-4444-444444444444",
+   "province_id": 4,
+   "district": "Samfya",
+   "town": "Samfya",
+   "latitude": -11.367002,
+   "longitude": 29.559068,
+   "osm": "node/5690927538",
+   "erb_licence_no": "ERB/RS/D125",
+   "zra_branch_id": "025",
+   "pts_id": "0D3E00000000000000000019",
+   "pumps": 2,
+   "tanks": 2,
+   "rate": 0.001,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 32.0
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.14
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 20000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 30000
+    }
+   ]
+  },
+  {
+   "code": "NOR-2001",
+   "name": "Luangwa Kasama",
+   "company_id": "44444444-4444-4444-4444-444444444444",
+   "province_id": 7,
+   "district": "Kasama",
+   "town": "Kasama",
+   "latitude": -10.209203,
+   "longitude": 31.190827,
+   "osm": "node/12027907105",
+   "erb_licence_no": "ERB/RS/D126",
+   "zra_branch_id": "026",
+   "pts_id": "0D3E0000000000000000001A",
+   "pumps": 4,
+   "tanks": 2,
+   "rate": 0.002,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 32.15
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.29
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 30000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 40000
+    }
+   ]
+  },
+  {
+   "code": "NOR-2002",
+   "name": "Luangwa Mbala",
+   "company_id": "44444444-4444-4444-4444-444444444444",
+   "province_id": 7,
+   "district": "Mbala",
+   "town": "Mbala",
+   "latitude": -8.846782,
+   "longitude": 31.370707,
+   "osm": "node/2206692989",
+   "erb_licence_no": "ERB/RS/D127",
+   "zra_branch_id": "027",
+   "pts_id": "0D3E0000000000000000001B",
+   "pumps": 2,
+   "tanks": 2,
+   "rate": 0.001,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 32.45
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.59
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 20000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 30000
+    }
+   ]
+  },
+  {
+   "code": "MUC-2001",
+   "name": "Luangwa Mpika",
+   "company_id": "44444444-4444-4444-4444-444444444444",
+   "province_id": 6,
+   "district": "Mpika",
+   "town": "Mpika",
+   "latitude": -11.827519,
+   "longitude": 31.449076,
+   "osm": "way/941463222",
+   "erb_licence_no": "ERB/RS/D128",
+   "zra_branch_id": "028",
+   "pts_id": "0D3E0000000000000000001C",
+   "pumps": 4,
+   "tanks": 2,
+   "rate": 0.003,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 31.95
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.09
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 30000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 60000
+    }
+   ]
+  },
+  {
+   "code": "MUC-2002",
+   "name": "Luangwa Nakonde",
+   "company_id": "44444444-4444-4444-4444-444444444444",
+   "province_id": 6,
+   "district": "Nakonde",
+   "town": "Nakonde",
+   "latitude": -9.334018,
+   "longitude": 32.755865,
+   "osm": "node/9438538920",
+   "erb_licence_no": "ERB/RS/D129",
+   "zra_branch_id": "029",
+   "pts_id": "0D3E0000000000000000001D",
+   "pumps": 4,
+   "tanks": 2,
+   "rate": 0.003,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 32.1
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.24
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 30000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 60000
+    }
+   ]
+  },
+  {
+   "code": "NWE-2001",
+   "name": "Copper Fuels Solwezi South-West",
+   "company_id": "22222222-2222-2222-2222-222222222222",
+   "province_id": 8,
+   "district": "Solwezi",
+   "town": "Solwezi",
+   "latitude": -12.179414,
+   "longitude": 26.397621,
+   "osm": "node/4621960590",
+   "erb_licence_no": "ERB/RS/D130",
+   "zra_branch_id": "030",
+   "pts_id": "0D3E0000000000000000001E",
+   "pumps": 4,
+   "tanks": 2,
+   "rate": 0.002,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 32.0
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.14
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 30000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 40000
+    }
+   ]
+  },
+  {
+   "code": "NWE-2002",
+   "name": "Copper Fuels Solwezi North-East",
+   "company_id": "22222222-2222-2222-2222-222222222222",
+   "province_id": 8,
+   "district": "Solwezi",
+   "town": "Solwezi",
+   "latitude": -12.162658,
+   "longitude": 26.425249,
+   "osm": "node/9324986380",
+   "erb_licence_no": "ERB/RS/D131",
+   "zra_branch_id": "031",
+   "pts_id": "0D3E0000000000000000001F",
+   "pumps": 4,
+   "tanks": 2,
+   "rate": 0.002,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 32.15
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.29
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 30000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 40000
+    }
+   ]
+  },
+  {
+   "code": "NWE-2003",
+   "name": "Copper Fuels Mwinilunga",
+   "company_id": "22222222-2222-2222-2222-222222222222",
+   "province_id": 8,
+   "district": "Mwinilunga",
+   "town": "Mwinilunga",
+   "latitude": -11.729417,
+   "longitude": 24.429478,
+   "osm": "node/12438375429",
+   "erb_licence_no": "ERB/RS/D132",
+   "zra_branch_id": "032",
+   "pts_id": "0D3E00000000000000000020",
+   "pumps": 2,
+   "tanks": 2,
+   "rate": 0.001,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 32.45
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.59
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 20000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 30000
+    }
+   ]
+  },
+  {
+   "code": "SOU-2001",
+   "name": "Barotse Livingstone North",
+   "company_id": "55555555-5555-5555-5555-555555555555",
+   "province_id": 9,
+   "district": "Livingstone",
+   "town": "Livingstone",
+   "latitude": -17.843631,
+   "longitude": 25.860563,
+   "osm": "node/6199121194",
+   "erb_licence_no": "ERB/RS/D133",
+   "zra_branch_id": "033",
+   "pts_id": "0D3E00000000000000000021",
+   "pumps": 4,
+   "tanks": 2,
+   "rate": 0.002,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 31.95
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.09
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 30000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 40000
+    }
+   ]
+  },
+  {
+   "code": "SOU-2002",
+   "name": "Barotse Livingstone South",
+   "company_id": "55555555-5555-5555-5555-555555555555",
+   "province_id": 9,
+   "district": "Livingstone",
+   "town": "Livingstone",
+   "latitude": -17.869752,
+   "longitude": 25.855846,
+   "osm": "way/436749635",
+   "erb_licence_no": "ERB/RS/D134",
+   "zra_branch_id": "034",
+   "pts_id": "0D3E00000000000000000022",
+   "pumps": 4,
+   "tanks": 2,
+   "rate": 0.002,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 32.1
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.24
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 30000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 40000
+    }
+   ]
+  },
+  {
+   "code": "SOU-2003",
+   "name": "Barotse Choma",
+   "company_id": "55555555-5555-5555-5555-555555555555",
+   "province_id": 9,
+   "district": "Choma",
+   "town": "Choma",
+   "latitude": -16.813699,
+   "longitude": 26.977412,
+   "osm": "node/2713639071",
+   "erb_licence_no": "ERB/RS/D135",
+   "zra_branch_id": "035",
+   "pts_id": "0D3E00000000000000000023",
+   "pumps": 4,
+   "tanks": 2,
+   "rate": 0.002,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 32.0
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.14
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 30000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 40000
+    }
+   ]
+  },
+  {
+   "code": "SOU-2004",
+   "name": "Kafue Oil Mazabuka",
+   "company_id": "33333333-3333-3333-3333-333333333333",
+   "province_id": 9,
+   "district": "Mazabuka",
+   "town": "Mazabuka",
+   "latitude": -15.85477,
+   "longitude": 27.757474,
+   "osm": "node/900772927",
+   "erb_licence_no": "ERB/RS/D136",
+   "zra_branch_id": "036",
+   "pts_id": "0D3E00000000000000000024",
+   "pumps": 4,
+   "tanks": 2,
+   "rate": 0.002,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 32.15
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.29
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 30000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 40000
+    }
+   ]
+  },
+  {
+   "code": "SOU-2005",
+   "name": "Kafue Oil Monze",
+   "company_id": "33333333-3333-3333-3333-333333333333",
+   "province_id": 9,
+   "district": "Monze",
+   "town": "Monze",
+   "latitude": -16.2764,
+   "longitude": 27.476561,
+   "osm": "way/483572868",
+   "erb_licence_no": "ERB/RS/D137",
+   "zra_branch_id": "037",
+   "pts_id": "0D3E00000000000000000025",
+   "pumps": 2,
+   "tanks": 2,
+   "rate": 0.001,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 32.05
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.19
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 20000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 30000
+    }
+   ]
+  },
+  {
+   "code": "WES-2001",
+   "name": "Barotse Mongu",
+   "company_id": "55555555-5555-5555-5555-555555555555",
+   "province_id": 10,
+   "district": "Mongu",
+   "town": "Mongu",
+   "latitude": -15.258126,
+   "longitude": 23.138438,
+   "osm": "way/626979378",
+   "erb_licence_no": "ERB/RS/D138",
+   "zra_branch_id": "038",
+   "pts_id": "0D3E00000000000000000026",
+   "pumps": 4,
+   "tanks": 2,
+   "rate": 0.002,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 31.95
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.09
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 30000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 40000
+    }
+   ]
+  },
+  {
+   "code": "WES-2002",
+   "name": "Barotse Kaoma",
+   "company_id": "55555555-5555-5555-5555-555555555555",
+   "province_id": 10,
+   "district": "Kaoma",
+   "town": "Kaoma",
+   "latitude": -14.796162,
+   "longitude": 24.795439,
+   "osm": "node/900922660",
+   "erb_licence_no": "ERB/RS/D139",
+   "zra_branch_id": "039",
+   "pts_id": "0D3E00000000000000000027",
+   "pumps": 2,
+   "tanks": 2,
+   "rate": 0.001,
+   "grades": [
+    {
+     "id": 1,
+     "name": "Unleaded Petrol",
+     "price": 32.1
+    },
+    {
+     "id": 2,
+     "name": "Diesel LSD",
+     "price": 30.24
+    }
+   ],
+   "tanks_config": [
+    {
+     "no": 1,
+     "gradeId": 1,
+     "capacityL": 20000
+    },
+    {
+     "no": 2,
+     "gradeId": 2,
+     "capacityL": 30000
+    }
+   ]
+  }
+ ],
+ "users": [
+  {
+   "email": "owner.zambezi@demo.example",
+   "full_name": "Zambezi Owner",
+   "role": "owner",
+   "company_id": "11111111-1111-1111-1111-111111111111"
+  },
+  {
+   "email": "manager.zambezi@demo.example",
+   "full_name": "Lusaka Area Manager",
+   "role": "manager",
+   "company_id": "11111111-1111-1111-1111-111111111111",
+   "stations": [
+    "LUS-2001",
+    "LUS-2003"
+   ]
+  },
+  {
+   "email": "operator.zambezi@demo.example",
+   "full_name": "Zambezi Lusaka Central Supervisor",
+   "role": "operator",
+   "company_id": "11111111-1111-1111-1111-111111111111",
+   "stations": [
+    "LUS-2001"
+   ]
+  },
+  {
+   "email": "owner.copperfuels@demo.example",
+   "full_name": "Copper Fuels Owner",
+   "role": "owner",
+   "company_id": "22222222-2222-2222-2222-222222222222"
+  },
+  {
+   "email": "manager.copperfuels@demo.example",
+   "full_name": "Kitwe Area Manager",
+   "role": "manager",
+   "company_id": "22222222-2222-2222-2222-222222222222",
+   "stations": [
+    "COP-2001",
+    "COP-2002"
+   ]
+  },
+  {
+   "email": "operator.copperfuels@demo.example",
+   "full_name": "Copper Fuels Kitwe South Supervisor",
+   "role": "operator",
+   "company_id": "22222222-2222-2222-2222-222222222222",
+   "stations": [
+    "COP-2001"
+   ]
+  },
+  {
+   "email": "owner.kafueoil@demo.example",
+   "full_name": "Kafue Oil Owner",
+   "role": "owner",
+   "company_id": "33333333-3333-3333-3333-333333333333"
+  },
+  {
+   "email": "manager.kafueoil@demo.example",
+   "full_name": "Lusaka Area Manager",
+   "role": "manager",
+   "company_id": "33333333-3333-3333-3333-333333333333",
+   "stations": [
+    "LUS-2002",
+    "LUS-2004"
+   ]
+  },
+  {
+   "email": "operator.kafueoil@demo.example",
+   "full_name": "Kafue Oil Lusaka South Supervisor",
+   "role": "operator",
+   "company_id": "33333333-3333-3333-3333-333333333333",
+   "stations": [
+    "LUS-2002"
+   ]
+  },
+  {
+   "email": "owner.luangwa@demo.example",
+   "full_name": "Luangwa Owner",
+   "role": "owner",
+   "company_id": "44444444-4444-4444-4444-444444444444"
+  },
+  {
+   "email": "manager.luangwa@demo.example",
+   "full_name": "Chipata Area Manager",
+   "role": "manager",
+   "company_id": "44444444-4444-4444-4444-444444444444",
+   "stations": [
+    "EAS-2001",
+    "EAS-2002"
+   ]
+  },
+  {
+   "email": "operator.luangwa@demo.example",
+   "full_name": "Luangwa Chipata South-East Supervisor",
+   "role": "operator",
+   "company_id": "44444444-4444-4444-4444-444444444444",
+   "stations": [
+    "EAS-2001"
+   ]
+  },
+  {
+   "email": "owner.barotse@demo.example",
+   "full_name": "Barotse Owner",
+   "role": "owner",
+   "company_id": "55555555-5555-5555-5555-555555555555"
+  },
+  {
+   "email": "manager.barotse@demo.example",
+   "full_name": "Livingstone Area Manager",
+   "role": "manager",
+   "company_id": "55555555-5555-5555-5555-555555555555",
+   "stations": [
+    "SOU-2001",
+    "SOU-2002"
+   ]
+  },
+  {
+   "email": "operator.barotse@demo.example",
+   "full_name": "Barotse Livingstone North Supervisor",
+   "role": "operator",
+   "company_id": "55555555-5555-5555-5555-555555555555",
+   "stations": [
+    "SOU-2001"
+   ]
+  },
+  {
+   "email": "erb.national@demo.example",
+   "full_name": "ERB National Analyst",
+   "role": "erb_national"
+  },
+  {
+   "email": "erb.copperbelt@demo.example",
+   "full_name": "ERB Copperbelt Officer",
+   "role": "erb_provincial",
+   "province_id": 2
+  },
+  {
+   "email": "zra.auditor@demo.example",
+   "full_name": "ZRA Auditor",
+   "role": "zra_auditor"
+  }
+ ]
+}

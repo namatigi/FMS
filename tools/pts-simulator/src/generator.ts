@@ -54,7 +54,7 @@ export interface ControllerSimOptions {
   startTransactionNo?: number;
   /** Starting totaliser values (litres) per nozzle (default random 100k-900k). */
   startTotalizerL?: number;
-  /** Probability per tick that an online pump goes offline (emits PumpOffline). */
+  /** Probability per second that an online pump goes offline (emits PumpOffline). */
   alertProbability?: number;
   /** A pump that went offline comes back after a random time in [min, max] seconds (default 60..600), emitting PumpOnline. */
   pumpOutageMinS?: number;
@@ -63,7 +63,17 @@ export interface ControllerSimOptions {
   maxPacketsPerRequest?: number;
   /** UTC offset of the controller clock (PTS-2 sends local time without offset). */
   tzOffsetMinutes?: number;
+  /**
+   * 24 multipliers of `rate`, one per local hour (00..23), e.g. DAY_PROFILE: quiet nights, morning
+   * and evening peaks. Normalised to average 1, so the daily total stays `rate` x 86 400.
+   */
+  dayProfile?: number[];
 }
+
+/** A Zambian forecourt's day (local time): quiet nights, morning and evening rush (relative; normalised). */
+export const DAY_PROFILE = [
+  0.15, 0.1, 0.1, 0.1, 0.15, 0.4, 0.9, 1.5, 1.8, 1.5, 1.3, 1.3, 1.4, 1.3, 1.2, 1.3, 1.5, 1.9, 2.0, 1.6, 1.1, 0.7, 0.45, 0.25,
+];
 
 export interface JsonPtsPacket {
   Id: number;
@@ -179,7 +189,8 @@ export class PtsControllerSim {
     statuses: 0, faultsInjected: 0, packetsQueued: 0, packetsConfirmed: 0, packetsResent: 0,
   };
   private readonly rng: () => number;
-  private readonly opts: Required<Omit<ControllerSimOptions, 'tankConfigs' | 'grades' | 'ptsId'>>;
+  private readonly opts: Required<Omit<ControllerSimOptions, 'tankConfigs' | 'grades' | 'ptsId' | 'dayProfile'>>;
+  private readonly dayProfile: number[] | null;
   private readonly pumps: PumpState[] = [];
   private readonly tanks: TankState[] = [];
   private queue: JsonPtsPacket[] = [];
@@ -210,6 +221,12 @@ export class PtsControllerSim {
       tzOffsetMinutes: options.tzOffsetMinutes ?? 120,
     };
     this.rng = createRng(this.opts.seed);
+    const prof = options.dayProfile;
+    if (prof && (prof.length !== 24 || prof.some((v) => !(v >= 0)) || !prof.some((v) => v > 0))) {
+      throw new Error('dayProfile needs 24 non-negative numbers, not all zero');
+    }
+    const mean = prof ? prof.reduce((a, b) => a + b, 0) / 24 : 1;
+    this.dayProfile = prof ? prof.map((v) => v / mean) : null;
 
     const tankCfgs: SimTankConfig[] = options.tankConfigs ?? Array.from({ length: this.opts.tanks }, (_, i) => ({
       no: i + 1,
@@ -497,7 +514,7 @@ export class PtsControllerSim {
    * Advance the simulation to `now` (epoch ms). Generates transactions at the configured rate,
    * the tank measurements they cause, deliveries, alerts and periodic status.
    */
-  tick(now = Date.now()): void {
+  tick(now = Date.now(), { status = true }: { status?: boolean } = {}): void {
     const dtS = this.lastTickAt === null ? 1 : Math.max(0, (now - this.lastTickAt) / 1000);
     this.lastTickAt = now;
 
@@ -507,7 +524,7 @@ export class PtsControllerSim {
     for (const p of this.pumps) {
       if (!p.online && now >= p.offlineUntil) this.setPumpOnline(p, true, now);
     }
-    if (this.rng() < this.opts.alertProbability) {
+    if (this.rng() < this.opts.alertProbability * dtS) {
       const online = this.pumps.filter((p) => p.online);
       if (online.length) {
         const p = online[Math.floor(this.rng() * online.length)];
@@ -517,19 +534,22 @@ export class PtsControllerSim {
       }
     }
 
-    const n = this.poisson(this.opts.rate * dtS);
+    const hour = new Date(now + this.opts.tzOffsetMinutes * 60_000).getUTCHours();
+    const n = this.poisson(this.opts.rate * (this.dayProfile ? this.dayProfile[hour] : 1) * dtS);
     for (let i = 0; i < n; i++) this.doTransaction(now);
 
     // temperature drift, slow water ingress
     for (const t of this.tanks) {
       t.temperature = round(Math.min(32, Math.max(15, t.temperature + (this.rng() - 0.5) * 0.05 * dtS)), 1);
-      if (this.rng() < 0.0005 * dtS) t.waterMm = round(t.waterMm + 1, 1);
+      // ~1 mm every 3 days: a HighWater alarm (> 50 mm) after months, as with a leaking fill cap, not
+      // within two days of starting (0.0005/s was ~43 mm a day and kept every tank alarmed)
+      if (this.rng() < 0.000004 * dtS) t.waterMm = round(t.waterMm + 1, 1);
     }
 
     for (const t of this.tanks) if (!t.delivering) this.reportTank(t, now, t.forceNext);
     this.tickDeliveries(now);
 
-    if ((now - this.lastStatusAt) / 1000 >= this.opts.statusIntervalS) {
+    if (status && (now - this.lastStatusAt) / 1000 >= this.opts.statusIntervalS) {
       this.lastStatusAt = now;
       this.enqueue('UploadStatus', {
         DateTime: ptsLocalTime(now, this.opts.tzOffsetMinutes),

@@ -10,7 +10,8 @@
  */
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { PtsControllerSim, incrementPtsId, type SimFuelGrade, type SimTankConfig } from './generator.js';
+import { DAY_PROFILE, PtsControllerSim, incrementPtsId, type SimFuelGrade, type SimTankConfig } from './generator.js';
+import { backfill } from './backfill.js';
 import { runSimulators, type UploaderOptions } from './client.js';
 import { loadState, restoreAll, saveState } from './state.js';
 
@@ -19,17 +20,24 @@ const HELP = `pts-simulator: simulate PTS-2 forecourt controllers uploading json
 Options:
   --url <url>            upload URL (default http://localhost:8100/jsonPTS)
   --pts-id <hex24>       controller id (default 003B00265030500420303531)
-  --secret <key>         controller secret key; signs X-Pts-Signature (HMAC-SHA256 of body)
+  --secret <key>         controller secret key; signs X-Pts-Signature (HMAC-SHA256 of body).
+                         Default: the PTS_SIM_SECRET environment variable
   --pumps <n>            pumps per controller (default 4)
   --tanks <n>            tanks per controller (default 2)
   --rate <tx/s>          average pump transactions per second per controller (default 0.5)
   --controllers <n>      number of controllers; ids increment from --pts-id (default 1)
-  --station-map <file>   JSON array [{pts_id, secret?, url?, pumps?, tanks?, rate?, grades?, tanks_config?}]
+  --station-map <file>   JSON array [{pts_id, secret?, url?, pumps?, tanks?, rate?, grades?, tanks_config?}],
+                         or an object with such an array as "stations" (the demo data file).
+                         Entries without url / secret use --url / --secret
   --status-interval <s>  seconds between UploadStatus packets (default 5)
   --upload-interval <ms> ms between upload requests when idle (default 1000)
   --duration <s>         stop after s seconds (default: run until Ctrl+C)
   --fault-inject         occasionally inject manual-mode totaliser jumps (theft simulation)
   --fault-rate <p>       probability per sale of a jump when --fault-inject is set (default 0.02)
+  --alert-probability <p> chance per second that a pump goes offline for 1-10 min (default 0.002)
+  --day-profile          vary the sales rate over the day (quiet nights, morning and evening peaks)
+  --backfill-days <n>    controllers with no saved state first simulate the last n days, so a new
+                         environment starts with history (uploaded like a backlog after an outage)
   --seed <n>             PRNG seed
   --state-file <path>    keep totalisers, transaction numbers, tank contents and prices across
                          restarts: loaded at start, saved every 10 s and on exit
@@ -64,6 +72,9 @@ function main(): void {
       duration: { type: 'string' },
       'fault-inject': { type: 'boolean', default: false },
       'fault-rate': { type: 'string', default: '0.02' },
+      'day-profile': { type: 'boolean', default: false },
+      'alert-probability': { type: 'string', default: '0.002' },
+      'backfill-days': { type: 'string', default: '0' },
       seed: { type: 'string' },
       'state-file': { type: 'string' },
       'basic-auth': { type: 'string' },
@@ -79,12 +90,10 @@ function main(): void {
   }
   const fault = values['fault-inject'] ? Number(values['fault-rate']) : 0;
 
+  const secret = values.secret ?? process.env.PTS_SIM_SECRET ?? null;
   const entries: StationMapEntry[] = values['station-map']
-    ? (JSON.parse(readFileSync(values['station-map'], 'utf8')) as StationMapEntry[])
-    : Array.from({ length: Number(values.controllers) }, (_, i) => ({
-        pts_id: incrementPtsId(values['pts-id']!, i),
-        secret: values.secret ?? null,
-      }));
+    ? readStationMap(values['station-map'])
+    : Array.from({ length: Number(values.controllers) }, (_, i) => ({ pts_id: incrementPtsId(values['pts-id']!, i) }));
 
   const headers: Record<string, string> = {};
   if (values['basic-auth']) headers.authorization = `Basic ${Buffer.from(values['basic-auth']).toString('base64')}`;
@@ -101,11 +110,13 @@ function main(): void {
       tankConfigs: e.tanks_config,
       statusIntervalS: Number(values['status-interval']),
       faultInject: fault,
+      dayProfile: values['day-profile'] ? DAY_PROFILE : undefined,
+      alertProbability: Number(values['alert-probability']),
       seed: baseSeed !== undefined ? baseSeed + i : undefined,
     });
     const upload: UploaderOptions = {
       url: e.url ?? values.url!,
-      secret: e.secret ?? null,
+      secret: e.secret ?? secret,
       headers,
       onResult: quiet ? undefined : (r) => {
         if (r.error) console.log(`[${r.ptsId}] sent=${r.sent} confirmed=${r.confirmed} pending=${r.pending} ERROR ${r.error}`);
@@ -124,9 +135,22 @@ function main(): void {
       console.warn(`could not save state to ${stateFile}: ${(e as Error).message}`);
     }
   };
+  const saved = stateFile ? loadState(stateFile) : {};
   if (stateFile) {
-    const restored = restoreAll(sims.map((s) => s.sim), loadState(stateFile));
+    const restored = restoreAll(sims.map((s) => s.sim), saved);
     console.log(`state ${stateFile}: restored ${restored} of ${sims.length} controller(s)`);
+  }
+  const days = Number(values['backfill-days']);
+  if (days > 0) {
+    // Only controllers starting fresh: a restored one already has its history on the server.
+    const now = Date.now();
+    const fresh = sims.filter((s) => !saved[s.sim.ptsId]);
+    let packets = 0;
+    for (const { sim } of fresh) packets += backfill(sim, now - days * 86_400_000, now);
+    if (fresh.length) console.log(`backfill: ${days} day(s) for ${fresh.length} new controller(s), ${packets} packets to upload`);
+  }
+  if (stateFile) {
+    save(); // the backfilled state, before uploading: a restart must not backfill again
     setInterval(save, 10_000).unref();
   }
 
@@ -150,6 +174,13 @@ function main(): void {
     summary();
     process.exit(0);
   });
+}
+
+function readStationMap(file: string): StationMapEntry[] {
+  const doc = JSON.parse(readFileSync(file, 'utf8')) as StationMapEntry[] | { stations?: StationMapEntry[] };
+  const list = Array.isArray(doc) ? doc : doc.stations;
+  if (!Array.isArray(list) || !list.length) throw new Error(`${file}: no stations`);
+  return list;
 }
 
 main();
