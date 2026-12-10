@@ -27,6 +27,7 @@ Everything is stored in **PostgreSQL**.
 | `apps/mobile` | Expo / React Native app for owners and managers |
 | `tools/pts-simulator` | PTS-2 controller simulator for testing and load |
 | `tools/e2e` | End-to-end test harness for the whole pipeline |
+| `hardware/enclosure` | Station enclosure for the PTS-2 controller, Epson receipt printer and ATG interface: parametric FreeCAD model, drawing set, sheet-metal fabrication package (DXF flat patterns, cut list), 3D-printed receipt outlet |
 | `deploy/` | Docker Compose, Kubernetes (CloudNativePG HA), station install kit, monitoring |
 
 ## Quick start

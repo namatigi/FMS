@@ -1,0 +1,22 @@
+ID,Part,Material,t_mm,Qty,Flat_W_mm,Flat_H_mm,Bends,Mass_kg_each,Finish,Note,DXF
+P01,Body wrapper (back + 4 walls),AISI 304,1.5,1,1138.8,1138.8,4,11.24,No.4 brushed,"4 corner seams TIG welded full length, ground flush",dxf/P01.dxf
+P02,Door-stop frame,AISI 304,1.5,1,631.8,623.8,4,1.11,No.4 brushed,"fit 22 mm behind front edge, stitch weld returns 25/100, seal",dxf/P02.dxf
+P03,Compartment divider,AISI 304,1.5,1,247.0,597.0,0,1.74,No.4 brushed,"stitch weld 20/100 both sides to frame, back, top, bottom",dxf/P03.dxf
+P04,Floor doubler plate,AISI 304,3.0,1,280.0,108.5,0,0.71,No.4 brushed,"plug / stitch weld to floor, holes aligned",dxf/P04.dxf
+P05,Removable gland plate,AISI 304,2.0,1,315.0,110.0,0,0.50,No.4 brushed,"with 2 mm EPDM gasket, 6 x M5 A2 screws",dxf/P05.dxf
+P06,LH printer door,AISI 304,2.0,1,262.5,626.0,4,2.55,No.4 brushed,"corners TIG welded + ground; hinges, cam lock, DR4/DR6, gasket",dxf/P06.dxf
+P07,RH electrical door,AISI 304,2.0,1,392.5,626.0,4,3.82,No.4 brushed,"corners TIG welded + ground; hinges, swing handle + hasp, gasket, plates",dxf/P07.dxf
+P08A,"Slide bracket, left",AISI 304,2.0,1,189.0,110.1,2,0.33,No.4 brushed,weld flange tips to left wall,dxf/P08A.dxf
+P08B,"Slide bracket, right",AISI 304,2.0,1,189.0,88.6,2,0.26,No.4 brushed,weld flange tips to divider,dxf/P08B.dxf
+P09,Spare-roll shelf,AISI 304,1.5,1,232.0,229.8,2,0.63,No.4 brushed,"weld to left wall, divider and back",dxf/P09.dxf
+P10,Printer drawer tray,AISI 304,1.5,1,239.8,274.8,4,0.71,No.4 brushed,corners may stay open (relief),dxf/P10.dxf
+P11,Printer carrier plate,AISI 304,2.0,1,155.0,238.5,0,0.55,No.4 brushed,"weld square to tray, 2 x P11G gussets",dxf/P11.dxf
+P11G,Carrier gusset,AISI 304,2.0,2,30.0,58.5,0,0.01,No.4 brushed,,dxf/P11G.dxf
+P12,Electrical mounting plate,DX51D+Z275,2.5,1,345.0,584.0,0,3.95,galvanised,rail / duct holes drilled on assembly,dxf/P12.dxf
+P13,Cable shroud,AISI 304,1.5,1,757.6,483.7,7,2.61,No.4 brushed,corner seams welded; 4 x M6 tamper screws,dxf/P13.dxf
+S01,Base plate,S275JR,12.0,1,300.0,300.0,0,7.68,HDG + powder coat,weld to column all round,dxf/S01.dxf
+S02,Gusset A,S275JR,10.0,2,50.0,150.0,0,0.29,HDG + powder coat,15 x 15 weld relief,dxf/S02.dxf
+S03,Gusset B,S275JR,10.0,2,95.0,150.0,0,0.55,HDG + powder coat,15 x 15 weld relief,dxf/S03.dxf
+S04,Head plate,S275JR,10.0,1,280.0,110.0,0,2.39,HDG + powder coat,weld to column top,dxf/S04.dxf
+S05,Hand-hole cover,S275JR,3.0,1,110.0,230.0,0,0.59,HDG + powder coat,,dxf/S05.dxf
+S06,Column RHS 200x100x5,S275JR / S355J2H,5,1,,L=1078,0,24.4,HDG + powder coat,exit window 120x100 R15 front at 938-1038; hand-hole 80x200 R15 rear at 238-438 (from bottom),
