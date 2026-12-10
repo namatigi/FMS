@@ -1,0 +1,6 @@
+# FreeCAD autosave backups, local scratch and OS files
+*.FCBak
+_backup/
+__pycache__/
+.DS_Store
+renders/render_log.txt

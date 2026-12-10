@@ -1,0 +1,2 @@
+DR4_receipt_bezel_hood_ASA: 80.0 x 60.0 x 116.0 mm (print height 116.0), 62.3 cm3 solid, ~67 g ASA at 100%, valid=True, triangles=2750, overhang 1064 mm2 at z=[9.0, 27.6, 31.7, 31.8, 31.9, 32.1]
+DR6_receipt_funnel_PETG: 124.0 x 40.0 x 29.0 mm (print height 29.0), 22.8 cm3 solid, ~29 g PETG at 100%, valid=True, triangles=2758, overhang 630 mm2 at z=[4.0, 14.0, 16.0, 19.4, 19.9, 20.2]
