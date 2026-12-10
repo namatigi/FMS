@@ -6,7 +6,7 @@ import { api } from '../../api/endpoints';
 import { errorMessage } from '../../api/client';
 import { formatDate, formatDays, formatLitres, formatLitresCompact, formatNumber, formatPct, formatZMW, lusakaDate, num } from '../../lib/format';
 import { productLabel, provinceName, type AiModel, type PricingBreakdownItem } from '../../types';
-import { productColor } from '../../lib/theme';
+import { CHART, productColor } from '../../lib/theme';
 import { Card, DateRange, Empty, Field, PageHeader, QueryView, RiskBadge, riskTone, FillBar, Kpi } from '../../components/ui';
 import { DataTable } from '../../components/DataTable';
 import { ProductSelect, ProvinceSelect, useProvinceScope } from './common';
@@ -114,9 +114,9 @@ function Demand({ scope }: { scope: ReturnType<typeof useProvinceScope> }) {
                     contentStyle={tooltipStyle}
                   />
                   <Legend />
-                  <Area dataKey="band" name="Prediction interval" stroke="none" fill="#2563eb" fillOpacity={0.18} isAnimationActive={false} />
-                  <Line dataKey="actual" name="Actual" stroke="#0891b2" strokeWidth={2} dot={false} />
-                  <Line dataKey="forecast" name="Forecast" stroke="#2563eb" strokeDasharray="6 4" strokeWidth={2} dot={false} />
+                  <Area dataKey="band" name="Prediction interval" stroke="none" fill={CHART.accent} fillOpacity={0.18} isAnimationActive={false} />
+                  <Line dataKey="actual" name="Actual" stroke={CHART.primary} strokeWidth={2} dot={false} />
+                  <Line dataKey="forecast" name="Forecast" stroke={CHART.accent} strokeDasharray="6 4" strokeWidth={2} dot={false} />
                 </ComposedChart>
               </ResponsiveContainer>
             </div>
@@ -255,7 +255,7 @@ function Pricing() {
                   <Tooltip formatter={(_v: number, _n: string, p: { payload?: { value: number } }) => [formatZMW(p.payload?.value), 'ZMW/L']} contentStyle={tooltipStyle} />
                   <Bar dataKey="base" stackId="w" fill="transparent" isAnimationActive={false} legendType="none" />
                   <Bar dataKey="delta" stackId="w" isAnimationActive={false}>
-                    {wf.map((r, i) => <Cell key={i} fill={r.kind === 'total' ? '#0b5d3b' : r.kind === 'neg' ? '#dc2626' : '#2563eb'} />)}
+                    {wf.map((r, i) => <Cell key={i} fill={r.kind === 'total' ? CHART.deep : r.kind === 'neg' ? CHART.negative : CHART.accent} />)}
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>

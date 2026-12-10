@@ -1,27 +1,37 @@
 /* FMS Zambia — single lean stylesheet. Tokens + light/dark. */
 :root {
-  --brand: #0b5d3b;
-  --brand-2: #0e7a4e;
-  --accent: #f59e0b;
-  --bg: #f4f6f8;
+  --brand: #136b1f;
+  --brand-2: #0f5f1d;
+  --accent: #ef7d00;
+  --bg: #f6f7f4;
   --surface: #ffffff;
-  --surface-2: #f8fafc;
-  --text: #0f172a;
-  --muted: #526071;
-  --border: #dde3ea;
-  --focus: #2563eb;
-  --good: #15803d;
-  --good-bg: #dcfce7;
-  --warn: #a16207;
-  --warn-bg: #fef3c7;
-  --bad: #b91c1c;
-  --bad-bg: #fee2e2;
-  --info: #1d4ed8;
-  --info-bg: #dbeafe;
-  --neutral-bg: #eef2f6;
-  --row-warn: #fffbeb;
-  --row-bad: #fef2f2;
-  --shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.08);
+  --surface-2: #fafbf8;
+  --text: #101912;
+  --muted: #556157;
+  --border: #dce2d8;
+  --focus: #c45f00;
+  --good: #0e6b1e;
+  --good-bg: #e3f3e3;
+  --warn: #9a5300;
+  --warn-bg: #fdf0dc;
+  --bad: #c01a0c;
+  --bad-bg: #fce6e3;
+  --info: #1e5fa8;
+  --info-bg: #e2ecf8;
+  --neutral-bg: #edf1ec;
+  --row-warn: #fff8ec;
+  --row-bad: #fdf1ef;
+  --shadow: 0 1px 2px rgba(16, 25, 18, 0.06), 0 1px 3px rgba(16, 25, 18, 0.08);
+  /* The Zambian flag: green field, then red, black and orange stripes under the eagle (fly side).
+     Pure flag green misses AA under white text (4.49:1), so --brand is a deeper flag green (6.7:1)
+     and flag orange (2.8:1 on white) is used for fills, borders and the ribbon, never for text. */
+  --flag-green: #198a00;
+  --flag-red: #de2010;
+  --flag-black: #000000;
+  --flag-orange: #ef7d00;
+  --flag-ribbon: linear-gradient(90deg, transparent 0 64%, var(--flag-red) 64% 76%, var(--flag-black) 76% 88%, var(--flag-orange) 88% 100%);
+  /* text links and the active tab / nav item (--brand-2 is the darker button hover) */
+  --link: #0f5f1d;
   --radius: 10px;
   --sidebar: 232px;
   --topbar: 56px;
@@ -35,47 +45,51 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --bg: #0b1220;
-    --surface: #111a2b;
-    --surface-2: #0f1727;
-    --text: #e5e9f0;
-    --muted: #9aa7b8;
-    --border: #22304a;
-    --focus: #60a5fa;
-    --good: #4ade80;
-    --good-bg: #0f2e1d;
+    --bg: #0a110c;
+    --surface: #111b14;
+    --surface-2: #0e1711;
+    --text: #e8efe9;
+    --muted: #9db0a3;
+    --border: #22332a;
+    --focus: #f4a43c;
+    --good: #5cc46a;
+    --good-bg: #12301a;
     --warn: #fbbf24;
     --warn-bg: #33270b;
-    --bad: #f87171;
-    --bad-bg: #3a1414;
-    --info: #93c5fd;
-    --info-bg: #13274a;
-    --neutral-bg: #1b263b;
+    --bad: #ff6b5b;
+    --bad-bg: #3a1512;
+    --info: #7db4f0;
+    --info-bg: #13284a;
+    --neutral-bg: #18241c;
     --row-warn: #2a220c;
-    --row-bad: #2c1313;
+    --row-bad: #2c1411;
     color-scheme: dark;
+    --link: #5cc46a;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 1px 3px rgba(0, 0, 0, 0.5);
   }
 }
 :root[data-theme='dark'] {
-  --bg: #0b1220;
-  --surface: #111a2b;
-  --surface-2: #0f1727;
-  --text: #e5e9f0;
-  --muted: #9aa7b8;
-  --border: #22304a;
-  --focus: #60a5fa;
-  --good: #4ade80;
-  --good-bg: #0f2e1d;
+  --bg: #0a110c;
+  --surface: #111b14;
+  --surface-2: #0e1711;
+  --text: #e8efe9;
+  --muted: #9db0a3;
+  --border: #22332a;
+  --focus: #f4a43c;
+  --good: #5cc46a;
+  --good-bg: #12301a;
   --warn: #fbbf24;
   --warn-bg: #33270b;
-  --bad: #f87171;
-  --bad-bg: #3a1414;
-  --info: #93c5fd;
-  --info-bg: #13274a;
-  --neutral-bg: #1b263b;
+  --bad: #ff6b5b;
+  --bad-bg: #3a1512;
+  --info: #7db4f0;
+  --info-bg: #13284a;
+  --neutral-bg: #18241c;
   --row-warn: #2a220c;
-  --row-bad: #2c1313;
+  --row-bad: #2c1411;
   color-scheme: dark;
+  --link: #5cc46a;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 1px 3px rgba(0, 0, 0, 0.5);
 }
 
 *,
@@ -94,7 +108,7 @@ body {
   color: var(--text);
 }
 a {
-  color: var(--info);
+  color: var(--link);
 }
 h1 {
   font-size: 1.45rem;
@@ -184,6 +198,17 @@ code {
   padding: 0 16px;
   background: var(--brand);
   color: #fff;
+}
+/* The flag's red, black and orange stripes, on the fly side as on the flag, along the bar's foot */
+.topbar::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background: var(--flag-ribbon);
+  pointer-events: none;
 }
 .topbar .btn {
   color: #fff;
@@ -317,7 +342,8 @@ code {
 }
 .sidebar a.active {
   background: var(--good-bg);
-  color: var(--brand-2);
+  color: var(--link);
+  box-shadow: inset 3px 0 0 var(--flag-orange);
   font-weight: 600;
 }
 :root[data-theme='dark'] .sidebar a.active {
@@ -796,7 +822,7 @@ textarea {
 }
 .details summary {
   cursor: pointer;
-  color: var(--info);
+  color: var(--link);
   margin: 10px 0;
 }
 
@@ -1009,8 +1035,8 @@ textarea {
   color: var(--text);
 }
 .tab.active {
-  color: var(--brand-2);
-  border-bottom-color: var(--brand-2);
+  color: var(--link);
+  border-bottom-color: var(--flag-orange);
   font-weight: 600;
 }
 :root[data-theme='dark'] .tab.active {
@@ -1516,9 +1542,14 @@ textarea {
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: linear-gradient(135deg, var(--brand) 0%, #083d27 60%, #0b1220 100%);
+  /* the flag's green deepening to its black, with a copper ember glowing in the dark corner */
+  background:
+    radial-gradient(circle at 92% 92%, rgba(239, 125, 0, 0.2), transparent 38%),
+    linear-gradient(135deg, var(--brand) 0%, #0b4215 55%, #050a06 100%);
 }
 .login-card {
+  position: relative;
+  overflow: hidden;
   width: min(420px, 100%);
   background: var(--surface);
   border-radius: 14px;
@@ -1526,6 +1557,14 @@ textarea {
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
   display: grid;
   gap: 16px;
+}
+.login-card::before {
+  /* the whole flag as a band: green field, then the red, black and orange stripes */
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 6px;
+  background: linear-gradient(90deg, var(--flag-green) 0 64%, var(--flag-red) 64% 76%, var(--flag-black) 76% 88%, var(--flag-orange) 88% 100%);
 }
 .login-brand {
   display: flex;

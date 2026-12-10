@@ -23,7 +23,7 @@ export default defineConfig(({ mode }) => {
           name: 'Zambia National Fuel Monitoring System',
           short_name: 'FMS Zambia',
           description: 'Fuel stock, sales and compliance monitoring for stations, ERB and ZRA.',
-          theme_color: '#0b5d3b',
+          theme_color: '#136b1f',
           background_color: '#ffffff',
           display: 'standalone',
           start_url: '/',

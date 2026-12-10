@@ -56,4 +56,19 @@ export const PRODUCT_COLORS: Record<string, string> = {
 export const productColor = (c: string | null | undefined) => PRODUCT_COLORS[c ?? ''] ?? '#64748b';
 /** Mid-grey edge drawn around product colours; visible against white and black, in light and dark themes. */
 export const PRODUCT_OUTLINE = '#64748b';
-export const SERIES = ['#2563eb', '#16a34a', '#d97706', '#9333ea', '#db2777', '#0891b2', '#dc2626', '#65a30d', '#7c3aed', '#ea580c'];
+/**
+ * Chart colours from the Zambian flag (see the --flag-* tokens in styles.css): flag green and copper
+ * orange lead, then hues far enough apart to tell ten provinces apart. Petrol red and diesel yellow
+ * stay with the products (PRODUCT_COLORS).
+ */
+export const CHART = {
+  primary: '#198a00', // flag green
+  accent: '#ef7d00', // flag orange (copper)
+  deep: '#136b1f', // the brand green
+  negative: '#de2010', // flag red
+  info: '#1e5fa8',
+  neutral: '#94a3b8',
+} as const;
+export const SERIES = ['#198a00', '#ef7d00', '#1e5fa8', '#7c3aed', '#0e7490', '#b45309', '#c026d3', '#65a30d', '#475569', '#be123c'];
+/** Status on maps and tiles, in the flag's colours: high / offline red, medium / degraded orange, low / online green. */
+export const STATUS = { bad: '#de2010', warn: '#ef7d00', good: '#198a00', none: '#64748b' } as const;

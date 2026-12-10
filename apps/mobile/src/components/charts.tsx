@@ -144,10 +144,10 @@ export function PumpIllustration({ pump, width = 64 }: { pump: Pump; width?: num
   const w = 52 / slots;
   return (
     <Svg width={width} height={(width * 150) / 96} viewBox="0 0 96 150" accessibilityLabel={`Pump ${pump.pump_no} illustration`}>
-      <Rect x={10} y={4} width={76} height={12} rx={4} fill="#F59E0B" />
+      <Rect x={10} y={4} width={76} height={12} rx={4} fill="#EF7D00" />
       <Rect x={14} y={16} width={68} height={120} rx={6} fill={t.surfaceAlt} stroke={t.border} strokeWidth={2} />
       <Rect x={22} y={24} width={52} height={30} rx={4} fill="#0F172A" />
-      <SvgText x={48} y={46} fontSize={20} fontWeight="700" fill="#FBBF24" textAnchor="middle">
+      <SvgText x={48} y={46} fontSize={20} fontWeight="700" fill="#F4A43C" textAnchor="middle">
         {String(pump.pump_no)}
       </SvgText>
       {nozzles.map((n, i) => {

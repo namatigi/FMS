@@ -8,6 +8,7 @@ import provincesGeo from '../data/zambia-provinces.json';
 import { formatDays, num } from '../lib/format';
 import { productLabel, type RegProvince } from '../types';
 import { docRisk } from '../pages/erb/common';
+import { STATUS } from '../lib/theme';
 
 export interface ProvinceShapeProps {
   id: number;
@@ -20,8 +21,8 @@ export const PROVINCE_SHAPES = provincesGeo as unknown as FeatureCollection<Geom
 
 const RISK_ORDER = { high: 3, medium: 2, low: 1, 'n/a': 0 } as const;
 type Risk = keyof typeof RISK_ORDER;
-export const RISK_COLORS: Record<Risk, string> = { high: '#dc2626', medium: '#d97706', low: '#16a34a', 'n/a': '#64748b' };
-const STATION_COLORS: Record<string, string> = { online: '#16a34a', degraded: '#d97706', offline: '#dc2626' };
+export const RISK_COLORS: Record<Risk, string> = { high: STATUS.bad, medium: STATUS.warn, low: STATUS.good, 'n/a': STATUS.none };
+const STATION_COLORS: Record<string, string> = { online: STATUS.good, degraded: STATUS.warn, offline: STATUS.bad };
 
 /** Worst days-of-cover risk across the province's products (same rule as the old tile map). */
 export function provinceRisk(p: RegProvince | undefined): Risk {
