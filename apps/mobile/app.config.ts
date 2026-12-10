@@ -32,7 +32,7 @@ const config: ExpoConfig = {
   android: {
     package: `zm.fms.mobile${suffix}`,
     adaptiveIcon: {
-      backgroundColor: '#0B5CAD',
+      backgroundColor: '#136B1F', // the brand's deep flag green
       foregroundImage: './assets/android-icon-foreground.png',
       backgroundImage: './assets/android-icon-background.png',
       monochromeImage: './assets/android-icon-monochrome.png',
@@ -44,7 +44,7 @@ const config: ExpoConfig = {
     'expo-router',
     'expo-secure-store',
     ['expo-local-authentication', { faceIDPermission: 'Unlock the FMS app with Face ID.' }],
-    ['expo-notifications', { color: '#0B5CAD' }],
+    ['expo-notifications', { color: '#136B1F' }],
     [
       'expo-image-picker',
       {

@@ -1,7 +1,12 @@
 import { useColorScheme } from 'react-native';
 import { useSettings } from './settings/SettingsProvider';
 
-/** High-contrast palettes (WCAG AA+ on surfaces) tuned for outdoor/sunlight use. */
+/**
+ * High-contrast palettes (WCAG AA+ on surfaces, muted text 7:1+) tuned for outdoor/sunlight use, in
+ * the Zambian flag's colours like the web portal: a deep flag green brand (pure flag green #198A00 is
+ * just under AA with white text), green-tinted neutrals with the flag's black in the dark theme, and
+ * status colours drawn from the flag's red and orange.
+ */
 export interface Palette {
   scheme: 'light' | 'dark';
   bg: string;
@@ -24,18 +29,18 @@ export interface Palette {
 
 const light: Palette = {
   scheme: 'light',
-  bg: '#F2F4F7',
+  bg: '#F6F7F4',
   surface: '#FFFFFF',
-  surfaceAlt: '#E7EBF0',
-  border: '#B8C0CC',
-  text: '#0B1220',
-  textMuted: '#3D4656',
-  primary: '#0B5CAD',
+  surfaceAlt: '#EDF1EC',
+  border: '#B6C2B5',
+  text: '#101912',
+  textMuted: '#3D4A40',
+  primary: '#136B1F',
   primaryText: '#FFFFFF',
-  success: '#0A7A3E',
-  warning: '#A35200',
-  danger: '#B3261E',
-  info: '#0B5CAD',
+  success: '#0E6B1E',
+  warning: '#9A5300',
+  danger: '#C01A0C',
+  info: '#1E5FA8',
   water: '#1E6FD9',
   fuel: { PETROL: '#DC2626', DIESEL: '#FFD100', KEROSENE: '#8B5A2B', JETA1: '#111111', LPG: '#DB2777' },
   bannerBg: '#3D2A00',
@@ -44,18 +49,18 @@ const light: Palette = {
 
 const dark: Palette = {
   scheme: 'dark',
-  bg: '#05080D',
-  surface: '#111823',
-  surfaceAlt: '#1B2533',
-  border: '#3A4658',
-  text: '#F5F7FA',
-  textMuted: '#B4BECC',
-  primary: '#5AA9FF',
-  primaryText: '#04121F',
+  bg: '#050A06',
+  surface: '#111B14',
+  surfaceAlt: '#1A271E',
+  border: '#3A4A3E',
+  text: '#F4F8F4',
+  textMuted: '#B3C2B6',
+  primary: '#5CC46A',
+  primaryText: '#04140A',
   success: '#4ADE80',
   warning: '#FBBF24',
-  danger: '#FF6B6B',
-  info: '#5AA9FF',
+  danger: '#FF6B5B',
+  info: '#7DB4F0',
   water: '#60A5FA',
   fuel: { PETROL: '#DC2626', DIESEL: '#FFD100', KEROSENE: '#8B5A2B', JETA1: '#111111', LPG: '#DB2777' },
   bannerBg: '#FFE08A',

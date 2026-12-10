@@ -5,7 +5,7 @@ import { api } from '../../api/endpoints';
 import { useLiveUpdates } from '../../lib/live';
 import { formatLitres, formatLitresCompact, formatNumber, formatPct, formatZMW, formatZMWCompact, num } from '../../lib/format';
 import { productLabel } from '../../types';
-import { productColor } from '../../lib/theme';
+import { CHART, productColor } from '../../lib/theme';
 import { Badge, Card, FillBar, Freshness, Kpi, PageHeader, QueryView, Empty } from '../../components/ui';
 import { DataTable } from '../../components/DataTable';
 
@@ -71,7 +71,7 @@ export default function Dashboard() {
                             <XAxis dataKey="name" tick={{ fill: 'var(--muted)', fontSize: 12 }} />
                             <YAxis tickFormatter={(v) => formatLitresCompact(v)} tick={{ fill: 'var(--muted)', fontSize: 12 }} width={70} />
                             <Tooltip formatter={(v: number) => formatLitres(v)} contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)' }} />
-                            <Bar dataKey="sales_today_l" name="Volume sold" fill="#2563eb" radius={[4, 4, 0, 0]} />
+                            <Bar dataKey="sales_today_l" name="Volume sold" fill={CHART.primary} radius={[4, 4, 0, 0]} />
                           </BarChart>
                         </ResponsiveContainer>
                       </div>
@@ -101,8 +101,8 @@ export default function Dashboard() {
                           <YAxis type="category" dataKey="name" width={70} tick={{ fill: 'var(--muted)', fontSize: 12 }} />
                           <Tooltip formatter={(v: number) => formatLitres(v)} contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)' }} />
                           <Legend />
-                          <Bar dataKey="stock_l" name="In stock" stackId="s" fill="#16a34a" />
-                          <Bar dataKey="ullage" name="Ullage" stackId="s" fill="#94a3b8" />
+                          <Bar dataKey="stock_l" name="In stock" stackId="s" fill={CHART.deep} />
+                          <Bar dataKey="ullage" name="Ullage" stackId="s" fill={CHART.neutral} />
                         </BarChart>
                       </ResponsiveContainer>
                     </div>

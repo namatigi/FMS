@@ -3,8 +3,9 @@ import { CircleMarker, MapContainer, Popup, TileLayer } from 'react-leaflet';
 import { Link } from 'react-router-dom';
 import type { Station } from '../types';
 import { timeAgo } from '../lib/format';
+import { STATUS } from '../lib/theme';
 
-const COLORS: Record<string, string> = { online: '#16a34a', degraded: '#d97706', offline: '#dc2626' };
+const COLORS: Record<string, string> = { online: STATUS.good, degraded: STATUS.warn, offline: STATUS.bad };
 
 /** Station map with OpenStreetMap tiles. Uses circle markers (no image assets needed). */
 export default function StationMap({ stations, height = 480 }: { stations: Station[]; height?: number }) {
