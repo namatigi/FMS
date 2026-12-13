@@ -1,0 +1,83 @@
+0.4|Zambia's National Fuel Monitoring System: one sale, from the forecourt to ZRA and ERB.
+8.0|Mwila Banda, a pump attendant at OXO Energies, starts her day in the FMS app.
+14.5|Her forecourt: the station is online, with live pumps and tanks.
+24.5|She opens her shift, and every meter reading is recorded.
+28.8|Sales made with no shift open are flagged too.
+36.2|Her shift is open.
+41.8|At the station, the pumps and tank probes are wired to the FMS enclosure.
+47.6|A driver pulls up at pump one.
+51.6|Mwila asks how he'd like to pay.
+55.4|Mobile money.
+59.8|She taps her mobile money tag on the pump's reader.
+65.6|Lifts the nozzle,
+69.2|and presets five hundred kwacha.
+72.8|The controller in the enclosure records every litre.
+78.6|Underground, the probe sees the tank level fall.
+82.6|ZRA signs the sale,
+85.0|and the receipt prints.
+89.2|Mwila hands it to the driver.
+91.4|A closer look.
+95.7|Five hundred kwacha of petrol, paid by mobile money.
+99.4|Signed by ZRA, with a QR code to verify it.
+104.6|He scans it, thanks her, and drives off safely.
+111.9|Later, a fuel tanker arrives.
+116.7|The delivery note says fifteen thousand litres.
+121.6|The probe measures the level rising.
+129.7|The FMS records fourteen thousand, nine hundred and eighty-five litres received, against fifteen thousand on the note. Big gaps raise an alert.
+140.4|Back on Mwila's phone.
+151.6|Without a tag, she could set the payment right here.
+157.1|The fill ends, and the controller uploads the sale.
+170.4|ZRA signs it, and seconds later it's on her phone.
+178.6|Five hundred kwacha, mobile money, signed.
+185.6|Tap it for the legal receipt, with its QR code.
+204.0|Her shift updates too, with sales so far and the mobile money tagged to her.
+210.8|Here is the fiscal receipt itself, exactly as the printer received it.
+216.2|The station name, and its ZRA tax number.
+220.2|A unique invoice number for every sale.
+224.2|The attendant tag Mwila used.
+228.2|Fifteen point seven litres of petrol, at thirty-one eighty-five a litre.
+232.4|And the payment: mobile money.
+237.8|The lower half is ZRA's smart invoice block, returned when the sale is signed.
+245.2|The receipt signature ties this paper to the record ZRA holds.
+249.8|And anyone can scan the QR code to verify it.
+255.8|The sale reaches the FMS cloud within seconds. So, who sees it?
+266.5|Chanda Mulenga, the station manager, follows the station from his phone.
+273.8|Home shows today's sales, litres and open alerts.
+284.8|At OXO Energies Cairo Road, he sees the open shift, the pumps, the tanks and the latest sales.
+290.6|Mwila's sale: mobile money, signed by ZRA.
+296.6|And the same signed receipt the driver got.
+312.0|Alerts reach him on the phone too: low stock, water in a tank, a pump offline, or takings short.
+319.8|On the web portal, Chanda sees every sale as it happens.
+323.6|Here's Mwila's sale, signed by ZRA.
+331.8|Pumps: the live status of every pump and nozzle, with the meter totals.
+344.0|Tanks: product, water and temperature from the probes, and how many days of stock are left.
+352.8|Sales by day, product and payment type.
+360.7|Prices on the pumps, checked against ERB's cap price.
+368.6|And the alerts for this station.
+375.7|At the end of her shift, Mwila closes it on her phone.
+384.5|The app compares the pump meters with the recorded sales. No fuel is unaccounted for.
+391.8|Mobile money and card are filled in from her tagged sales.
+397.0|She counts the cash in her pouch.
+399.4|The difference is zero. The takings match the sales.
+405.8|She approves with her password, or her fingerprint.
+410.8|Shift closed, and the next one opens from the same meter readings.
+417.6|In the office, the shifts page shows every shift, the money handed in, and any difference.
+427.4|Stock reconciliation: opening stock, plus deliveries, minus sales, should equal what the probes measure. Losses above half a percent are flagged.
+440.3|Deliveries: litres on the delivery note, against litres the probes saw arrive.
+447.8|And here is the tanker's delivery. The probe measured fourteen thousand, nine hundred and eighty-five litres.
+457.4|The delivery note is missing, so Chanda adds it from the driver's paperwork.
+464.7|Now the FMS compares the two. A short delivery would be flagged.
+474.1|In the stock reconciliation, today's petrol row now includes the delivery.
+483.9|Joseph Tembo, the owner, sees all his stations at once: sales, stock and alerts.
+497.4|Every station on the map, coloured by status.
+506.3|And the station list, with stock cover and open alerts for each one.
+514.0|Grace Zulu at ZRA sees every fiscal receipt from every station, and whether it was signed.
+530.7|Filtered to OXO Energies Cairo Road, there is Mwila's sale, signed, with the same QR code printed on the driver's receipt.
+539.9|Transactions match pump sales to receipts, so a sale without a receipt stands out.
+547.0|At the Energy Regulation Board, Mutale Kapambwe sees the whole country: fuel sold, stock, and stations online.
+562.2|Provinces: sales and stock cover for each of Zambia's ten provinces.
+570.6|Sales trends by product, week on week.
+578.4|Compliance: stations offline, prices above the cap, and unsigned receipts.
+586.8|Forecasts of demand and days of stock ahead, to spot shortages early.
+595.2|And the cap prices ERB sets, pushed to every station.
+601.2|Every litre accounted for. Pumps and tanks measured, every sale signed by ZRA, and one clear picture for ERB.
