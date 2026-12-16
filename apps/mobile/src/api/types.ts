@@ -486,3 +486,35 @@ export interface ShiftListItem {
   /** Declared takings - sales; null while open. */
   cash_difference?: number | null;
 }
+
+/** GET /performance/stations: stations ranked by a composite 0-100 score (owners / managers: sales,
+ * growth, stock accuracy and shift cash). Managers see other company stations masked. */
+export type PerformancePeriod = 'today' | '7d' | '30d';
+export interface StationPerformanceRow {
+  rank: number;
+  station_id: string | null;
+  code: string | null;
+  name: string | null;
+  province_name: string | null;
+  company_name: string;
+  masked: boolean;
+  score: number | null;
+  metrics: {
+    sales_volume_l?: number;
+    sales_amount?: number;
+    growth_pct?: number | null;
+    abs_variance_pct?: number | null;
+    cash_diff_pct?: number | null;
+  };
+  scores: Record<string, number | null>;
+}
+export interface StationPerformance {
+  lens: 'erb' | 'zra' | 'operator';
+  period: { key: string; from: string; to: string; days: number };
+  weights: { metric: string; weight: number }[];
+  metrics: { key: string; label: string; unit: string; scoring: string }[];
+  total: number;
+  items: StationPerformanceRow[];
+  top: StationPerformanceRow[];
+  bottom: StationPerformanceRow[];
+}

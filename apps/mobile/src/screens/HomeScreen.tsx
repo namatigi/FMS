@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import { useOverview } from '../api/queries';
 import { FillBar, HBarChart } from '../components/charts';
 import { ProfileHeader } from '../components/ProfileHeader';
+import { TopStationsCard } from '../components/TopStationsCard';
 import { Badge, Card, Empty, ErrorBox, Loading, OfflineBanner, Row, Screen, Section, StatTile, T } from '../components/ui';
 import { formatLitres, formatNumber, formatPct, formatZmw, productLabel, toNum } from '../lib/format';
 import { fuelColor, space, useTheme } from '../theme';
@@ -56,6 +57,8 @@ export default function HomeScreen() {
               </Row>
             </Card>
           </Row>
+
+          <TopStationsCard />
 
           <Section title="Sales by product">
             <Card>

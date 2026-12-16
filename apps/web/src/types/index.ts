@@ -538,3 +538,65 @@ export interface FiscalDeviceInput {
   device_serial: string;
   cmc_key?: string | null;
 }
+
+// ---- station performance ranking (GET /performance/stations) ----
+export type PerformanceLens = 'erb' | 'zra' | 'operator';
+export type PerformancePeriod = 'today' | '7d' | '30d' | 'custom';
+export type PerformanceMetricKey =
+  | 'sales_volume' | 'revenue' | 'growth' | 'stock_accuracy' | 'fiscal_compliance'
+  | 'uptime' | 'price_compliance' | 'alert_load' | 'delivery_accuracy' | 'cash_accuracy';
+
+/** Raw values behind the metric scores (null = no data in the period). */
+export interface PerformanceMetrics {
+  sales_volume_l: number;
+  sales_amount: number;
+  tx_count: number;
+  prev_sales_volume_l: number;
+  growth_pct: number | null;
+  abs_variance_pct: number | null;
+  fiscal_signed_pct: number | null;
+  fiscal_failed: number;
+  fiscal_unsigned: number;
+  uptime_pct: number | null;
+  over_cap_volume_pct: number;
+  price_violations_now: number;
+  critical_alerts: number;
+  critical_alerts_per_kl: number | null;
+  delivery_variance_pct: number | null;
+  deliveries_checked: number;
+  /** Owners, managers and the platform admin only. */
+  cash_diff_pct?: number | null;
+  cash_diff_abs?: number | null;
+  shifts_closed?: number;
+}
+
+export interface StationPerformanceRow {
+  rank: number;
+  /** null, like code / name / province, when `masked` (a company station the manager does not manage). */
+  station_id: string | null;
+  code: string | null;
+  name: string | null;
+  province_id: number | null;
+  province_name: string | null;
+  company_id: string;
+  company_name: string;
+  masked: boolean;
+  /** Composite 0-100 score (null when no weighted metric had data). */
+  score: number | null;
+  /** Share of the lens weight that had data (the score is scaled up to it). */
+  coverage: number;
+  metrics: Partial<PerformanceMetrics>;
+  scores: Partial<Record<PerformanceMetricKey, number | null>>;
+}
+
+export interface StationPerformance {
+  lens: PerformanceLens;
+  period: { key: PerformancePeriod; from: string; to: string; days: number; previous_from: string; previous_to: string };
+  scope: { province_id: number | null; company_id: string | null; can_filter_province: boolean; can_filter_company: boolean };
+  weights: { metric: PerformanceMetricKey; weight: number }[];
+  metrics: { key: PerformanceMetricKey; label: string; unit: string; scoring: string }[];
+  total: number;
+  items: StationPerformanceRow[];
+  top: StationPerformanceRow[];
+  bottom: StationPerformanceRow[];
+}

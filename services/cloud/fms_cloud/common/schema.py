@@ -17,7 +17,7 @@ from .db import Conn
 
 # The newest file in db/migrations. Update it with every new migration (tests/test_schema.py fails
 # until you do).
-REQUIRED_MIGRATION = "022_alert_resolution_perf.sql"
+REQUIRED_MIGRATION = "023_station_uptime_hours.sql"
 
 _ready = False  # once the migration is there it stays there: stop asking
 

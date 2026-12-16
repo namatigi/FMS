@@ -148,6 +148,120 @@ const admin: Record<string, Record<string, unknown>[]> = {
 };
 const randKey = (prefix: string) => `${prefix}.${Array.from({ length: 32 }, () => 'abcdefghijkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 32)]).join('')}`;
 
+// ------------------------------------------------- station performance ----
+// A small port of services/cloud/fms_cloud/core/routes/performance.py over deterministic figures.
+const PERF_WEIGHTS: Record<string, Record<string, number>> = {
+  erb: { sales_volume: 0.3, stock_accuracy: 0.25, uptime: 0.2, price_compliance: 0.25 },
+  zra: { fiscal_compliance: 0.6, revenue: 0.4 },
+  operator: { sales_volume: 0.2, revenue: 0.15, growth: 0.2, stock_accuracy: 0.25, cash_accuracy: 0.2 },
+};
+const PERF_METRICS = [
+  ['sales_volume', 'Sales volume', 'L', 'percentile rank within the compared stations'],
+  ['revenue', 'Revenue', 'ZMW', 'percentile rank within the compared stations'],
+  ['growth', 'Growth', '%', 'percentile rank of litres vs the previous period of equal length'],
+  ['stock_accuracy', 'Stock accuracy', '%', '100 at 0 % absolute book variance, 0 at 2 % or more'],
+  ['fiscal_compliance', 'Fiscal compliance', '%', 'share of sales signed by ZRA (or exempt)'],
+  ['uptime', 'Uptime', '%', 'share of clock hours the controller or gateway reported'],
+  ['price_compliance', 'Price compliance', '%', '100 minus the % of litres sold above the ERB cap; at most 50 while a pump price is above the cap'],
+  ['alert_load', 'Alert load', 'per 1,000 L', '100 with no critical alerts, 0 at 1 per 1,000 L or more'],
+  ['delivery_accuracy', 'Delivery accuracy', '%', '100 when received = invoiced, 0 at 2 % difference or more'],
+  ['cash_accuracy', 'Cash accuracy', '%', '100 when declared takings = recorded sales, 0 at 2 % difference or more'],
+].map(([key, label, unit, scoring]) => ({ key, label, unit, scoring }));
+
+function percentiles(vals: Map<string, number | null>): Map<string, number | null> {
+  const present = [...vals].filter(([, v]) => v != null).sort((a, b) => (a[1] as number) - (b[1] as number));
+  const out = new Map<string, number | null>([...vals].filter(([, v]) => v == null).map(([k]) => [k, null]));
+  present.forEach(([k, v], i) => {
+    const same = present.map(([, x], j) => (x === v ? j : -1)).filter((j) => j >= 0);
+    const mean = same.reduce((a, b) => a + b, 0) / same.length;
+    out.set(k, present.length === 1 ? 100 : (100 * mean) / (present.length - 1));
+    void i;
+  });
+  return out;
+}
+const bandScore = (pct: number | null, zeroAt: number) => (pct == null ? null : Math.max(0, 100 * (1 - Math.abs(pct) / zeroAt)));
+
+function performanceFor(user: User, url: URL) {
+  const period = (url.searchParams.get('period') ?? '7d') as 'today' | '7d' | '30d' | 'custom';
+  let days = period === 'today' ? 1 : period === '30d' ? 30 : 7;
+  let from = isoDate(dayStart(-(days - 1)));
+  let to = isoDate(dayStart(0));
+  if (period === 'custom') {
+    const f = url.searchParams.get('from');
+    const t = url.searchParams.get('to');
+    if (!f || !t) return err(400, 'validation_error', 'from and to are required for period=custom');
+    from = f;
+    to = t;
+    days = Math.round((Date.parse(t) - Date.parse(f)) / DAY) + 1;
+  }
+  const lensParam = url.searchParams.get('lens');
+  const lens = user.role === 'platform_admin' && lensParam ? lensParam : user.role.startsWith('erb') ? 'erb' : user.role === 'zra_auditor' ? 'zra' : 'operator';
+  const showCash = ['owner', 'manager', 'platform_admin'].includes(user.role);
+  const canCompany = ['erb_national', 'zra_auditor', 'platform_admin'].includes(user.role);
+  let cohort = user.role === 'manager' ? STATIONS.filter((s) => s.company_id === user.company_id) : visibleStations(user);
+  const prov = user.role === 'erb_provincial' ? null : url.searchParams.get('province_id');
+  if (prov) cohort = cohort.filter((s) => s.province_id === Number(prov));
+  const comp = canCompany ? url.searchParams.get('company_id') : null;
+  if (comp) cohort = cohort.filter((s) => s.company_id === comp);
+  const managed = new Set(MANAGER_STATIONS[user.id] ?? []);
+
+  const raw = cohort.map((s) => {
+    const r = r01(Number(s.id.slice(-4)) * 97 + days);
+    const vol = round((4000 + r() * 9000) * days, 0);
+    const prevVol = round(vol * (0.75 + r() * 0.5), 0);
+    const off = s.connectivity === 'offline';
+    const m: Record<string, number | null> = {
+      sales_volume_l: vol, sales_amount: round(vol * 31.6), tx_count: Math.round(vol / 28), prev_sales_volume_l: prevVol,
+      growth_pct: round((100 * (vol - prevVol)) / prevVol), abs_variance_pct: round(r() * 1.6, 3),
+      fiscal_signed_pct: round(off ? 88 + r() * 8 : 97 + r() * 3), fiscal_failed: Math.round(r() * 6), fiscal_unsigned: off ? Math.round(r() * 30) : 0,
+      uptime_pct: round(off ? 55 + r() * 20 : s.connectivity === 'degraded' ? 85 + r() * 8 : 96 + r() * 4, 1),
+      over_cap_volume_pct: r() < 0.15 ? round(r() * 8) : 0, price_violations_now: 0, critical_alerts: Math.round(r() * 3),
+      critical_alerts_per_kl: null, delivery_variance_pct: round(r() * 1.2), deliveries_checked: Math.round(1 + r() * days),
+    };
+    m.critical_alerts_per_kl = round((m.critical_alerts as number) / (vol / 1000), 3);
+    if (showCash) Object.assign(m, { cash_diff_pct: round(r() * 1.5), cash_diff_abs: round(r() * 900), shifts_closed: days * 3 });
+    return { s, m };
+  });
+  const pv = percentiles(new Map(raw.map(({ s, m }) => [s.id, m.sales_volume_l])));
+  const pr = percentiles(new Map(raw.map(({ s, m }) => [s.id, m.sales_amount])));
+  const pg = percentiles(new Map(raw.map(({ s, m }) => [s.id, m.growth_pct])));
+  const weights = PERF_WEIGHTS[lens];
+  const keys = PERF_METRICS.map((x) => x.key).filter((k) => showCash || k !== 'cash_accuracy');
+  const items = raw.map(({ s, m }) => {
+    const sc: Record<string, number | null> = {
+      sales_volume: pv.get(s.id)!, revenue: pr.get(s.id)!, growth: pg.get(s.id)!,
+      stock_accuracy: bandScore(m.abs_variance_pct, 2), fiscal_compliance: m.fiscal_signed_pct, uptime: m.uptime_pct,
+      price_compliance: 100 - (m.over_cap_volume_pct as number), alert_load: bandScore(m.critical_alerts_per_kl, 1),
+      delivery_accuracy: bandScore(m.delivery_variance_pct, 2), cash_accuracy: bandScore(m.cash_diff_pct ?? null, 2),
+    };
+    const used = Object.entries(weights).filter(([k]) => sc[k] != null);
+    const tot = used.reduce((a, [, w]) => a + w, 0);
+    const score = tot ? used.reduce((a, [k, w]) => a + (sc[k] as number) * w, 0) / tot : null;
+    const masked = user.role === 'manager' && !managed.has(s.id);
+    return {
+      rank: 0, station_id: masked ? null : s.id, code: masked ? null : s.code, name: masked ? null : s.name,
+      province_id: masked ? null : s.province_id, province_name: masked ? null : s.province_name,
+      company_id: s.company_id, company_name: s.company_name, masked, score: score == null ? null : round(score, 1), coverage: round(tot),
+      metrics: masked ? {} : m, scores: masked ? {} : Object.fromEntries(keys.map((k) => [k, sc[k] == null ? null : round(sc[k] as number, 1)])),
+    };
+  });
+  items.sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
+  items.forEach((it, i) => (it.rank = i > 0 && items[i - 1].score === it.score ? items[i - 1].rank : i + 1));
+  const n = Math.min(Number(url.searchParams.get('n') ?? 3), items.length);
+  return HttpResponse.json({
+    lens,
+    period: { key: period, from, to, days, previous_from: isoDate(Date.parse(from) - days * DAY), previous_to: isoDate(Date.parse(from) - DAY) },
+    scope: {
+      province_id: user.role === 'erb_provincial' ? user.province_id : prov ? Number(prov) : null,
+      company_id: ['owner', 'manager'].includes(user.role) ? user.company_id : comp,
+      can_filter_province: user.role !== 'erb_provincial', can_filter_company: canCompany,
+    },
+    weights: Object.entries(weights).map(([metric, weight]) => ({ metric, weight })),
+    metrics: PERF_METRICS.filter((x) => keys.includes(x.key)),
+    total: items.length, items, top: items.slice(0, n), bottom: items.slice(Math.max(n, items.length - n)),
+  });
+}
+
 // ------------------------------------------------------------ handlers ----
 export const handlers = [
   http.post(`${A}/auth/login`, async ({ request }) => {
@@ -448,6 +562,7 @@ export const handlers = [
     HttpResponse.json({ command_id: `cmd-${Date.now()}`, status: 'queued', requested_at: new Date().toISOString() }))),
 
   // ---- regulator ----
+  http.get(`${A}/performance/stations`, guard(['owner', 'manager', 'platform_admin', 'erb_national', 'erb_provincial', 'zra_auditor'], ({ user, url }) => performanceFor(user, url))),
   http.get(`${A}/regulator/overview`, guard(REG, ({ user, url }) => {
     const p = scopedProvince(user, url);
     const st = STATIONS.filter((s) => !p || s.province_id === p);

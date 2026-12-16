@@ -26,6 +26,8 @@ import type {
   ShiftReadingInput,
   Station,
   StationDetail,
+  StationPerformance,
+  PerformancePeriod,
   StockoutRow,
   Tank,
   Transaction,
@@ -34,6 +36,7 @@ import type {
 
 export const qk = {
   overview: ['overview'] as const,
+  performance: (period: string) => ['performance', period] as const,
   me: ['me'] as const,
   stations: (q: string) => ['stations', q] as const,
   station: (id: string) => ['station', id] as const,
@@ -70,6 +73,17 @@ export function useOverview() {
     queryKey: qk.overview,
     queryFn: () => api.get<DashboardOverview>('/dashboard/overview'),
     refetchInterval: AUTO_REFRESH_MS,
+  });
+}
+
+/** Stations ranked by performance score (owners and managers; the full ranking, top 3 / bottom 3). */
+export function useStationPerformance(period: PerformancePeriod = '7d', enabled = true) {
+  const api = useApi();
+  return useQuery({
+    queryKey: qk.performance(period),
+    queryFn: () => api.get<StationPerformance>('/performance/stations', { period, n: 3 }),
+    enabled,
+    staleTime: 5 * 60_000,
   });
 }
 
