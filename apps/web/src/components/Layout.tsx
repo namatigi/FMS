@@ -30,6 +30,7 @@ const NAV: NavGroup[] = [
       { to: '/stations', label: 'Stations', roles: [...OWN, 'zra_auditor'], end: true },
       { to: '/stations/map', label: 'Station map', roles: OWN },
       { to: '/alerts', label: 'Alerts', roles: OWN },
+      { to: '/performance', label: 'Station performance', roles: ['owner', 'manager', 'platform_admin'] },
       // Station staff reprint receipts for customers; the platform admin finds the same page under ZRA.
       { to: '/receipts', label: 'Fiscal receipts', roles: ['owner', 'manager', 'operator'] },
     ],
@@ -41,6 +42,8 @@ const NAV: NavGroup[] = [
       { to: '/erb/provinces', label: 'Provinces', roles: ERB },
       { to: '/erb/sales', label: 'Sales trends', roles: ERB },
       { to: '/erb/compliance', label: 'Compliance', roles: ERB },
+      // The same ranking page; the server picks the ERB weighting for ERB users.
+      { to: '/performance', label: 'Station performance', roles: ['erb_national', 'erb_provincial'] },
       { to: '/erb/forecasts', label: 'Forecasts & AI', roles: ERB },
       { to: '/erb/prices', label: 'Cap prices', roles: ['erb_national', 'erb_provincial', 'platform_admin'] },
       { to: '/erb/export', label: 'Export', roles: ERB },
@@ -51,6 +54,7 @@ const NAV: NavGroup[] = [
     items: [
       { to: '/zra', label: 'Fiscal receipts', roles: ZRA, end: true },
       { to: '/zra/transactions', label: 'Transactions', roles: ZRA },
+      { to: '/performance', label: 'Station performance', roles: ['zra_auditor'] },
     ],
   },
   {

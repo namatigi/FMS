@@ -3,7 +3,7 @@ import type {
   AiModel, Alert, AuthResponse, CapPrice, Compliance, DashboardOverview, Delivery, DemandForecast, FiscalReceipt, ReprintStatus,
   NationalReserve, Page, PricingResult, ProvinceDailyRow, ReconRow, RegOverview, RegProvince, RegProvinceStation,
   AttendantRow, Pump, SalesBucket, ShiftRow, Station, StationDetail, StockoutRow, Tank, Transaction, User, Anomaly,
-  FiscalDevice, FiscalDeviceInput, ReceiptSummary,
+  FiscalDevice, FiscalDeviceInput, ReceiptSummary, StationPerformance,
 } from '../types';
 
 const a = (path: string, query?: Query) => request(path, { service: 'analytics', query });
@@ -59,6 +59,9 @@ export const api = {
   receipts: (query?: Query) => request<Page<FiscalReceipt> | FiscalReceipt[]>('/fiscal/receipts', { query }),
   receiptsSummary: (query?: Query) => request<ReceiptSummary>('/fiscal/receipts/summary', { query }),
   reprintReceipt: (id: string | number) => request<ReprintStatus>(`/fiscal/receipts/${id}/reprint`, { method: 'POST', body: {} }),
+
+  // ---- station performance ranking (owners, managers, ERB, ZRA) ----
+  stationPerformance: (query?: Query) => request<StationPerformance>('/performance/stations', { query }),
 
   // ---- regulator ----
   regOverview: (query?: Query) => request<RegOverview>('/regulator/overview', { query }),
