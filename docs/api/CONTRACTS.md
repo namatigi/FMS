@@ -142,6 +142,21 @@ the nozzle's latest sale (`source: auto`). At most one shift is open per station
 - `GET /fiscal/receipts?station_id=&status=&from=&to=&pump_no=&pts_transaction_no=&limit=&cursor=` returns a page of receipts, newest first (`limit` 100 by default, 500 at most).
 - `GET /fiscal/receipts/summary` takes the same filters and returns `{total, pending, signed, printed, failed}` counted over every matching receipt in the caller's scope (`limit` and `cursor` are ignored). Use it for totals: counting a page undercounts.
 
+### Station performance (owner, manager, erb_national, erb_provincial, zra_auditor, platform_admin)
+
+`GET /performance/stations?period=today|7d|30d|custom&from=&to=&province_id=&company_id=&n=` ranks the active stations the caller may compare by a composite 0–100 score. `period=custom` needs `from` and `to` (business dates, at most 366 days; `to` is clipped to today). `n` (default 3) sizes the `top` and `bottom` lists; `items` always holds the full ranking. The scoring rules are in the docstring of `services/cloud/fms_cloud/core/routes/performance.py`.
+
+| Role | Compared stations | Weighting (`lens`) | Filters |
+|---|---|---|---|
+| owner | their company's | `operator`: sales volume 20 %, revenue 15 %, growth 20 %, stock accuracy 25 %, cash accuracy 20 % | province |
+| manager | their company's; stations they do not manage come back masked (`masked: true`, only rank and score) | `operator` | province |
+| erb_national | all | `erb`: sales volume 30 %, stock accuracy 25 %, uptime 20 %, price compliance 25 % | province, company |
+| erb_provincial | their province | `erb` | none (province forced) |
+| zra_auditor | all | `zra`: fiscal compliance 60 %, revenue 40 % | province, company |
+| platform_admin | all | any, with `lens=erb|zra|operator` | province, company |
+
+Returns `{lens, period: {key, from, to, days, previous_from, previous_to}, scope: {province_id, company_id, can_filter_province, can_filter_company}, weights: [{metric, weight}], metrics: [{key, label, unit, scoring}], total, items, top, bottom}`. Each item: `{rank, station_id, code, name, province_id, province_name, company_id, company_name, masked, score, coverage, metrics, scores}`. `metrics` holds the raw values (`sales_volume_l`, `sales_amount`, `growth_pct`, `abs_variance_pct`, `fiscal_signed_pct`, `fiscal_failed`, `fiscal_unsigned`, `uptime_pct`, `over_cap_volume_pct`, `price_violations_now`, `critical_alerts`, `critical_alerts_per_kl`, `delivery_variance_pct`, `deliveries_checked`, and for owners/managers `cash_diff_pct`, `cash_diff_abs`, `shifts_closed`); `scores` the 0–100 score of each metric (`null` = no data, left out of the composite with the other weights scaled up; `coverage` is the share of the weight that had data). Uptime comes from `fms.station_uptime_hours` (migration 023): the clock hours in which the station's controller or gateway reported.
+
 ### Regulator (roles: erb_national, erb_provincial, platform_admin), base `/api/v1/regulator`
 
 - `GET /overview` returns:

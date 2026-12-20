@@ -21,9 +21,13 @@ const CapPrices = lazy(() => import('./pages/erb/CapPrices'));
 const ExportPage = lazy(() => import('./pages/erb/Export'));
 const Receipts = lazy(() => import('./pages/zra/Receipts'));
 const ZraTransactions = lazy(() => import('./pages/zra/Receipts').then((m) => ({ default: m.ZraTransactions })));
+const StationPerformance = lazy(() => import('./pages/performance/StationPerformance'));
 const AdminConsole = lazy(() => import('./pages/admin/AdminConsole'));
 const Security = lazy(() => import('./pages/Security'));
 const Profile = lazy(() => import('./pages/Profile'));
+
+/** Station performance ranking: owners, managers, ERB, ZRA (not station operators). */
+const PERFORMANCE_ROLES: UserRole[] = ['owner', 'manager', 'platform_admin', 'erb_national', 'erb_provincial', 'zra_auditor'];
 
 function Guard({ roles, children }: { roles: UserRole[]; children: ReactNode }) {
   return (
@@ -57,6 +61,7 @@ export default function App() {
         <Route path="stations/:id" element={<Guard roles={[...OWNER_ROLES, 'zra_auditor', 'erb_national', 'erb_provincial']}><StationDetail /></Guard>} />
         <Route path="stations/:id/:tab" element={<Guard roles={[...OWNER_ROLES, 'zra_auditor', 'erb_national', 'erb_provincial']}><StationDetail /></Guard>} />
         <Route path="alerts" element={<Guard roles={OWNER_ROLES}><AlertsPage /></Guard>} />
+        <Route path="performance" element={<Guard roles={PERFORMANCE_ROLES}><StationPerformance /></Guard>} />
 
         <Route path="erb" element={<Guard roles={ERB_ROLES}><ErbOverview /></Guard>} />
         <Route path="erb/provinces" element={<Guard roles={ERB_ROLES}><Provinces /></Guard>} />
