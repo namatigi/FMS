@@ -1,0 +1,11 @@
+# Build context for this image only (BuildKit reads <Dockerfile>.dockerignore): just the mobile app and
+# this folder, never node_modules, local builds or a developer's .env.local.
+*
+!apps/mobile
+!deploy/railway/mobile-web
+apps/mobile/node_modules
+apps/mobile/.expo
+apps/mobile/dist
+apps/mobile/web-build
+apps/mobile/coverage
+apps/mobile/.env.local

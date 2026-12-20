@@ -33,7 +33,8 @@ deprecated those ("Config as Code") and they stop working for existing services 
 | `fiscal-worker` | `services/cloud/Dockerfile`, `FMS_SERVICE=worker` | No |
 | `analytics` | `services/analytics/Dockerfile` | No |
 | `web` | `apps/web/Dockerfile` | No |
-| `proxy` | `deploy/railway/proxy/Dockerfile` | **Yes: the only public domain** |
+| `proxy` | `deploy/railway/proxy/Dockerfile` | **Yes**: the API and the web portal |
+| `mobile-web` (optional) | `deploy/railway/mobile-web/Dockerfile` | **Yes**: the mobile app in a browser, calling the proxy |
 | `mock-vsdc` (staging only) | `services/edge-gateway/Dockerfile` | No. A stand-in for ZRA's VSDC |
 | `pts-simulator` (staging only) | `deploy/railway/simulator/Dockerfile` | No. The demo stations' controllers: see [Demo data](#demo-data-staging-only) |
 | `edge-gateway` + `edge-db` (staging only) | `services/edge-gateway/Dockerfile`, Railway Postgres | No. One demo station's on-site gateway: see [Demo data](#demo-data-staging-only) |
@@ -183,6 +184,26 @@ SMTP_FROM=FMS Alerts <alerts@your-domain>
 - Public domain, target port 8080.
 - No variables, unless the services have different names. If Railway sets `PORT` on this service,
   keep the domain's target port equal to it.
+
+**mobile-web** (optional: the mobile app in a browser)
+- The Expo app (`apps/mobile`) exported for the web and served by nginx: the same screens as the phone
+  app, for testers without the APK.
+- Root Directory: `/`. Variable `RAILWAY_DOCKERFILE_PATH=deploy/railway/mobile-web/Dockerfile`
+  (`Dockerfile.dockerignore` next to it keeps the build context to `apps/mobile`).
+- Watch Paths: `apps/mobile/**`, `deploy/railway/mobile-web/**`. Healthcheck path: `/healthz`.
+- Own variables (used at build time; a change needs a redeploy):
+
+  ```env
+  # The proxy's public address: the app calls /api/v1 and /analytics/v1 there
+  EXPO_PUBLIC_API_URL=https://${{proxy.RAILWAY_PUBLIC_DOMAIN}}
+  ```
+
+  If that reference resolves empty (see the note on shared variables), paste the proxy's address.
+- Public domain, target port 8080.
+- **Allow its origin on the API.** The app runs on its own domain and calls the proxy cross-origin:
+  add its address to `CORS_ORIGINS` on **core-api** and **analytics**, comma-separated after the
+  proxy's, and redeploy both, e.g.
+  `CORS_ORIGINS=https://${{proxy.RAILWAY_PUBLIC_DOMAIN}},https://${{mobile-web.RAILWAY_PUBLIC_DOMAIN}}`.
 
 **mock-vsdc** (staging only)
 - Root Directory: `/`. Variable `RAILWAY_DOCKERFILE_PATH=services/edge-gateway/Dockerfile`.
