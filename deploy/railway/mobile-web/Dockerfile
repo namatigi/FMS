@@ -2,7 +2,7 @@
 # as the phone app, usable from any phone's or computer's browser. See deploy/railway/README.md.
 # Build context: repo root (Railway Root Directory "/", RAILWAY_DOCKERFILE_PATH=deploy/railway/mobile-web/Dockerfile);
 # Dockerfile.dockerignore next to this file keeps the context to apps/mobile.
-FROM node:20-alpine AS build
+FROM node:22-alpine AS build
 WORKDIR /app
 COPY apps/mobile/package.json apps/mobile/package-lock.json ./
 RUN npm ci --no-audit --no-fund
