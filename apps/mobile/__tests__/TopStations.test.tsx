@@ -61,14 +61,18 @@ const overview: DashboardOverview = {
   open_alerts: { critical: 0, warning: 0 },
 };
 
-function mount(ui: React.ReactElement, fetchImpl: typeof fetch) {
+// Every QueryClient a test creates; cleared after each test so no request or timer leaks into the next one.
+const clients: QueryClient[] = [];
+
+async function mount(ui: React.ReactElement, fetchImpl: typeof fetch) {
   const api = new ApiClient({
     getBaseUrl: () => 'http://api.test',
     refreshStore: { get: async () => 'r', set: async () => {}, clear: async () => {} },
     fetchImpl,
   });
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, refetchInterval: false } } });
-  return render(
+  clients.push(qc);
+  const view = await render(
     <SettingsProvider initial={{}}>
       <QueryClientProvider client={qc}>
         <ApiProvider client={api} user={{ id: 'u1', email: 'o@x', full_name: 'Zambezi Owner', role: 'owner', company_id: 'c1', province_id: null }}>
@@ -77,6 +81,7 @@ function mount(ui: React.ReactElement, fetchImpl: typeof fetch) {
       </QueryClientProvider>
     </SettingsProvider>,
   );
+  return Object.assign(view, { qc });
 }
 
 function fetchWith(perfFor: (url: URL) => Response) {
@@ -89,6 +94,13 @@ function fetchWith(perfFor: (url: URL) => Response) {
 }
 
 beforeEach(() => mockPush.mockClear());
+
+afterEach(async () => {
+  for (const qc of clients.splice(0)) {
+    await qc.cancelQueries();
+    qc.clear();
+  }
+});
 
 describe('Top stations card on Home', () => {
   it('shows the top 3 of the last 7 days and opens the ranking', async () => {
@@ -106,7 +118,7 @@ describe('Top stations card on Home', () => {
     // a station the manager does not manage is masked
     expect(screen.getByText('Another company station')).toBeTruthy();
     expect(screen.queryByText('Zambezi Kabwe North')).toBeNull();
-    fireEvent.press(card);
+    await fireEvent.press(card);
     expect(mockPush).toHaveBeenCalledWith('/performance');
   });
 
@@ -119,20 +131,10 @@ describe('Top stations card on Home', () => {
   });
 });
 
-// The error case runs first: after a period switch the next render in this file comes up empty
-// (a leftover of the previous test's ScrollView, not of the screen), so keep it last.
 describe('PerformanceScreen', () => {
-  // Kept before the period-switch test: a render that follows it in this file comes up empty.
-  it('shows the API error with a retry', async () => {
-    const f = fetchWith(() => new Response(JSON.stringify({ error: { code: 'internal', message: 'Database unavailable' } }), { status: 503 }));
-    await mount(<PerformanceScreen />, f);
-    expect(await screen.findByText('Database unavailable')).toBeTruthy();
-    expect(screen.getByText('Try again')).toBeTruthy();
-  });
-
   it('lists every station with score, badges and weights, and switches period', async () => {
     const f = fetchWith((url) => new Response(JSON.stringify(perf(url.searchParams.get('period') ?? '7d')), { status: 200 }));
-    await mount(<PerformanceScreen />, f);
+    const { qc } = await mount(<PerformanceScreen />, f);
     expect(await screen.findByText('Zambezi Choma')).toBeTruthy();
     expect(screen.getByTestId('performance-weights')).toHaveTextContent('Score out of 100: Sales volume 20%, Growth 20%, Stock accuracy 25%.');
     expect(screen.getAllByText('Top 3')).toHaveLength(2); // the masked #2 shows no detail line
@@ -140,14 +142,23 @@ describe('PerformanceScreen', () => {
     expect(screen.getByText('20,000 L')).toBeTruthy();
     expect(screen.getByText('+11.5 % vs before')).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText('Rank 1, Zambezi Cairo Road, score 92.4'));
+    await fireEvent.press(screen.getByLabelText('Rank 1, Zambezi Cairo Road, score 92.4'));
     expect(mockPush).toHaveBeenCalledWith('/station/id-LUS-0001');
 
-    fireEvent.press(screen.getByTestId('period-30d'));
+    await fireEvent.press(screen.getByTestId('period-30d'));
     await waitFor(() =>
       expect(f.mock.calls.some(([u]) => String(u).includes('/performance/stations') && String(u).includes('period=30d'))).toBe(true),
     );
-    // let the 30-day ranking render before the test ends
-    expect(await screen.findByText('Zambezi Choma')).toBeTruthy();
+    // wait until the 30-day request has finished and rendered, so nothing is still in flight
+    // when the test ends (an unfinished update would overlap the next test's render)
+    await waitFor(() => expect(qc.isFetching()).toBe(0));
+    expect(screen.getByText('Zambezi Choma')).toBeTruthy();
   });
+  it('shows the API error with a retry', async () => {
+    const f = fetchWith(() => new Response(JSON.stringify({ error: { code: 'internal', message: 'Database unavailable' } }), { status: 503 }));
+    await mount(<PerformanceScreen />, f);
+    expect(await screen.findByText('Database unavailable')).toBeTruthy();
+    expect(screen.getByText('Try again')).toBeTruthy();
+  });
+
 });

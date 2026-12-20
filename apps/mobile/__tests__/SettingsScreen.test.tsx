@@ -94,11 +94,11 @@ describe('SettingsScreen', () => {
       assets: [{ uri: 'file:///p.png', base64: PNG, mimeType: 'image/png' }],
     });
     const { calls } = await setup();
-    fireEvent.press(await screen.findByTestId('photo-choose'));
+    await fireEvent.press(await screen.findByTestId('photo-choose'));
     expect(await screen.findByTestId('settings-avatar-photo')).toBeTruthy();
     expect(calls).toContain('PUT /api/v1/me/avatar');
 
-    fireEvent.press(screen.getByTestId('photo-remove'));
+    await fireEvent.press(screen.getByTestId('photo-remove'));
     expect(calls).not.toContain('DELETE /api/v1/me/avatar'); // asks first
     await pressAlertButton(alertSpy, 'Remove photo?', 'Remove');
     await waitFor(() => expect(screen.queryByTestId('settings-avatar-photo')).toBeNull());
@@ -107,13 +107,13 @@ describe('SettingsScreen', () => {
 
   it('explains a refused camera permission', async () => {
     await setup();
-    fireEvent.press(await screen.findByTestId('photo-take'));
+    await fireEvent.press(await screen.findByTestId('photo-take'));
     expect(await screen.findByText('Allow camera access in the phone settings to take a photo.')).toBeTruthy();
   });
 
   it('signs out only after confirming', async () => {
     await setup();
-    fireEvent.press(await screen.findByTestId('logout'));
+    await fireEvent.press(await screen.findByTestId('logout'));
     expect(mockLogout).not.toHaveBeenCalled();
     await pressAlertButton(alertSpy, 'Sign out?', 'Sign out');
     expect(mockLogout).toHaveBeenCalled();
