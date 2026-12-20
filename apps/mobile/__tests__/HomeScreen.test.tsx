@@ -72,15 +72,15 @@ describe('HomeScreen', () => {
     await setup(fetchMock);
     const avatar = await screen.findByRole('button', { name: 'Profile and settings' });
     expect(avatar).toHaveTextContent('ZO');
-    fireEvent.press(avatar);
+    await fireEvent.press(avatar);
     expect(mockPush).toHaveBeenCalledWith('/settings');
   });
 
   it('switches between light and dark from the toggle beside the profile picture', async () => {
     const fetchMock = jest.fn(async () => new Response(JSON.stringify(overview), { status: 200 })) as unknown as typeof fetch;
     await setup(fetchMock);
-    fireEvent.press(await screen.findByRole('button', { name: 'Switch to dark theme' }));
-    fireEvent.press(await screen.findByRole('button', { name: 'Switch to light theme' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Switch to dark theme' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Switch to light theme' }));
     expect(await screen.findByRole('button', { name: 'Switch to dark theme' })).toBeTruthy();
   });
 
