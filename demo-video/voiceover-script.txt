@@ -80,4 +80,14 @@
 578.4|Compliance: stations offline, prices above the cap, and unsigned receipts.
 586.8|Forecasts of demand and days of stock ahead, to spot shortages early.
 595.2|And the cap prices ERB sets, pushed to every station.
-601.2|Every litre accounted for. Pumps and tanks measured, every sale signed by ZRA, and one clear picture for ERB.
+601.8|New in the FMS: station performance. Joseph ranks all his stations, over any period.
+608.3|For owners, the score weighs sales, growth, stock accuracy and cash accuracy.
+616.7|OXO Energies Cairo Road leads this week, with a top three badge.
+623.4|Every metric behind the score is shown, sortable, and ready to export.
+630.6|Chanda sees where his station ranks in the company. Other stations show only their rank and score.
+638.5|ERB ranks every station in the country on volume, stock accuracy, uptime and price compliance.
+647.4|Filter by province, here the Copperbelt.
+656.1|The weakest stations sit at the bottom, flagged for follow-up.
+662.9|For ZRA, the ranking is about fiscal compliance and revenue: how many sales were signed.
+672.1|Stations selling fuel without signed receipts fall to the bottom.
+677.0|Every litre accounted for. Pumps and tanks measured, every sale signed by ZRA, and one clear picture for ERB.
